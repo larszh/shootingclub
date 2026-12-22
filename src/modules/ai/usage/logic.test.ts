@@ -39,18 +39,18 @@ describe("Monate (Europe/Zurich)", () => {
 describe("CHF-Schätzung", () => {
   it("Kosten nach Token-Art", () => {
     const u = { inputTokens: 1_000_000, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
-    expect(estimateChf(u, "claude-opus-5-5")).toBeCloseTo(4.5);
-    expect(estimateChf({ ...u, inputTokens: 0, outputTokens: 1_000_000 }, "claude-opus-5-5")).toBeCloseTo(22.5);
-    expect(estimateChf({ ...u, inputTokens: 0, cacheReadTokens: 1_000_000 }, "claude-opus-5-5")).toBeCloseTo(0.45);
-    expect(estimateChf({ ...u, inputTokens: 0, cacheWriteTokens: 1_000_000 }, "claude-opus-5-5")).toBeCloseTo(5.625);
+    expect(estimateChf(u, "claude-opus-5-5")).toBeCloseTo(4);
+    expect(estimateChf({ ...u, inputTokens: 0, outputTokens: 1_000_000 }, "claude-opus-5-5")).toBeCloseTo(20);
+    expect(estimateChf({ ...u, inputTokens: 0, cacheReadTokens: 1_000_000 }, "claude-opus-5-5")).toBeCloseTo(0.4);
+    expect(estimateChf({ ...u, inputTokens: 0, cacheWriteTokens: 1_000_000 }, "claude-opus-5-5")).toBeCloseTo(5);
     // unbekanntes Modell → Standardmodell
-    expect(estimateChf(u, "unknown")).toBeCloseTo(4.5);
+    expect(estimateChf(u, "unknown")).toBeCloseTo(4);
   });
   it("Budget-Umrechnung hin und zurück", () => {
-    expect(blendedChfPerMillion("claude-opus-5-5")).toBeCloseTo(8.1);
-    const tokens = tokensForChf(81, "claude-opus-5-5");
+    expect(blendedChfPerMillion("claude-opus-5-5")).toBeCloseTo(7.2);
+    const tokens = tokensForChf(72, "claude-opus-5-5");
     expect(tokens).toBe(10_000_000);
-    expect(chfForTokens(tokens, "claude-opus-5-5")).toBe(81);
+    expect(chfForTokens(tokens, "claude-opus-5-5")).toBe(72);
     expect(tokensForChf(-1, "claude-opus-5-5")).toBe(0);
     expect(chfForTokens(0, "claude-opus-5-5")).toBe(0);
   });
@@ -59,7 +59,7 @@ describe("CHF-Schätzung", () => {
     // 80 % Eingabe / 20 % Ausgabe zählt 1:1
     expect(budgetTokens({ ...z, inputTokens: 800_000, outputTokens: 200_000 }, "claude-opus-5-5")).toBe(1_000_000);
     // Cache-Lesen ist viel günstiger als ein Mischtoken
-    expect(budgetTokens({ ...z, cacheReadTokens: 1_000_000 }, "claude-sonnet-5-5")).toBe(Math.round((0.27 / 4.86) * 1_000_000));
+    expect(budgetTokens({ ...z, cacheReadTokens: 1_000_000 }, "claude-sonnet-5-5")).toBe(Math.round((0.2 / 3.6) * 1_000_000));
     // Hilfe-Frage mit grossem Cache-Prompt: CHF-10-Budget reicht für ≈ CHF 10 geschätzten Verbrauch
     const q = { inputTokens: 300, outputTokens: 400, cacheReadTokens: 10_000, cacheWriteTokens: 0 };
     const model = "claude-opus-5-5";

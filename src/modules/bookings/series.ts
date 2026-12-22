@@ -20,6 +20,8 @@ export const ISO_WEEKDAY_SHORT: Record<number, string> = { 1: "Mo", 2: "Di", 3: 
 export const ISO_WEEKDAY_LONG: Record<number, string> = { 1: "Montag", 2: "Dienstag", 3: "Mittwoch", 4: "Donnerstag", 5: "Freitag", 6: "Samstag", 7: "Sonntag" };
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Ende: zusätzlich «24:00» (Mitternacht). */
+const END_TIME_RE = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** ISO-Wochentag (1 = Mo … 7 = So) eines Kalenderdatums «YYYY-MM-DD». */
@@ -66,7 +68,7 @@ export function validatePattern(p: SeriesPattern & { startTime: string; endTime:
   if (p.untilDate < p.fromDate) return "untilBeforeFrom";
   if (daysBetween(p.fromDate, p.untilDate) > SERIES_MAX_DAYS) return "tooLong";
   if (!parseWeekdays(p.weekdays.join(",")).length) return "noWeekdays";
-  if (!TIME_RE.test(p.startTime) || !TIME_RE.test(p.endTime)) return "invalidTime";
+  if (!TIME_RE.test(p.startTime) || !END_TIME_RE.test(p.endTime)) return "invalidTime";
   if (minutesBetween(p.startTime, p.endTime) <= 0) return "endBeforeStart";
   const n = seriesDates(p, SERIES_MAX_OCCURRENCES + 1).length;
   if (n === 0) return "empty";

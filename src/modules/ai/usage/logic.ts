@@ -56,14 +56,15 @@ export function pickMonth(raw: unknown, now: Date = new Date(), maxBack = 24): s
 // CHF-Schätzung
 
 /**
- * Richtwerte in CHF pro 1 Mio. Tokens (Eingabe/Ausgabe), grob umgerechnet aus den Listenpreisen.
+ * Richtwerte in CHF pro 1 Mio. Tokens (Eingabe/Ausgabe): Listenpreise von Anthropic in USD
+ * (Stand Dezember 2026), vorsichtig 1:1 als CHF gerechnet.
  * Nur für Schätzungen in der Oberfläche – massgebend ist die Rechnung von Anthropic.
- * Cache-Lesen ≈ 10 % der Eingabe, Cache-Schreiben ≈ 125 % der Eingabe.
+ * Cache-Lesen höchstens ≈ 10 % der Eingabe, Cache-Schreiben ≈ 125 % der Eingabe.
  */
 export const CHF_PER_MILLION: Record<AiModel, { input: number; output: number }> = {
-  "claude-opus-5-5": { input: 4.5, output: 22.5 },
-  "claude-sonnet-5-5": { input: 2.7, output: 13.5 },
-  "claude-haiku-5-5": { input: 0.9, output: 4.5 },
+  "claude-opus-5-5": { input: 4, output: 20 },
+  "claude-sonnet-5-5": { input: 2, output: 10 },
+  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
 };
 
 export type TokenCounts = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number };

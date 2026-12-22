@@ -26,7 +26,8 @@ const seriesSchema = z.object({
   fromDate: z.string().refine(isCalendarDate),
   untilDate: z.string().refine(isCalendarDate),
   startTime: z.string().regex(timeRe),
-  endTime: z.string().regex(timeRe),
+  // Ende 00:00 meint Mitternacht am Ende des Tages.
+  endTime: z.string().regex(timeRe).transform((t) => (t === "00:00" ? "24:00" : t)),
   persons: z.coerce.number().int().min(1).max(PERSONS_LIMIT).default(1),
   note: z.string().trim().max(191).optional(),
 });

@@ -1,4 +1,5 @@
 import { addDays, todayZurich, zurichParts, zurichToUtc } from "../../lib/time";
+import { minutesToTime, timeToMinutes } from "./opening-hours";
 import type { OpeningHours } from "./types";
 
 export type Interval = { startsAt: Date; endsAt: Date };
@@ -27,13 +28,6 @@ type Params = {
   now?: Date;
 };
 
-function toMinutes(t: string) {
-  const [h, m] = t.split(":").map(Number);
-  return h! * 60 + m!;
-}
-function fromMinutes(min: number) {
-  return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
-}
 function overlaps(a: Interval, b: Interval) {
   return a.startsAt < b.endsAt && a.endsAt > b.startsAt;
 }
@@ -66,16 +60,23 @@ export function computeSlots(p: Params): Slot[] {
   const now = p.now ?? new Date();
   const weekday = zurichParts(zurichToUtc(p.dateStr, "12:00")).weekday;
   const ranges = p.openingHours[String(weekday)] ?? [];
+  // Öffnet der Folgetag um Mitternacht, geht es ohne Unterbruch weiter: 23:30–00:30 ist dann buchbar.
+  const next = (p.openingHours[String((weekday + 1) % 7)] ?? []).find(([from]) => from === "00:00");
+  const overnight = next ? timeToMinutes(next[1]) : 0;
   const earliest = new Date(now.getTime() + p.minLeadMinutes * 60_000);
   const lastDay = addDays(todayZurich(), p.maxAdvanceDays);
   const beyond = p.dateStr > lastDay;
   const requested = Math.max(1, p.requestedUnits ?? 1);
   const slots: Slot[] = [];
   for (const [from, to] of ranges) {
-    const start = toMinutes(from);
-    const end = toMinutes(to);
-    for (let t = start; t + p.durationMinutes <= end; t += p.slotStepMinutes) {
-      const startsAt = zurichToUtc(p.dateStr, fromMinutes(t));
+    const start = timeToMinutes(from);
+    const dayEnd = timeToMinutes(to);
+    const end = dayEnd === 1440 ? dayEnd + overnight : dayEnd;
+    for (let t = start; t < dayEnd && t + p.durationMinutes <= end; t += p.slotStepMinutes) {
+      const time = minutesToTime(t);
+      const startsAt = zurichToUtc(p.dateStr, time);
+      // Bei der Umstellung auf Sommerzeit gibt es 02:00–02:59 nicht.
+      if (zurichParts(startsAt).timeStr !== time) continue;
       const endsAt = new Date(startsAt.getTime() + p.durationMinutes * 60_000);
       const slot: Interval = { startsAt, endsAt };
       const used = peakConcurrency(p.bookings, slot);
@@ -98,7 +99,7 @@ export function computeSlots(p: Params): Slot[] {
         available = false;
         reason = "Nicht genug Plätze frei";
       }
-      slots.push({ time: fromMinutes(t), startsAt, endsAt, available, reason, remaining });
+      slots.push({ time, startsAt, endsAt, available, reason, remaining });
     }
   }
   return slots;
