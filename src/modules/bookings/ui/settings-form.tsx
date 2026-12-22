@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { ChevronDown, Plus, Trash2, Users } from "lucide-react";
 import { saveBookingSettingsAction } from "@/modules/bookings/actions";
 import { PAYMENT_PROVIDERS, PERSONS_LIMIT, type DurationOption, type OpeningHours } from "@/modules/bookings/types";
+import { FULL_DAY, isFullDay } from "@/modules/bookings/opening-hours";
 import { formatShortMoney, priceTablePreview } from "@/modules/bookings/pricing";
 import type { BookingSettingsView } from "@/modules/bookings/queries";
 import { Alert, Card, Field, Input, Select, Textarea } from "@/components/ui";
@@ -141,6 +142,14 @@ export function clampPersons(v: string, fallback: number) {
   return Number.isFinite(n) && n >= 1 ? Math.min(n, PERSONS_LIMIT) : fallback;
 }
 
+/** Auf schmalen Bildschirmen ohne Uhr-Symbol, sonst wird die Zeit abgeschnitten (Antippen öffnet die Auswahl trotzdem). */
+const TIME_INPUT = "min-w-0 px-2 sm:px-3.5 max-sm:[&::-webkit-calendar-picker-indicator]:hidden";
+const WEEK = [1, 2, 3, 4, 5, 6, 0];
+const DEFAULT_RANGE: [string, string] = ["08:00", "22:00"];
+function everyDay(range: [string, string]): OpeningHours {
+  return Object.fromEntries(WEEK.map((d) => [String(d), [range]]));
+}
+
 export function BookingSettingsForm({ settings, providers }: { settings: BookingSettingsView; providers: Array<{ provider: string; enabled: boolean }> }) {
   const t = useT();
   const locale = useLocale();
@@ -157,6 +166,13 @@ export function BookingSettingsForm({ settings, providers }: { settings: Booking
   const enabledProviders = providers.filter((p) => p.enabled).map((p) => p.provider);
 
   const setDay = (d: number, range: [string, string] | null) => setHours((h) => ({ ...h, [String(d)]: range ? [range] : [] }));
+  const alwaysOpen = WEEK.every((d) => isFullDay(hours[String(d)]));
+  // Zeiten vor dem Einschalten von «24/7» merken, damit Ausschalten sie zurückbringt.
+  const [hoursBefore, setHoursBefore] = useState<OpeningHours | null>(null);
+  const toggleAlwaysOpen = (on: boolean) => {
+    if (on) setHoursBefore(hours);
+    setHours(on ? everyDay(FULL_DAY) : hoursBefore ?? everyDay(DEFAULT_RANGE));
+  };
 
   return (
     <form onSubmit={submitKeepingValues(action)} className="space-y-5">
@@ -196,20 +212,36 @@ export function BookingSettingsForm({ settings, providers }: { settings: Booking
 
       <Card className="animate-rise p-4 space-y-4">
         <h3 className="font-semibold">{t("adm1.bk.set.hours")}</h3>
-        <div className="space-y-2">
-          {[1, 2, 3, 4, 5, 6, 0].map((d) => {
-            const r = hours[String(d)]?.[0] ?? null;
-            const day = dayName(d, locale, "long");
-            return (
-              <div key={d} className="grid grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_auto] gap-1.5 sm:gap-2 items-center">
-                <span className="text-sm font-medium" aria-hidden>{dayName(d, locale, "short")}</span>
-                <Input type="time" aria-label={t("adm1.bk.set.dayFrom", { day })} className="min-w-0 px-2 sm:px-3.5" value={r?.[0] ?? ""} disabled={!r} onChange={(e) => setDay(d, [e.target.value, r?.[1] ?? "22:00"])} />
-                <Input type="time" aria-label={t("adm1.bk.set.dayTo", { day })} className="min-w-0 px-2 sm:px-3.5" value={r?.[1] ?? ""} disabled={!r} onChange={(e) => setDay(d, [r?.[0] ?? "08:00", e.target.value])} />
-                <button type="button" role="switch" aria-checked={!!r} aria-label={t("adm1.bk.set.dayOpen", { day })} onClick={() => setDay(d, r ? null : ["08:00", "22:00"])} className={cn("h-11 min-w-12 px-2.5 rounded-control text-xs font-medium border", r ? "border-line text-ink-2" : "bg-surface-2 border-transparent text-ink-3")}>{t(r ? "adm1.bk.set.open" : "adm1.bk.set.closed")}</button>
-              </div>
-            );
-          })}
-        </div>
+        <Switch checked={alwaysOpen} onChange={toggleAlwaysOpen} label={t("adm1.bk.set.always")} description={t("adm1.bk.set.alwaysHint")} />
+        {alwaysOpen ? null : (
+          <div className="space-y-2">
+            {WEEK.map((d) => {
+              const r = hours[String(d)]?.[0] ?? null;
+              const full = isFullDay(hours[String(d)]);
+              const day = dayName(d, locale, "long");
+              return (
+                <div key={d} className="grid grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)_5.5rem] gap-1.5 sm:gap-2 items-center">
+                  <span className="text-sm font-medium" aria-hidden>{dayName(d, locale, "short")}</span>
+                  {r && !full ? (
+                    <>
+                      <Input type="time" step={300} aria-label={t("adm1.bk.set.dayFrom", { day })} className={TIME_INPUT} value={r[0]} onChange={(e) => setDay(d, [e.target.value, r[1]])} />
+                      {/* «24:00» kennt das Zeitfeld nicht; 00:00 als Ende meint Mitternacht. */}
+                      <Input type="time" step={300} aria-label={t("adm1.bk.set.dayTo", { day })} className={TIME_INPUT} value={r[1] === "24:00" ? "00:00" : r[1]} onChange={(e) => setDay(d, [r[0], e.target.value === "00:00" ? "24:00" : e.target.value])} />
+                    </>
+                  ) : (
+                    <span className="col-span-2 px-2 text-sm text-ink-3">{full ? t("adm1.bk.set.fullDay") : "–"}</span>
+                  )}
+                  <Select aria-label={t("adm1.bk.set.dayMode", { day })} className="px-2 text-sm" value={full ? "full" : r ? "open" : "closed"}
+                    onChange={(e) => setDay(d, e.target.value === "full" ? FULL_DAY : e.target.value === "open" ? DEFAULT_RANGE : null)}>
+                    <option value="closed">{t("adm1.bk.set.closed")}</option>
+                    <option value="open">{t("adm1.bk.set.open")}</option>
+                    <option value="full">{t("adm1.bk.set.full")}</option>
+                  </Select>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </Card>
 
       <Card className="animate-rise p-4 space-y-4">

@@ -1,3 +1,4 @@
+import { normalizeRange } from "./opening-hours";
 import { z } from "zod";
 import type { TFunction } from "@/lib/i18n/core";
 import { providerKeys } from "@/lib/payments/catalog";
@@ -64,7 +65,9 @@ export const durationOptionSchema = z.object({
 export type DurationOption = z.infer<typeof durationOptionSchema>;
 
 const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
-export const openingHoursSchema = z.record(z.string(), z.array(z.tuple([z.string().regex(timeRe), z.string().regex(timeRe)])));
+/** Ende eines Bereichs: wie timeRe, zusätzlich «24:00» (Mitternacht). */
+const endTimeRe = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
+export const openingHoursSchema = z.record(z.string(), z.array(z.tuple([z.string().regex(timeRe), z.string().regex(endTimeRe)]).transform(normalizeRange)));
 export type OpeningHours = z.infer<typeof openingHoursSchema>;
 
 export const settingsSchema = z.object({
