@@ -17,6 +17,7 @@ import { CancelBookingButton, DecideButtons, PaidToggle, PayNowButton, RefundedB
 import { formatMoney } from "@/lib/money";
 import { personsSuffix } from "@/modules/bookings/pricing";
 import { partnerNameMap, resolveGuestShare } from "@/modules/sharing/queries";
+import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: getT(await getRequestLocale())("bookings.detail.title") };
@@ -80,6 +81,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
         <Row k={t("bookings.detail.bookedBy")} v={<span className="inline-flex items-center gap-2">{b.user ? <Avatar name={b.user.name} src={userAvatarUrl(b.user)} size={24} tone="soft" /> : null}{displayUserName(b.user?.name, t) ?? t("bookings.detail.unknown")}</span>} />
         {b.persons > 1 || b.isFlatRate ? <Row k={t("bookings.detail.persons")} v={b.isFlatRate ? `${b.persons} · ${t("bookings.wizard.flatPriceShort")}` : String(b.persons)} /> : null}
         <Row k={t("bookings.detail.price")} v={b.totalCents ? <span className="tabular-nums">{b.discountCents > 0 ? <span className="text-ink-3 line-through mr-2">{formatMoney(b.basePriceCents, b.currency)}</span> : null}{formatMoney(b.totalCents, b.currency)}{b.discountReason ? <span className="text-ok text-xs ml-2">{discountReasonLabel(b.discountReason, t)}</span> : null}</span> : t("bookings.free")} />
+        {b.priceRuleLabel ? <Row k={t("bookings.rules.test.rule")} v={b.priceRuleLabel} /> : null}
         {b.totalCents > 0 ? <Row k={t("bookings.detail.payment")} v={<span className="inline-flex items-center gap-2">{paymentMethodLabel(b.paymentMethod, t)} <Badge tone={ps.tone}>{ps.label}</Badge></span>} /> : null}
         {b.paidAt ? <Row k={t("bookings.detail.paidAt")} v={formatDateTimeL(b.paidAt, locale)} /> : null}
         {b.note ? <Row k={t("bookings.detail.note")} v={b.note} /> : null}
@@ -95,6 +97,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
           <Link href={`/bookings/${b.id}/invoice`} target="_blank" className="block press">
             <Card className="p-4 flex items-center gap-3 hover:border-ink/30"><FileText className="h-5 w-5 text-ink-2" /><span className="flex-1 min-w-0"><span className="block font-medium">{t("bookings.detail.invoiceNumber", { number: b.invoice.number })}</span><span className="block text-xs text-ink-3">{t("bookings.detail.invoiceDue", { date: formatDateL(b.invoice.dueAt, locale) })} · {t(b.invoice.status === "PAID" ? "bookings.invoice.paid" : b.invoice.status === "CANCELLED" ? "bookings.invoice.cancelled" : "bookings.invoice.open")}</span>{b.invoice.reference && b.invoice.status === "OPEN" && billingProfile.qrIban ? <span className="block text-xs text-ink-3 font-mono truncate">{t("bookings.detail.reference")} {formatQrReference(b.invoice.reference)}</span> : null}</span><span className="text-sm text-ink-3">{t("bookings.detail.openPrint")}</span></Card>
           </Link>
+          <InvoicePdfLink kind="booking" id={b.id} number={b.invoice.number} className="mt-2 w-full text-sm" />
         </>
       ) : null}
 

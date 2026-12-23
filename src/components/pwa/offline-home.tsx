@@ -52,6 +52,7 @@ export function OfflineHome() {
   const t = useT();
   const locale = useLocale();
   const status = useSyncStatus();
+  const unsaved = status.failed + status.conflicts;
   const [data, setData] = useState<Loaded | null>(null);
 
   const reload = useCallback(() => {
@@ -91,12 +92,12 @@ export function OfflineHome() {
         </div>
       </div>
 
-      {status.pending > 0 || status.failed > 0 ? (
+      {status.pending > 0 || unsaved > 0 ? (
         <Card className="animate-rise p-4 flex items-center gap-3">
           <CloudUpload className="h-5 w-5 text-ink-2 shrink-0" />
           <div className="text-sm">
             <div className="font-medium">{t(status.pending === 1 ? "shell.offline.waitingOne" : "shell.offline.waitingMany", { count: status.pending })}</div>
-            {status.failed > 0 ? <div className="text-accent">{t("shell.offline.failed", { count: status.failed })}</div> : <div className="text-ink-3">{t("shell.offline.nothingLost")}</div>}
+            {unsaved > 0 ? <div className="text-accent">{t("shell.offline.failed", { count: unsaved })}</div> : <div className="text-ink-3">{t("shell.offline.nothingLost")}</div>}
           </div>
         </Card>
       ) : null}

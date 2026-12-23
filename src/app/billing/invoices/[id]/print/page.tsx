@@ -1,10 +1,9 @@
 import { notFound } from "next/navigation";
 import { requireModule } from "@/lib/tenant";
-import { getFeeInvoice } from "@/modules/billing/queries";
-import { buildFeeInvoiceDocument } from "@/modules/billing/render";
+import { feeInvoiceFor } from "@/lib/pdf/invoice-source";
+import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
 import { InvoiceDocument, PrintShell } from "@/components/invoice-document";
 import { PrintButton } from "@/components/print-button";
-import { db } from "@/lib/db";
 
 export const metadata = { title: "Beitragsrechnung" };
 
@@ -12,12 +11,15 @@ export default async function FeeInvoicePrintPage({ params, searchParams }: { pa
   const ctx = await requireModule("billing");
   const { id } = await params;
   const { reminder } = await searchParams;
-  const inv = await getFeeInvoice(ctx, id);
-  if (!inv) notFound();
-  const membership = inv.membershipId ? await db.membership.findUnique({ where: { id: inv.membershipId }, select: { memberNumber: true } }) : null;
-  const doc = await buildFeeInvoiceDocument({ ...inv, membership }, ctx.tenant.id, ctx.tenant.name, { reminder: reminder === "1" && ctx.can("tenant.manage") && inv.status === "OPEN" });
+  const found = await feeInvoiceFor(ctx, id, { reminder: reminder === "1" });
+  if (!found) notFound();
+  const { inv, doc } = found;
   return (
-    <PrintShell title={`${doc.title} ${inv.number}`} subtitle={`${inv.memberName} · ${inv.status === "PAID" ? "bezahlt" : inv.status === "CANCELLED" ? "storniert" : "offen"}`} action={<PrintButton />}>
+    <PrintShell
+      title={`${doc.title} ${inv.number}`}
+      subtitle={`${inv.memberName} · ${inv.status === "PAID" ? "bezahlt" : inv.status === "CANCELLED" ? "storniert" : "offen"}`}
+      action={<div className="flex shrink-0 items-center gap-2"><InvoicePdfLink kind="fee" id={inv.id} reminder={found.reminder} tone="print" /><PrintButton /></div>}
+    >
       <InvoiceDocument {...doc} />
     </PrintShell>
   );

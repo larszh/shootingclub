@@ -6,6 +6,7 @@ import { saveBillingProfileAction } from "@/modules/billing/actions";
 import type { BillingProfileView } from "@/modules/billing/profile";
 import { compactCode, formatIban, isQrIban } from "@/lib/qr-reference";
 import { Alert, Badge, Card, Field, Input, Select } from "@/components/ui";
+import { Switch } from "@/components/ui/controls";
 import { SubmitButton, submitKeepingValues } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
 import { useT } from "@/components/locale";
@@ -14,6 +15,7 @@ export function BillingProfileForm({ profile }: { profile: BillingProfileView })
   const t = useT();
   const [state, action, pending] = useActionState(saveBillingProfileAction, null);
   const [iban, setIban] = useState(profile.iban ? formatIban(profile.iban) : "");
+  const [attachPdf, setAttachPdf] = useState(profile.attachInvoicePdf);
   const compact = compactCode(iban);
   const qr = isQrIban(compact);
   const plausible = /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(compact);
@@ -40,6 +42,10 @@ export function BillingProfileForm({ profile }: { profile: BillingProfileView })
               {t(qr ? "adm1.profile.qrDetected" : plausible ? "adm1.profile.normalIban" : "adm1.profile.ibanIncomplete")}
             </div>
           ) : null}
+          <div className="border-t border-line pt-3">
+            <Switch checked={attachPdf} onChange={setAttachPdf} label={t("pdf.settings.title")} description={t("pdf.settings.text")} className="min-h-11" />
+            <input type="hidden" name="attachInvoicePdf" value={attachPdf ? "on" : "off"} />
+          </div>
           {state && !state.ok ? <Alert>{state.error}</Alert> : state?.ok && state.message ? <Alert tone="ok">{state.message}</Alert> : null}
           <SubmitButton pending={pending}>{t("adm1.common.save")}</SubmitButton>
         </form>

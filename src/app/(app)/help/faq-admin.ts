@@ -1462,4 +1462,112 @@ export const ADMIN_FAQ: FaqSource[] = [
       ],
     },
   },
+  {
+    id: "preisregeln",
+    audience: "admin",
+    de: {
+      q: "Wie mache ich Reservationen für Junioren oder zu ruhigen Zeiten günstiger?",
+      keywords: "Preisregel Preis Rabatt Junioren gratis Partner werktags Tarif Reservation 24 Stunden",
+      a: [
+        { p: "Unter [Preisregeln](/admin/bookings/prices) legst du fest, wer wann wie viel zahlt, z.B. «Junioren gratis» oder «werktags bis 17 Uhr 50 %». Von oben nach unten gilt die erste passende Regel, sonst der Grundpreis. Mit dem Preistest prüfst du, was jemand bezahlt." },
+        { p: "Änderungen gelten nur für neue Reservationen. Öffnungszeiten, auch rund um die Uhr, stellst du in den [Einstellungen](/admin/bookings/settings) ein." },
+      ],
+    },
+    fr: {
+      q: "Comment proposer des réservations moins chères aux juniors ou aux heures creuses\u00A0?",
+      keywords: "règle de prix tarif réduction juniors gratuit partenaire jours ouvrables réservation 24 heures",
+      a: [
+        { p: "Sous [Règles de prix](/admin/bookings/prices), tu définis qui paie combien et quand, p. ex. «\u00A0juniors gratuits\u00A0» ou «\u00A0en semaine jusqu’à 17 h 50 %\u00A0». De haut en bas, la première règle qui convient s’applique, sinon le prix de base. Le test de prix montre ce que quelqu’un paie." },
+        { p: "Les changements ne concernent que les nouvelles réservations. Les horaires d’ouverture, même 24 heures sur 24, se règlent dans les [Paramètres](/admin/bookings/settings)." },
+      ],
+    },
+    it: {
+      q: "Come rendo le prenotazioni più economiche per gli juniores o negli orari tranquilli?",
+      keywords: "regola di prezzo tariffa sconto juniores gratis partner giorni feriali prenotazione 24 ore",
+      a: [
+        { p: "In [Regole di prezzo](/admin/bookings/prices) stabilisci chi paga quanto e quando, p. es. «juniores gratis» o «nei giorni feriali fino alle 17 50 %». Dall’alto in basso vale la prima regola adatta, altrimenti il prezzo base. Con la prova del prezzo verifichi quanto paga una persona." },
+        { p: "Le modifiche valgono solo per le nuove prenotazioni. Gli orari di apertura, anche 24 ore su 24, si impostano nelle [Impostazioni](/admin/bookings/settings)." },
+      ],
+    },
+    en: {
+      q: "How do I make bookings cheaper for juniors or at quiet times?",
+      keywords: "price rule rate discount juniors free partner weekdays booking 24 hours",
+      a: [
+        { p: "Under [Price rules](/admin/bookings/prices) you define who pays how much and when, e.g. “juniors free” or “weekdays until 17:00 50 %”. From top to bottom the first matching rule applies, otherwise the base price. The price test shows what someone pays." },
+        { p: "Changes only apply to new bookings. Opening hours, including around the clock, are set in the [settings](/admin/bookings/settings)." },
+      ],
+    },
+  },
+  {
+    id: "programm-austausch",
+    audience: "admin",
+    de: {
+      q: "Wie gebe ich ein Programm an einen anderen Verein weiter?",
+      keywords: "Programm exportieren importieren Datei JSON austauschen teilen Verein",
+      a: [
+        { p: "Öffne das Programm und wähle «Als Datei exportieren». Der andere Verein liest die Datei unter [Programm importieren](/scores/programs/import) ein und prüft sie vor dem Speichern." },
+        { p: "Die Datei enthält nur das Programm, keine Vereins- oder Personendaten. Bestehensgrenzen bei Bundesübungen bitte nach dem Import kontrollieren." },
+      ],
+    },
+    fr: {
+      q: "Comment transmettre un programme à une autre société\u00A0?",
+      keywords: "programme exporter importer fichier JSON échanger partager société",
+      a: [
+        { p: "Ouvre le programme et choisis «\u00A0Exporter en fichier\u00A0». L’autre société charge le fichier sous [Importer un programme](/scores/programs/import) et le contrôle avant d’enregistrer." },
+        { p: "Le fichier ne contient que le programme, aucune donnée de la société ou des personnes. Merci de vérifier les limites de réussite des exercices fédéraux après l’importation." },
+      ],
+    },
+    it: {
+      q: "Come passo un programma a un’altra società?",
+      keywords: "programma esportare importare file JSON scambiare condividere società",
+      a: [
+        { p: "Apri il programma e scegli «Esporta come file». L’altra società carica il file in [Importa programma](/scores/programs/import) e lo controlla prima di salvare." },
+        { p: "Il file contiene solo il programma, nessun dato della società o delle persone. Dopo l’importazione verifica i limiti di riuscita degli esercizi federali." },
+      ],
+    },
+    en: {
+      q: "How do I pass a programme on to another club?",
+      keywords: "programme export import file JSON exchange share club",
+      a: [
+        { p: "Open the programme and choose “Export as file”. The other club loads the file under [Import programme](/scores/programs/import) and checks it before saving." },
+        { p: "The file contains only the programme, no club or personal data. Please check the pass marks of federal exercises after importing." },
+      ],
+    },
+  },
+  {
+    id: "gaeste-zuordnen",
+    audience: "admin",
+    de: {
+      q: "Ein Gast ist jetzt Mitglied. Wie übernehme ich seine Resultate?",
+      keywords: "Gast Mitglied zuordnen Resultate übernehmen Name rückgängig",
+      a: [
+        { p: "Unter [Gäste zuordnen](/scores/guests) wählst du den Gastnamen und das Mitglied. Du siehst vorher, welche Resultate betroffen sind, und kannst einzelne oder alle übernehmen." },
+        { p: "Die Zuordnung lässt sich rückgängig machen. Amtlich bestätigte Resultate kann nur zuordnen, wer sie auch bestätigen darf." },
+      ],
+    },
+    fr: {
+      q: "Un invité est maintenant membre. Comment reprendre ses résultats\u00A0?",
+      keywords: "invité membre attribuer résultats reprendre nom annuler",
+      a: [
+        { p: "Sous [Attribuer les invités](/scores/guests), tu choisis le nom de l’invité et le membre. Tu vois d’abord quels résultats sont concernés et peux en reprendre un seul ou tous." },
+        { p: "L’attribution peut être annulée. Seules les personnes autorisées à confirmer des résultats officiels peuvent les attribuer." },
+      ],
+    },
+    it: {
+      q: "Un ospite ora è socio. Come riprendo i suoi risultati?",
+      keywords: "ospite socio assegnare risultati riprendere nome annullare",
+      a: [
+        { p: "In [Assegna ospiti](/scores/guests) scegli il nome dell’ospite e il socio. Prima vedi quali risultati sono interessati e puoi riprenderne uno solo o tutti." },
+        { p: "L’assegnazione si può annullare. I risultati ufficiali confermati può assegnarli solo chi può anche confermarli." },
+      ],
+    },
+    en: {
+      q: "A guest is now a member. How do I take over their results?",
+      keywords: "guest member assign results take over name undo",
+      a: [
+        { p: "Under [Assign guests](/scores/guests) you choose the guest name and the member. You first see which results are affected and can take over one or all of them." },
+        { p: "The assignment can be undone. Officially confirmed results can only be assigned by people who may also confirm them." },
+      ],
+    },
+  },
 ];

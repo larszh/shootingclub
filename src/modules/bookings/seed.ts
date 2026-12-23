@@ -64,3 +64,15 @@ export async function seedDemoBookingSeries(db: Db, tenantId: string, userIds: s
   }
   return result;
 }
+
+/** Zwei Beispiel-Preisregeln. Idempotent: legt nichts an, sobald der Verein eigene Regeln hat. */
+export async function seedDemoPriceRules(db: Pick<PrismaClient, "bookingPriceRule">, tenantId: string) {
+  if (await db.bookingPriceRule.count({ where: { tenantId } })) return 0;
+  const { count } = await db.bookingPriceRule.createMany({
+    data: [
+      { tenantId, name: "Junioren gratis", audience: "JUNIOR", kind: "PERCENT", value: 0, sortOrder: 0 },
+      { tenantId, name: "Werktags bis 17 Uhr", audience: "ALL", weekdays: "1,2,3,4,5", startTime: "08:00", endTime: "17:00", kind: "PERCENT", value: 50, sortOrder: 1 },
+    ],
+  });
+  return count;
+}

@@ -42,6 +42,9 @@ export default async function ScoresPage() {
         <Tile href="/scores/leaderboard" icon={<Trophy className="h-5 w-5" />} label={t("shooting.common.leaderboard")} />
         <Tile href="/scores/stats" icon={<BarChart3 className="h-5 w-5" />} label={t("shooting.common.stats")} />
       </nav>
+      {ctx.can("match.viewAll") ? (
+        <Link href="/scores/guests" className="inline-flex min-h-11 items-center text-sm text-ink-3 underline-offset-2 hover:text-ink hover:underline">{t("exchange.guest.title")}</Link>
+      ) : null}
 
       {open.length ? (
         <>

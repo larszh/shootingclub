@@ -76,11 +76,20 @@ export interface StorageAdapter {
   test(): Promise<void>;
 }
 
-/** Fehler mit einer Meldung, die direkt in der Oberfläche angezeigt werden darf. */
+export type StorageErrorCode = "NOT_CONFIGURED" | "NOT_FOUND" | "AUTH" | "NETWORK" | "INVALID" | "UNKNOWN";
+
+/** Übersetzbare Meldung (Schlüssel ohne Präfix «exchange.storage.»), siehe errors.ts. */
+export type StorageErrorText = { key: string; vars?: Record<string, string | number>; varKeys?: Record<string, string> };
+
+/**
+ * Fehler mit einer Meldung, die direkt in der Oberfläche angezeigt werden darf (deutscher Text;
+ * andere Sprachen über storageErrorText() in errors.ts).
+ */
 export class StorageError extends Error {
   constructor(
     message: string,
-    readonly code: "NOT_CONFIGURED" | "NOT_FOUND" | "AUTH" | "NETWORK" | "INVALID" | "UNKNOWN" = "UNKNOWN",
+    readonly code: StorageErrorCode = "UNKNOWN",
+    readonly text?: StorageErrorText,
   ) {
     super(message);
     this.name = "StorageError";

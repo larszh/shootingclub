@@ -5,6 +5,7 @@ import type { AppContext } from "@/lib/tenant";
 import type { Prisma } from "@/generated/prisma/client";
 import { safeJson } from "@/lib/utils";
 import { firedShots, parseStages, programTotals, type Stage } from "./types";
+import { parseHits } from "./hits";
 import { plannedShotsForStages } from "./totals";
 import { backfillMatchTotals, recomputeMatchTotals } from "./sync";
 import { localizeProgram, localizedProgramName, localizedStageName } from "./preset-i18n";
@@ -219,6 +220,7 @@ export async function getMatch(ctx: AppContext & { tenant: NonNullable<AppContex
       passed: p.passed,
       verifiedById: p.verifiedById,
       verifiedAt: p.verifiedAt,
+      weaponCategory: p.weaponCategory,
       userId: p.userId,
       name: p.user?.name ?? p.guestName ?? "Gast",
       isGuest: !p.userId,
@@ -227,7 +229,8 @@ export async function getMatch(ctx: AppContext & { tenant: NonNullable<AppContex
       avatarUrl: p.user?.avatarPath ? `/api/avatars/user/${p.user.id}?v=${p.user.updatedAt.getTime()}` : null,
       results: stages.map((_, idx) => {
         const r = p.results.find((x) => x.stageIndex === idx);
-        return { stageIndex: idx, shots: r ? (JSON.parse(r.shotsJson) as number[]) : [], total: r?.total ?? 0 };
+        const shots = r ? (JSON.parse(r.shotsJson) as number[]) : [];
+        return { stageIndex: idx, shots, hits: parseHits(r?.hitsJson, shots.length), total: r?.total ?? 0 };
       }),
     })),
   };

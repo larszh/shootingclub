@@ -4,10 +4,10 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { getTenantLocale } from "@/lib/i18n";
+import { getRequestLocale, getT, getTenantLocale } from "@/lib/i18n";
 import { throttle } from "@/lib/auth";
 import { requirePermission } from "@/lib/tenant";
-import { fail, ok, type ActionResult } from "@/lib/action-result";
+import { fail as baseFail, ok, type ActionResult } from "@/lib/action-result";
 import { audit } from "@/lib/audit";
 import { todayZurich } from "@/lib/time";
 import { createInvitation, sendSetPasswordMail } from "@/modules/core/invitations";
@@ -33,11 +33,24 @@ import {
   type ImportRecord,
   type MappedRow,
 } from "./import";
+import { localizeColumnNames, localizeMemberImportMessage } from "./import-messages";
 import { profilesManagedByTenant } from "./ownership";
 import { isXlsx, readXlsxBytes } from "./xlsx";
 import { dateOnly, isPlaceholderEmail, placeholderEmail, toDbDate } from "./types";
 
 const BATCH = 100;
+
+/** Übersetzer für die Meldungen dieses Imports (deutsche Meldung → Sprache der Person). */
+async function importTexts() {
+  const locale = await getRequestLocale();
+  const t = getT(locale);
+  return { t, tr: (msg: string) => localizeMemberImportMessage(t, msg, locale) };
+}
+
+/** Wie fail(), mit übersetzter Meldung. */
+async function fail(msg: string): Promise<ActionResult<never>> {
+  return baseFail((await importTexts()).tr(msg));
+}
 
 // --- 1. Datei lesen ---------------------------------------------------------------
 
@@ -66,7 +79,7 @@ export async function parseImportFileAction(formData: FormData): Promise<ActionR
     const preset = detectPreset(table.headers);
     return ok({
       fileName: file.name.slice(0, 120),
-      headers: table.headers,
+      headers: localizeColumnNames((await importTexts()).t, table.headers),
       rows: table.rows,
       encoding: xlsx ? "xlsx" : table.encoding,
       delimiter: table.delimiter,
@@ -172,18 +185,19 @@ export async function analyzeImportAction(input: { rowsJson: string; mapping: st
   const { rows, mapping } = parsed.data;
   if (!mapping.some((f) => f === "name" || f === "firstName" || f === "lastName")) return fail("Bitte mindestens eine Spalte als Name, Vorname oder Nachname zuordnen.");
   const a = await analyze(ctx.tenant.id, rows, mapping);
+  const { t, tr } = await importTexts();
   return ok({
     rows: a.mapped.map((r, i) => {
       const dup = a.dups[i] ?? null;
-      const info = [r.record.memberNumber ? `Nr. ${r.record.memberNumber}` : null, r.record.city, r.record.birthDate ? r.record.birthDate.split("-").reverse().join(".") : null].filter(Boolean).join(" · ");
+      const info = [r.record.memberNumber ? t("exchange.mimp.number", { number: r.record.memberNumber }) : null, r.record.city, r.record.birthDate ? r.record.birthDate.split("-").reverse().join(".") : null].filter(Boolean).join(" · ");
       const existingAccount = !dup && !!r.record.email && a.accounts.has(r.record.email);
       return {
         line: r.line,
-        name: r.record.name || "(ohne Name)",
+        name: r.record.name || t("exchange.mimp.noName"),
         email: r.record.email,
         info,
-        errors: r.errors,
-        warnings: r.warnings,
+        errors: r.errors.map(tr),
+        warnings: r.warnings.map(tr),
         duplicate: dup ? { name: dup.name, reason: dup.reason } : null,
         existingAccount,
         willInvite: !dup && !!r.record.email && (r.record.status ?? "ACTIVE") !== "LEFT",
@@ -393,5 +407,6 @@ export async function commitImportAction(input: { rowsJson: string; mapping: str
   });
   revalidatePath("/admin/members", "layout");
   revalidatePath("/members");
-  return ok(summary);
+  const { tr } = await importTexts();
+  return ok({ ...summary, rowErrors: summary.rowErrors.map((e) => ({ ...e, error: tr(e.error) })) });
 }

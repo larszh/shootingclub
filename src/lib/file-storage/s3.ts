@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
 import { assertTenantKey, buildTestKey } from "./keys";
-import { assertPublicHost, isPrivateAddressError, parseStorageUrl, storageHttpAgent, storageHttpsAgent } from "./net";
+import { assertPublicHost, isPrivateAddressError, parseStorageUrl, privateHostError, storageHttpAgent, storageHttpsAgent } from "./net";
+import { storageError } from "./errors";
 import { StorageError, type GetResult, type PutOptions, type S3Credentials, type StorageAdapter } from "./types";
 
 const clients = new Map<string, S3Client>();
@@ -34,40 +35,40 @@ export function normalisePrefix(prefix: string | undefined) {
   const p = (prefix ?? "").trim().replace(/^\/+/, "").replace(/\/+$/, "");
   if (!p) return "";
   if (!/^[A-Za-z0-9._\-/]+$/.test(p) || p.split("/").some((s) => s === "" || s === "." || s === "..")) {
-    throw new StorageError("Präfix: nur Buchstaben, Ziffern, Punkt, Bindestrich und / verwenden.", "INVALID");
+    throw storageError("s3.prefix", "INVALID");
   }
   return p + "/";
 }
 
 function mapError(e: unknown, bucket: string): StorageError {
   if (e instanceof StorageError) return e;
-  if (isPrivateAddressError(e)) return new StorageError("Endpoint: Interne Adressen sind nicht erlaubt.", "INVALID");
+  if (isPrivateAddressError(e)) return privateHostError("endpoint");
   if (e instanceof S3ServiceException) {
     switch (e.name) {
       case "NoSuchKey":
       case "NotFound":
-        return new StorageError("Die Datei wurde im S3-Speicher nicht gefunden.", "NOT_FOUND");
+        return storageError("s3.notFound", "NOT_FOUND");
       case "NoSuchBucket":
-        return new StorageError(`Der Bucket «${bucket}» existiert nicht. Name und Region prüfen.`, "INVALID");
+        return storageError("s3.noBucket", "INVALID", { bucket });
       case "InvalidAccessKeyId":
       case "SignatureDoesNotMatch":
       case "InvalidClientTokenId":
-        return new StorageError("Zugangsschlüssel oder Secret Key ist falsch.", "AUTH");
+        return storageError("s3.badKey", "AUTH");
       case "AccessDenied":
       case "Forbidden":
-        return new StorageError("Zugriff verweigert. Hat der Schlüssel Lese- und Schreibrechte auf den Bucket?", "AUTH");
+        return storageError("s3.denied", "AUTH");
       case "PermanentRedirect":
       case "AuthorizationHeaderMalformed":
-        return new StorageError("Falsche Region für diesen Bucket.", "INVALID");
+        return storageError("s3.region", "INVALID");
       default:
-        return new StorageError(`S3-Speicher meldet einen Fehler (${e.name}).`, "UNKNOWN");
+        return storageError("s3.error", "UNKNOWN", { name: e.name });
     }
   }
   const code = typeof e === "object" && e && "code" in e ? String((e as { code: unknown }).code) : "";
   if (["ENOTFOUND", "ECONNREFUSED", "ETIMEDOUT", "ECONNRESET", "EAI_AGAIN"].includes(code)) {
-    return new StorageError("Der S3-Speicher ist nicht erreichbar. Endpoint prüfen.", "NETWORK");
+    return storageError("s3.unreachable", "NETWORK");
   }
-  return new StorageError("Unbekannter Fehler beim S3-Speicher.", "UNKNOWN");
+  return storageError("s3.unknown", "UNKNOWN");
 }
 
 /** AWS S3, Hetzner Object Storage und andere S3-kompatible Speicher. */
@@ -80,13 +81,13 @@ export class S3StorageAdapter implements StorageAdapter {
     private readonly creds: S3Credentials,
   ) {
     if (!creds.bucket || !creds.accessKeyId || !creds.secretAccessKey) {
-      throw new StorageError("S3-Zugangsdaten sind unvollständig. Bitte in der Verwaltung ergänzen.", "NOT_CONFIGURED");
+      throw storageError("s3.incomplete", "NOT_CONFIGURED");
     }
     this.prefix = normalisePrefix(creds.prefix);
   }
 
   private async ready() {
-    if (this.creds.endpoint) await assertPublicHost(parseStorageUrl(this.creds.endpoint, "Endpoint"), "Endpoint");
+    if (this.creds.endpoint) await assertPublicHost(parseStorageUrl(this.creds.endpoint, "endpoint"), "endpoint");
     return clientFor(this.creds);
   }
 
@@ -118,7 +119,7 @@ export class S3StorageAdapter implements StorageAdapter {
     const client = await this.ready();
     try {
       const res = await client.send(new GetObjectCommand({ Bucket: this.creds.bucket, Key }));
-      if (!res.Body) throw new StorageError("Die Datei ist leer oder fehlt.", "NOT_FOUND");
+      if (!res.Body) throw storageError("s3.empty", "NOT_FOUND");
       return {
         stream: res.Body.transformToWebStream() as ReadableStream<Uint8Array>,
         size: typeof res.ContentLength === "number" ? res.ContentLength : null,
@@ -147,7 +148,7 @@ export class S3StorageAdapter implements StorageAdapter {
     try {
       const got = await this.get(key);
       const back = Buffer.from(await new Response(got.stream).arrayBuffer());
-      if (!back.equals(payload)) throw new StorageError("Die Testdatei wurde nicht korrekt zurückgelesen.", "UNKNOWN");
+      if (!back.equals(payload)) throw storageError("testBack", "UNKNOWN");
     } catch (e) {
       await this.delete(key).catch(() => undefined);
       throw e;

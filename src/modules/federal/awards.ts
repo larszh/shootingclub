@@ -14,14 +14,14 @@
  * (MatchParticipant.weaponCategory). Passend sind dann Limiten seiner Waffenkategorie und solche ohne;
  * ohne Angabe beim Schützen nur Limiten ohne Waffenkategorie.
  */
+import type { TFunction } from "@/lib/i18n/core";
+import { translateExchangeMsg } from "@/lib/i18n/extra/exchange";
 import { toCsv } from "@/modules/scores/analytics";
 
-export const AWARD_LIMITS_HINT = "Limiten gemäss Ausschreibung eintragen.";
 export const AWARD_EXAMPLE_HINT = "Beispiel, bitte prüfen";
 /** Zusatz in der Auszeichnung von Beispiel-Limiten (z.B. Demo-Daten), damit die Markierung beim Speichern erhalten bleibt. */
 export const AWARD_EXAMPLE_MARK = "(Beispiel)";
 export const AWARD_EXAMPLE_NOTICE = `${AWARD_EXAMPLE_HINT}: Diese Limiten sind Beispielwerte, keine offiziellen Werte. Limiten gemäss Ausschreibung eintragen und speichern.`;
-export const AWARD_FORMAT_HINT = "Eine Zeile pro Limite: Kategorie;Alter von;Alter bis;Limite;Auszeichnung, optional ;Waffenkategorie (z.B. D). Alter leer = ohne Grenze, ohne Waffenkategorie = für alle. Zeilen mit # werden ignoriert.";
 
 /** Höchstlänge einer Waffenkategorie (z.B. «A», «D», «Stgw 90»). */
 export const MAX_WEAPON_CATEGORY = 20;
@@ -136,6 +136,14 @@ export function parseAwardLines(text: string | null | undefined, maxScore?: numb
     lines.push({ name, minAge, maxAge, minScore, award, weaponCategory });
   });
   return { lines, errors };
+}
+
+/**
+ * Meldungen des Limiten-Formulars (parseAwardLines, saveAwardLimitsAction) in der Sprache von `t`.
+ * Mehrere Zeilenfehler stehen durch ein Leerzeichen getrennt in einem Text; jeder beginnt mit «Zeile N:».
+ */
+export function localizeAwardMessage(t: TFunction, msg: string): string {
+  return msg.split(/ (?=Zeile \d+: )/).map((part) => translateExchangeMsg(t, "exchange.award.", part)).join(" ");
 }
 
 /** Gespeicherte Limiten als Text für das Formular (Reihenfolge nach sort). */

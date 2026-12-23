@@ -19,6 +19,8 @@ import * as extraAiHelp from "./extra/aihelp";
 import * as extraAiContent from "./extra/aicontent";
 import * as extraAiCoach from "./extra/aicoach";
 import * as extraMisc from "./extra/misc";
+import * as extraExchange from "./extra/exchange";
+import * as extraInvoicePdf from "./extra/invoice-pdf";
 
 import { DEFAULT_LOCALE, INTL_LOCALE, LOCALES, normalizeLocale, type Locale } from "./locales";
 
@@ -60,7 +62,7 @@ const DICTS: Record<Locale, Dict> = mergeDicts(
     pickExtra(extraPlatform), pickExtra(extraMembers), pickExtra(extraOps),
     pickExtra(extraShell), pickExtra(extraMoney), pickExtra(extraShooting), pickExtra(extraBookings),
     pickExtra(extraAdmin1), pickExtra(extraAdmin2), pickExtra(extraAiHelp), pickExtra(extraAiContent),
-    pickExtra(extraAiCoach), pickExtra(extraMisc),
+    pickExtra(extraAiCoach), pickExtra(extraMisc), pickExtra(extraExchange), pickExtra(extraInvoicePdf),
   ],
 );
 

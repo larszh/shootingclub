@@ -9,7 +9,7 @@ import { toast } from "@/lib/ui-feedback";
 import { formatMoney } from "@/lib/money";
 import { deleteProductAction, saveProductAction, setProductActiveAction } from "@/modules/kiosk/actions";
 import { groupByCategory } from "@/modules/kiosk/logic";
-import { CATEGORY_SUGGESTIONS } from "@/modules/kiosk/types";
+import { categorySuggestions } from "@/modules/kiosk/types";
 import { useT } from "@/components/locale";
 
 export type AdminKioskProduct = { id: string; name: string; category: string | null; priceCents: number; isActive: boolean; sortOrder: number };
@@ -24,7 +24,7 @@ export function KioskProductManager({ products, currency }: { products: AdminKio
   }, null);
   const formRef = useRef<HTMLFormElement>(null);
   const catList = useId();
-  const categories = [...new Set([...CATEGORY_SUGGESTIONS, ...products.map((p) => p.category).filter((c): c is string => !!c)])];
+  const categories = [...new Set([...categorySuggestions(t), ...products.map((p) => p.category).filter((c): c is string => !!c)])];
 
   useEffect(() => {
     if (state?.ok && !editing) formRef.current?.reset();

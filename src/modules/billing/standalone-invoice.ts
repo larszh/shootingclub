@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { notify } from "@/lib/notify";
+import { invoiceAttachRef } from "@/lib/pdf/attachment";
 import { formatDate, formatMoneyLocale } from "@/lib/i18n/core";
 import { isPlaceholderEmail } from "@/modules/members/types";
 import { ensureReference, tenantQrIban } from "./reference";
@@ -102,6 +103,7 @@ export async function finalizeStandaloneFeeInvoices(tenantId: string, invoices: 
         vars: { title: inv.categoryName, number: inv.number, amount, date, club },
         localeVars: (locale) => ({ amount: formatMoneyLocale(inv.amountCents, locale, inv.currency), date: formatDate(inv.dueAt, locale) }),
       },
+      attachRef: invoiceAttachRef("fee", inv.id),
       dedupeKey: `fee-invoice:${inv.id}`,
     });
   }

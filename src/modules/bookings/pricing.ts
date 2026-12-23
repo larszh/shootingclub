@@ -1,9 +1,13 @@
 import { formatNumberL, type TFunction } from "@/lib/i18n/core";
 import type { DurationOption } from "./types";
+import { applyPriceRuleCents, findPriceRule, roundTo5, type Booker, type PriceRule, type RuleEffect } from "./price-rules";
 
 export type PricingSettings = { lastMinuteDiscountPercent: number; lastMinuteWindowHours: number; personPricing?: boolean };
 
 export type PriceQuote = {
+  /** Preis vor der Preisregel (gleich basePriceCents, wenn keine gilt). */
+  listPriceCents: number;
+  /** Grundpreis nach der Preisregel, vor Rabatten. */
   basePriceCents: number;
   discountCents: number;
   discountReason: string | null;
@@ -16,7 +20,17 @@ export type PriceQuote = {
   unitLabel: string | null;
   /** Rechenweg, wenn der Rückfallpreis pro Person verwendet wird, z.B. «3 × CHF 10.00». */
   detail: string | null;
+  /** Name der angewendeten Preisregel oder null. */
+  priceRuleLabel: string | null;
 };
+
+/**
+ * Wurde es seit der Anzeige teurer (z.B. Preisregel geändert)? Dann nicht still zum höheren Preis buchen.
+ * Günstiger ist in Ordnung (z.B. Spontan-Rabatt beginnt). Ohne Angabe (älterer Client) keine Prüfung.
+ */
+export function priceIncreased(expectedCents: number | undefined, totalCents: number) {
+  return expectedCents !== undefined && totalCents > expectedCents;
+}
 
 export type BasePrice = { baseCents: number; isFlatRate: boolean; perPersonCents: number | null };
 
@@ -43,23 +57,33 @@ function personWord(n: number) {
   return n === 1 ? "1 Person" : `${n} Personen`;
 }
 
-export function quotePrice(option: DurationOption, startsAt: Date, settings: PricingSettings, persons = 1, now = new Date()): PriceQuote {
+/**
+ * Preis einer Buchung: Grundpreis (Dauer, Personen, Pauschale), dann die Preisregel, dann der
+ * Spontan-Rabatt. Welche Regel gilt, bestimmt quoteWithRules().
+ */
+export function quotePrice(option: DurationOption, startsAt: Date, settings: PricingSettings, persons = 1, now = new Date(), rule: (RuleEffect & { name: string }) | null = null): PriceQuote {
   const n = Math.max(1, Math.floor(persons));
   const bp = basePriceFor(option, n, !!settings.personPricing);
-  const base = bp.baseCents;
+  const base = rule ? applyPriceRuleCents(bp.baseCents, rule) : bp.baseCents;
   let discount = 0;
   let reason: string | null = null;
   if (base > 0 && settings.lastMinuteDiscountPercent > 0) {
     const hoursAhead = (startsAt.getTime() - now.getTime()) / 3_600_000;
     // Nur für kommende Termine: rückwirkend erfasste Buchungen (Verwaltung) sind nicht «spontan».
     if (hoursAhead >= 0 && hoursAhead <= settings.lastMinuteWindowHours) {
-      discount = Math.round((base * settings.lastMinuteDiscountPercent) / 100);
+      discount = Math.min(base, roundTo5((base * settings.lastMinuteDiscountPercent) / 100));
       reason = `Spontan-Rabatt ${settings.lastMinuteDiscountPercent}%`;
     }
   }
   const unitLabel = bp.isFlatRate ? `Pauschal ab ${personWord(option.flatFromPersons ?? n)}` : n > 1 ? personWord(n) : null;
-  const detail = bp.perPersonCents !== null ? `${n} × ${formatShortMoney(bp.perPersonCents)}` : null;
-  return { basePriceCents: base, discountCents: discount, discountReason: reason, totalCents: Math.max(0, base - discount), persons: n, isFlatRate: bp.isFlatRate, unitLabel, detail };
+  // Mit Preisregel stimmt der Rechenweg «3 × 10.–» nicht mehr mit dem Preis überein.
+  const detail = bp.perPersonCents !== null && !rule ? `${n} × ${formatShortMoney(bp.perPersonCents)}` : null;
+  return { listPriceCents: bp.baseCents, basePriceCents: base, discountCents: discount, discountReason: reason, totalCents: Math.max(0, base - discount), persons: n, isFlatRate: bp.isFlatRate, unitLabel, detail, priceRuleLabel: rule?.name ?? null };
+}
+
+/** Preis mit der ersten passenden Preisregel. Einzige Stelle für Zeitenliste, Buchung und Preistest. */
+export function quoteWithRules(option: DurationOption, at: { resourceId: string; startsAt: Date; persons: number; booker: Booker }, settings: PricingSettings, rules: readonly PriceRule[], now = new Date()): PriceQuote {
+  return quotePrice(option, at.startsAt, settings, at.persons, now, findPriceRule(rules, at));
 }
 
 /** Kurzform für Preislisten: 1500 → «15.–», 1550 → «15.50». */

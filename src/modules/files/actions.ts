@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireModule } from "@/lib/tenant";
 import type { ActionResult } from "@/lib/action-result";
+import { getRequestLocale, getT } from "@/lib/i18n";
 import { lfail as fail, lok as ok } from "@/lib/i18n/extra/admin1/action-result";
 import {
   createAdapter,
@@ -14,6 +15,7 @@ import {
   hetznerEndpoint,
   loadStorageSettings,
   StorageError,
+  storageErrorText,
   type S3Credentials,
   type StorageCredentialsBundle,
   type StorageProviderKey,
@@ -297,7 +299,7 @@ export async function saveStorageSettingsAction(_prev: ActionResult | null, fd: 
     try {
       prefix = normalisePrefix(input.prefix);
     } catch (e) {
-      fe.prefix = e instanceof StorageError ? e.message : "Ungültiges Präfix.";
+      fe.prefix = e instanceof StorageError ? storageErrorText(getT(await getRequestLocale()), e) : "Ungültiges Präfix.";
     }
     if (Object.keys(fe).length) return fail(Object.values(fe)[0]!, fe);
     bundle.s3 = { variant, endpoint: endpoint || undefined, region, bucket: input.bucket, accessKeyId: input.accessKeyId, secretAccessKey: secret, forcePathStyle, prefix: prefix || undefined };
@@ -319,7 +321,7 @@ export async function saveStorageSettingsAction(_prev: ActionResult | null, fd: 
   try {
     await createAdapter(tenantId, provider, bundle).test();
   } catch (e) {
-    const msg = e instanceof StorageError ? e.message : "Unbekannter Fehler beim Verbindungstest.";
+    const msg = e instanceof StorageError ? storageErrorText(getT(await getRequestLocale()), e) : "Unbekannter Fehler beim Verbindungstest.";
     return fail(intent === "test" ? `Verbindung fehlgeschlagen: ${msg}` : `Nicht gespeichert, die Verbindung funktioniert nicht: ${msg}`);
   }
   if (intent === "test") return ok(undefined, "Verbindung erfolgreich: Testdatei geschrieben, gelesen und gelöscht.");

@@ -5,6 +5,7 @@ import { AlertTriangle, Info, Printer } from "lucide-react";
 import { Badge, Card } from "@/components/ui";
 import { FEE_INVOICE_STATUS } from "@/modules/billing/types";
 import { FeeInvoiceActions } from "@/modules/billing/ui/invoice-actions";
+import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/i18n/core";
 import { useLocale, useT } from "@/components/locale";
@@ -60,6 +61,7 @@ export function StandaloneInvoiceList({ invoices }: { invoices: StandaloneInvoic
               <Link href={`/billing/invoices/${i.id}/print`} target="_blank" className="press inline-flex h-11 items-center gap-1 rounded-control border border-line px-3 text-xs font-medium">
                 <Printer className="h-3.5 w-3.5" aria-hidden /> {t(i.status === "OPEN" ? "adm1.inv.qrInvoice" : "adm1.inv.invoice")}
               </Link>
+              <InvoicePdfLink kind="fee" id={i.id} number={i.number} />
               <FeeInvoiceActions id={i.id} status={i.status} reopenBlocked={i.reopenBlocked} />
             </div>
           </div>

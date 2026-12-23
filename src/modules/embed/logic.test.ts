@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { frameAncestors, iframeSnippet, isPlausibleEmbedToken, parseLimit, parseTheme, resizeScriptSnippet, widgetPath } from "./logic";
-import { escapeHtml, renderCalendarBody, renderRankingBody, renderShell, safeHref, themeCss } from "./render";
+import { frameAncestors, iframeSnippet, isPlausibleEmbedToken, parseLang, parseLimit, parseTheme, resizeScriptSnippet, widgetPath } from "./logic";
+import { escapeHtml, renderCalendarBody, renderMessagePage, renderRankingBody, renderShell, renderTimesBody, safeHref, themeCss } from "./render";
 import { signEmbed, verifyEmbed } from "./signing";
 
 const TOKEN = "a".repeat(43);
@@ -14,6 +14,16 @@ describe("embed logic", () => {
     expect(parseLimit("abc", 8, 1, 30)).toBe(8);
     expect(isPlausibleEmbedToken(TOKEN)).toBe(true);
     expect(isPlausibleEmbedToken("../x")).toBe(false);
+  });
+
+  it("Sprache aus ?lang=, sonst null (Sprache des Vereins)", () => {
+    expect(parseLang("fr")).toBe("fr");
+    expect(parseLang("IT-ch")).toBe("it");
+    expect(parseLang("es")).toBeNull();
+    expect(parseLang("french")).toBeNull();
+    expect(parseLang(null)).toBeNull();
+    // Die Sprache ist nicht Teil der Signatur: bestehende Codes gelten auch mit ?lang=
+    expect(widgetPath(TOKEN, "times", { theme: null, lang: "fr" })).toBe(`/embed/${TOKEN}/times?lang=fr`);
   });
 
   it("baut Pfade und Snippets mit Escaping", () => {
@@ -69,15 +79,18 @@ describe("embed render", () => {
   it("Kalender und Rangliste ohne Script-Injection", () => {
     const html = renderCalendarBody(
       [{ day: "5", month: "Jul", weekday: "Sa", dateLabel: "05.07.2026", timeLabel: "09:00 Uhr", title: "<script>x</script>", kindLabel: "Training", location: "Stand «Au»", cancelled: true }],
-      { icalUrl: "https://x.ch/api/ical/tenant/t.ics", emptyText: "leer" },
+      { icalUrl: "https://x.ch/api/ical/tenant/t.ics", emptyText: "leer", cancelledText: "Annulé", subscribeText: "Ajouter <b>" },
     );
     expect(html).not.toContain("<script>");
-    expect(html).toContain("Abgesagt");
-    expect(html).toContain("In Kalender übernehmen");
+    expect(html).toContain("Annulé");
+    expect(html).toContain("Ajouter &lt;b&gt;");
+    expect(renderTimesBody([{ name: "", days: [{ label: "Lundi", ranges: null }] }], { emptyText: "x", closedText: "pas de tir" })).toContain("pas de tir");
     expect(renderRankingBody([], { emptyText: "Noch nichts" })).toContain("Noch nichts");
     const page = renderShell({ title: "T", clubName: "SV </title>", theme: "auto", brandColor: null, body: "", appUrl: "https://x.ch" });
     expect(page).toContain("noindex");
     expect(page).not.toContain("SV </title>");
     expect(page).toContain("postMessage");
+    expect(page).toContain('<html lang="de-CH">');
+    expect(renderMessagePage("T", "x", "auto", "https://x.ch", "it")).toContain('<html lang="it-CH">');
   });
 });

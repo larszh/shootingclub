@@ -5,7 +5,11 @@ import { Trophy, Repeat, ListOrdered } from "lucide-react";
 import { Alert, Badge, LinkButton, PageHeader } from "@/components/ui";
 import { getMatch, isPersonalBest } from "@/modules/scores/queries";
 import { toScoreMatch } from "@/modules/scores/sync";
+import { livePageKey } from "@/modules/scores/live-merge";
 import { ScoreEntry } from "@/modules/scores/ui/score-entry";
+import { canEditYear, currentSwissYear } from "@/modules/federal/queries";
+import { clubWeaponCategories } from "@/modules/federal/awards-queries";
+import { MatchWeaponCard, type MatchWeaponRow } from "@/modules/federal/ui/award-weapon";
 import { officialInfoForMatch } from "@/modules/scores/official-service";
 import { OfficialPanel, type OfficialRow } from "@/modules/scores/ui/official-panel";
 import { formatDate, formatDateTime, getRequestLocale, getT } from "@/lib/i18n";
@@ -56,6 +60,14 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   const ruleText = `${ruleParts.length ? t("shooting.rule.passedAtProgram", { rules: ruleParts.join(t("shooting.rule.and")) }) : t("shooting.rule.noneProgram")} ${t("shooting.officialRulesHint")}`;
   // Amtlich bestätigte Resultate sind für Schützen schreibgeschützt
   const lockedIds = canVerify ? [] : match.participants.filter((p) => p.isOfficial).map((p) => p.id);
+  // Feldschiessen: Waffenkategorie für die Auszeichnungen, sofern der Verein Limiten mit Kategorien führt
+  const weaponStaff = canEditYear(ctx);
+  const weaponRows: MatchWeaponRow[] = officialKind === "FS" && ctx.hasModule("federal")
+    ? match.participants
+        .filter((p) => weaponStaff || p.isMe)
+        .map((p) => ({ id: p.id, name: p.name, weaponCategory: p.weaponCategory, locked: p.isOfficial && !canVerify }))
+    : [];
+  const weaponOptions = weaponRows.length ? await clubWeaponCategories(ctx.tenant.id, match.program.id, currentSwissYear(match.date)) : [];
   const againQs = new URLSearchParams({ programId: match.program.id });
   if (others.length) againQs.set("with", others.join(","));
   return (
@@ -75,7 +87,8 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
           <Alert tone="ok"><span className="inline-flex items-center gap-2 font-medium"><Trophy className="h-4 w-4" aria-hidden /> {t("shooting.match.personalBest", { total: fmt(pb.total), previous: fmt(pb.previousBest ?? 0) })}</span></Alert>
         </div>
       ) : null}
-      <ScoreEntry key={match.status} match={toScoreMatch(match)} storageKey={`s:${match.id}`} tenantId={ctx.tenant.id} userId={ctx.user.id} lockedParticipantIds={lockedIds} refreshOnSave={!!officialKind} locale={locale} />
+      <ScoreEntry key={match.status} match={toScoreMatch(match)} storageKey={`s:${match.id}`} tenantId={ctx.tenant.id} userId={ctx.user.id} lockedParticipantIds={lockedIds} refreshOnSave={!!officialKind} livePageKey={livePageKey(match)} locale={locale} />
+      {weaponOptions.length ? <MatchWeaponCard rows={weaponRows} options={weaponOptions} /> : null}
       {officialKind && officialRows.length ? (
         <div className="mt-5">
           <OfficialPanel rows={officialRows} canVerify={canVerify} kindLabel={officialKindText(t, officialKind)} ruleText={ruleText} decimal={decimal} locale={locale} />

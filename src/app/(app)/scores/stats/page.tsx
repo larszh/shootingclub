@@ -10,6 +10,8 @@ import { QuerySelect } from "@/modules/scores/ui/query-select";
 import { ExportLink } from "@/modules/scores/ui/export-link";
 import { formatDate, getRequestLocale, getT } from "@/lib/i18n";
 import { tCount } from "@/modules/scores/ui/labels";
+import { getMyHitPatterns } from "@/modules/scores/hits-queries";
+import { HitPatternCard } from "@/modules/scores/ui/hit-pattern";
 import { getCoachCard } from "@/modules/ai/coach/service";
 import { CoachCard } from "@/modules/ai/coach/ui/coach-card";
 
@@ -28,7 +30,9 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const [stats, coach] = await Promise.all([getUserScoreStats(ctx, locale), getCoachCard(ctx, locale)]);
   const selectedId = one(sp.programId) && stats.programs.some((p) => p.programId === one(sp.programId)) ? one(sp.programId)! : stats.programs[0]?.programId;
-  const progress = selectedId ? await getProgramProgress(ctx, selectedId, undefined, locale) : null;
+  const [progress, hitPatterns] = selectedId
+    ? await Promise.all([getProgramProgress(ctx, selectedId, undefined, locale), getMyHitPatterns(ctx.tenant.id, ctx.user.id, selectedId, locale)])
+    : [null, null];
   const maxDistShots = Math.max(1, ...stats.distances.map((d) => d.shots));
 
   return (
@@ -89,6 +93,16 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
               <p className="text-sm text-ink-3">{t("shooting.stats.noComplete")}</p>
             )}
           </Card>
+
+          {hitPatterns?.patterns.length ? (
+            <>
+              <SectionTitle>{t("shooting.hits.title")}</SectionTitle>
+              <p className="mb-2 text-sm text-ink-3">{tCount(t, "shooting.hits.stats", hitPatterns.matches)}</p>
+              <div className="space-y-3">
+                {hitPatterns.patterns.map((p) => <HitPatternCard key={p.key} pattern={p} locale={locale} numbered={hitPatterns.matches === 1} />)}
+              </div>
+            </>
+          ) : null}
 
           <SectionTitle>{t("shooting.stats.perProgram")}</SectionTitle>
           <Card className="animate-rise divide-y divide-line overflow-hidden">

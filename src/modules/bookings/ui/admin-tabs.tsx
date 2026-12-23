@@ -12,6 +12,7 @@ const TABS = [
   { href: "/admin/bookings/resources", label: "adm1.bk.tab.resources" },
   { href: "/bookings/series", label: "adm1.bk.tab.series" },
   { href: "/admin/bookings/partners", label: "adm1.bk.tab.partners" },
+  { href: "/admin/bookings/prices", label: "bookings.rules.tab" },
   { href: "/admin/bookings/settings", label: "adm1.bk.tab.settings" },
   { href: "/admin/bookings/payments", label: "adm1.bk.tab.payments" },
 ];

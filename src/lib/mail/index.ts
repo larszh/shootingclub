@@ -26,6 +26,8 @@ export type EnqueueMailInput = {
   /** Gleicher Schlüssel → keine zweite Mail (z.B. Erinnerungen). */
   dedupeKey?: string;
   sendAfter?: Date;
+  /** PDF-Anhang, wird beim Versand erzeugt: invoiceAttachRef(kind, id) aus @/lib/pdf/attachment, z.B. «fee-invoice:<id>». */
+  attachRef?: string | null;
 };
 
 function isDuplicateError(err: unknown) {
@@ -65,6 +67,7 @@ export async function enqueueMail(m: EnqueueMailInput): Promise<{ id: string } |
         html: m.html ?? "",
         dedupeKey: m.dedupeKey ? m.dedupeKey.slice(0, 191) : null,
         sendAfter: m.sendAfter ?? new Date(),
+        attachRef: m.attachRef ?? null,
       },
       select: { id: true },
     });

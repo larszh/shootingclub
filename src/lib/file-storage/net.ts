@@ -4,7 +4,12 @@ import { lookup } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
 import net, { type LookupFunction } from "node:net";
-import { StorageError } from "./types";
+import { storageError } from "./errors";
+
+/** Bezeichnung der geprüften Adresse in Meldungen («WebDAV-Adresse» bzw. «Endpoint»). */
+export type AddressLabel = "webdav" | "endpoint";
+
+const labelKey = (label: AddressLabel) => ({ label: `label.${label}` });
 
 /**
  * Vereins-Admins tragen Speicher-URLs selbst ein. Damit darüber keine internen Dienste
@@ -16,17 +21,17 @@ function allowPrivate() {
   return process.env.FILE_STORAGE_ALLOW_PRIVATE_HOSTS === "1";
 }
 
-export function parseStorageUrl(raw: string, label: string): URL {
+export function parseStorageUrl(raw: string, label: AddressLabel): URL {
   let u: URL;
   try {
     u = new URL(raw);
   } catch {
-    throw new StorageError(`${label}: Bitte eine vollständige Adresse mit https:// angeben.`, "INVALID");
+    throw storageError("needUrl", "INVALID", undefined, labelKey(label));
   }
   if (u.protocol !== "https:" && !(allowPrivate() && u.protocol === "http:")) {
-    throw new StorageError(`${label}: Nur verschlüsselte Verbindungen (https://) sind erlaubt.`, "INVALID");
+    throw storageError("onlyHttps", "INVALID", undefined, labelKey(label));
   }
-  if (u.username || u.password) throw new StorageError(`${label}: Benutzername und Passwort bitte in den separaten Feldern angeben.`, "INVALID");
+  if (u.username || u.password) throw storageError("noCredsInUrl", "INVALID", undefined, labelKey(label));
   return u;
 }
 
@@ -101,8 +106,8 @@ export function isPrivateIp(ip: string): boolean {
   return zero0to3; // übrige Adressen in ::/64 sind nicht öffentlich
 }
 
-function privateHostError(label: string) {
-  return new StorageError(`${label}: Interne Adressen sind nicht erlaubt.`, "INVALID");
+export function privateHostError(label: AddressLabel) {
+  return storageError("privateHost", "INVALID", undefined, labelKey(label));
 }
 
 /**
@@ -110,7 +115,7 @@ function privateHostError(label: string) {
  * Fehlermeldungen; die eigentliche Verbindung prüft die Adresse zusätzlich (safeLookup),
  * damit DNS-Rebinding zwischen Prüfung und Verbindung nicht hilft.
  */
-export async function assertPublicHost(u: URL, label: string) {
+export async function assertPublicHost(u: URL, label: AddressLabel) {
   if (allowPrivate()) return;
   const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.$/, "");
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
@@ -122,7 +127,7 @@ export async function assertPublicHost(u: URL, label: string) {
     try {
       addresses = (await lookup(host, { all: true })).map((a) => a.address);
     } catch {
-      throw new StorageError(`${label}: Der Server «${host}» wurde nicht gefunden. Adresse prüfen.`, "NETWORK");
+      throw storageError("hostNotFound", "NETWORK", { host }, labelKey(label));
     }
   }
   if (addresses.length === 0 || addresses.some(isPrivateIp)) throw privateHostError(label);

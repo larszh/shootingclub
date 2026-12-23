@@ -12,6 +12,7 @@ import { Badge, Card, LinkButton, PageHeader, SectionTitle } from "@/components/
 import { formatMoney } from "@/lib/money";
 import { formatDate, formatDateTime, getRequestLocale, getT } from "@/lib/i18n";
 import { formatQrReference } from "@/lib/qr-reference";
+import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: getT(await getRequestLocale())("adm1.ammo.order.metaTitle") };
@@ -112,6 +113,7 @@ export default async function AdminAmmoOrderPage({ params }: { params: Promise<{
             {order.reference ? <div className="flex justify-between gap-3"><span className="text-ink-3">{t("adm1.ammo.order.qrRef")}</span><span className="font-mono text-xs">{formatQrReference(order.reference)}</span></div> : null}
             {order.paidAt ? <div className="flex justify-between gap-3"><span className="text-ink-3">{t("adm1.ammo.order.paidAt")}</span><span>{formatDate(order.paidAt, locale)}</span></div> : null}
             <LinkButton href={`/ammo/${order.id}/invoice`} target="_blank" variant="secondary" className="mt-2 w-full"><FileText className="h-4 w-4" /> {t("adm1.ammo.order.openQr")}</LinkButton>
+            <InvoicePdfLink kind="ammo" id={order.id} number={order.invoiceNumber ?? undefined} className="mt-2 w-full text-sm" />
           </Card>
           {order.status === "ISSUED" ? <PaymentControls orderId={order.id} paymentStatus={order.paymentStatus} paymentNote={order.paymentNote} /> : null}
         </>

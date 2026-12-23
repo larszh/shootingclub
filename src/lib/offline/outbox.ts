@@ -1,7 +1,8 @@
 // Outbox-Verarbeitung: sendet ausstehende Operationen an /api/sync, mit Backoff und Idempotenz.
 import { idbSupported } from "./idb";
 import { emitSyncEvent, onSyncEvent } from "./events";
-import { applyAck, getSession, listOutbox, markOpError, takeServiceWorkerAcks } from "./store";
+import { STAGE_CONFLICT_MSG } from "@/modules/scores/save-decision";
+import { applyAck, getSession, listOutbox, markOpError, markSent, takeServiceWorkerAcks } from "./store";
 import type { OutboxOp, SyncOpResult, SyncResponse, WireOp } from "./types";
 
 export type SyncStatus = {
@@ -9,6 +10,8 @@ export type SyncStatus = {
   online: boolean;
   pending: number;
   failed: number;
+  /** Serien, die auf einem anderen Gerät geändert wurden: der Benutzer muss entscheiden */
+  conflicts: number;
   syncing: boolean;
   lastSyncAt: number | null;
   lastError: string | null;
@@ -16,7 +19,7 @@ export type SyncStatus = {
   authRequired: boolean;
 };
 
-const INITIAL: SyncStatus = { supported: false, online: true, pending: 0, failed: 0, syncing: false, lastSyncAt: null, lastError: null, authRequired: false };
+const INITIAL: SyncStatus = { supported: false, online: true, pending: 0, failed: 0, conflicts: 0, syncing: false, lastSyncAt: null, lastError: null, authRequired: false };
 
 let status: SyncStatus = INITIAL;
 const listeners = new Set<() => void>();
@@ -64,7 +67,7 @@ export async function refreshCounts() {
   try {
     const session = await getSession();
     const ops = session ? await listOutbox(session.userId) : [];
-    setStatus({ pending: ops.filter((o) => !o.failed).length, failed: ops.filter((o) => o.failed).length });
+    setStatus({ pending: ops.filter((o) => !o.failed).length, failed: ops.filter((o) => o.failed && !o.conflict).length, conflicts: ops.filter((o) => o.conflict).length });
   } catch {
     // IndexedDB nicht verfügbar (z.B. privater Modus): Status bleibt
   }
@@ -85,6 +88,28 @@ function backoff(attempts: number) {
 
 function toWire(op: OutboxOp): WireOp {
   return { id: op.id, type: op.type, tenantId: op.tenantId, userId: op.userId, payload: op.payload } as WireOp;
+}
+
+/** Konflikt, den der Service Worker im Hintergrund erhalten hat: ohne gespeicherten Stand, darum nochmals fragen */
+const needsDetails = (o: OutboxOp) => o.type === "saveStageResult" && !!o.failed && !o.conflict && o.lastError === STAGE_CONFLICT_MSG;
+
+const matchOf = (o: OutboxOp) => (o.type === "createMatch" ? null : (o.payload.matchId ?? o.payload.matchClientId ?? null));
+
+/** Was jetzt gesendet werden kann. Der Status eines Durchgangs wartet, bis dessen Konflikte entschieden sind. */
+export function sendable(ops: OutboxOp[], now: number, force: boolean): OutboxOp[] {
+  const undecided = new Set(ops.filter((o) => o.conflict || needsDetails(o)).map(matchOf));
+  return ops.filter((o) => {
+    if (o.failed && !needsDetails(o)) return false;
+    if (o.type === "setMatchStatus" && o.payload.status === "FINISHED" && undecided.has(matchOf(o))) return false;
+    return force || !o.nextAttemptAt || o.nextAttemptAt <= now;
+  });
+}
+
+/** Bestätigung übernehmen und melden; vom Server übergangene Eingaben gelten als Konflikt, nicht als gespeichert. */
+async function settle(op: OutboxOp, result: SyncOpResult) {
+  const outcome = await applyAck(op, result);
+  if (outcome === "conflict") emitSyncEvent({ type: "failed", op, result: { ...result, ok: false, code: "conflict", error: STAGE_CONFLICT_MSG } });
+  else emitSyncEvent({ type: "acked", op, result });
 }
 
 let flushing: Promise<void> | null = null;
@@ -124,19 +149,19 @@ async function doFlush(force: boolean) {
     setStatus({ online: false });
     return;
   }
-  const session = await getSession();
+  // Gesperrter Speicher (z.B. privater Modus): dann gibt es auch keine Outbox
+  const session = await getSession().catch(() => undefined);
   if (!session) return;
 
   // Resultate einer Hintergrund-Synchronisierung durch den Service Worker übernehmen
   for (const { op, result } of await takeServiceWorkerAcks()) {
-    await applyAck(op, result);
-    emitSyncEvent({ type: "acked", op, result });
+    await settle(op, result);
   }
 
   let ackedTotal = 0;
   for (let batch = 0; batch < MAX_BATCHES; batch++) {
     const now = Date.now();
-    const ops = (await listOutbox(session.userId)).filter((o) => !o.failed && (force || !o.nextAttemptAt || o.nextAttemptAt <= now)).slice(0, BATCH);
+    const ops = await markSent(sendable(await listOutbox(session.userId), now, force).slice(0, BATCH));
     if (ops.length === 0) break;
     setStatus({ syncing: true });
 
@@ -184,10 +209,9 @@ async function doFlush(force: boolean) {
       if (!r) continue;
       if (r.ok) {
         r.serverTime = data.serverTime;
-        await applyAck(op, r);
+        await settle(op, r);
         ackedTotal++;
         progressed = true;
-        emitSyncEvent({ type: "acked", op, result: r });
       } else {
         await markOpError(op, r, backoff(op.attempts));
         if (r.retry === false) emitSyncEvent({ type: "failed", op, result: r });

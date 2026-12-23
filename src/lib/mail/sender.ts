@@ -16,6 +16,23 @@ function formatAddress(email: string, name: string | null) {
 }
 
 /**
+ * PDF-Anhang im Moment des Versands erzeugen. Scheitert das, geht die Mail trotzdem ohne Anhang raus;
+ * `note` landet dann in lastError.
+ */
+async function buildAttachment(m: { id: string; attachRef: string | null; tenantId: string | null }): Promise<{ file: { filename: string; content: Buffer } | null; note: string | null }> {
+  if (!m.attachRef) return { file: null, note: null };
+  try {
+    // Erst bei Bedarf laden: PDF-Bibliothek und Rechnungsmodule braucht nur ein Teil der Mails.
+    const { mailAttachment } = await import("@/lib/pdf");
+    return { file: await mailAttachment(m.attachRef, m.tenantId), note: null };
+  } catch (err) {
+    const note = `Ohne PDF-Anhang versendet: ${safeErrorMessage(err)}`.slice(0, 500);
+    console.warn(`[mail] ${m.id}: PDF-Anhang fehlgeschlagen: ${safeErrorMessage(err)}`);
+    return { file: null, note };
+  }
+}
+
+/**
  * Versendet fällige Mails aus der Warteschlange. Wird vom Job «mail.send» aufgerufen.
  * Rückgabe: Anzahl verarbeiteter Mails.
  */
@@ -59,6 +76,7 @@ export async function sendDueMails(): Promise<number> {
       }
 
       try {
+        const attachment = await buildAttachment(m);
         await transport.sendMail({
           from: mailFrom(),
           to: formatAddress(m.toEmail, m.toName),
@@ -66,9 +84,10 @@ export async function sendDueMails(): Promise<number> {
           subject: cleanHeader(m.subject, 250),
           text: m.text,
           html: m.html || undefined,
+          attachments: attachment.file ? [{ ...attachment.file, contentType: "application/pdf" }] : undefined,
           headers: { "X-Standchef-Kind": cleanHeader(m.kind ?? "mail", 60) },
         });
-        await db.mailMessage.update({ where: { id }, data: { status: "SENT", sentAt: new Date(), attempts: m.attempts + 1, lastError: null } });
+        await db.mailMessage.update({ where: { id }, data: { status: "SENT", sentAt: new Date(), attempts: m.attempts + 1, lastError: attachment.note } });
       } catch (err) {
         const attempts = m.attempts + 1;
         const lastError = safeErrorMessage(err);

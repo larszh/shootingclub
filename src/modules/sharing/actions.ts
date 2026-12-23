@@ -13,8 +13,10 @@ import { getRequestLocale, getT, type TFunction } from "@/lib/i18n";
 import { slotReasonLabel } from "@/modules/bookings/i18n";
 import { checkBookingWindow } from "@/modules/range/booking-window";
 import { expireUnpaidOnlineBookings, getSlotsForDay } from "@/modules/bookings/queries";
-import { maxPersonsFor, planRequest, quotePrice } from "@/modules/bookings/pricing";
-import { isCalendarDate, PERSONS_LIMIT } from "@/modules/bookings/types";
+import { formatMoney } from "@/lib/money";
+import { maxPersonsFor, planRequest, priceIncreased, quoteWithRules } from "@/modules/bookings/pricing";
+import { loadActivePriceRules } from "@/modules/bookings/price-rule-queries";
+import { expectedTotalSchema, isCalendarDate, PERSONS_LIMIT } from "@/modules/bookings/types";
 import { createBookingIfFree } from "@/modules/bookings/create";
 import { ensureInvoiceForBooking } from "@/modules/bookings/invoice";
 import { notifyBooking } from "@/modules/bookings/notify";
@@ -186,6 +188,7 @@ const guestBookingSchema = z.object({
   durationMinutes: z.coerce.number().int().min(5).max(24 * 60),
   persons: z.coerce.number().int().min(1).max(PERSONS_LIMIT).default(1),
   note: z.string().trim().max(191).optional(),
+  expectedTotalCents: expectedTotalSchema,
 });
 
 /**
@@ -205,9 +208,10 @@ export async function createGuestBookingAction(_prev: ActionResult | null, formD
     durationMinutes: formData.get("durationMinutes"),
     persons: formData.get("persons") || undefined,
     note: formData.get("note") || undefined,
+    expectedTotalCents: formData.get("expectedTotalCents") || undefined,
   });
   if (!parsed.success) return fail(t("misc.share.err.incomplete"));
-  const { resourceId, date, time, durationMinutes, persons, note } = parsed.data;
+  const { resourceId, date, time, durationMinutes, persons, note, expectedTotalCents } = parsed.data;
 
   const g = await resolveGuestShare(ctx, resourceId, t);
   if (!g.ok) return fail(g.error);
@@ -228,42 +232,49 @@ export async function createGuestBookingAction(_prev: ActionResult | null, formD
     if (!check.ok) return fail(t("bookings.err.outsideWindow", { allowed: check.allowed }));
   }
 
-  const quote = applyPriceFactor(quotePrice(option, slot.startsAt, settings, plan.persons), g.priceFactorPercent);
-  let paymentMethod: "NONE" | "INVOICE" = "NONE";
-  if (quote.totalCents > 0) {
-    if (!settings.allowInvoice) return fail(t("misc.share.err.noInvoice", { owner: owner.name }));
-    paymentMethod = "INVOICE";
-  }
-
   const status = settings.approvalRequired ? "PENDING" : "CONFIRMED";
-  const booking = await createBookingIfFree({ tenantId: owner.id, resource, settings, date, time, durationMinutes, requestedUnits: plan.units }, {
-    tenantId: owner.id,
-    resourceId,
-    userId: ctx.user.id,
-    viaTenantId: ctx.tenant.id,
-    startsAt: slot.startsAt,
-    endsAt: slot.endsAt,
-    durationMinutes,
-    persons: plan.persons,
-    units: plan.units,
-    isFlatRate: plan.isFlatRate,
-    status,
-    paymentMethod,
-    paymentStatus: paymentMethod === "NONE" ? "NOT_REQUIRED" : "UNPAID",
-    basePriceCents: quote.basePriceCents,
-    discountCents: quote.discountCents,
-    discountReason: quote.discountReason,
-    totalCents: quote.totalCents,
-    currency: settings.currency,
-    note: note ?? null,
-    // Kein Vermerk in adminNote: das Mitglied sieht diese Notiz als Ablehnungsgrund. Der Partnerverein
-    // steht in viaTenantId, der Tarif im Audit-Eintrag.
-    adminNote: null,
-    confirmedAt: status === "CONFIRMED" ? new Date() : null,
+  const result = await createBookingIfFree({ tenantId: owner.id, resource, settings, date, time, durationMinutes, requestedUnits: plan.units }, async (client) => {
+    const rules = await loadActivePriceRules(owner.id, client);
+    const quote = applyPriceFactor(quoteWithRules(option, { resourceId, startsAt: slot.startsAt, persons: plan.persons, booker: { kind: "PARTNER" } }, settings, rules), g.priceFactorPercent);
+    if (priceIncreased(expectedTotalCents, quote.totalCents)) return { error: t("bookings.rules.changed", { price: formatMoney(quote.totalCents, settings.currency) }) };
+    let paymentMethod: "NONE" | "INVOICE" = "NONE";
+    if (quote.totalCents > 0) {
+      if (!settings.allowInvoice) return { error: t("misc.share.err.noInvoice", { owner: owner.name }) };
+      paymentMethod = "INVOICE";
+    }
+    return {
+      data: {
+        tenantId: owner.id,
+        resourceId,
+        userId: ctx.user.id,
+        viaTenantId: ctx.tenant.id,
+        startsAt: slot.startsAt,
+        endsAt: slot.endsAt,
+        durationMinutes,
+        persons: plan.persons,
+        units: plan.units,
+        isFlatRate: plan.isFlatRate,
+        status,
+        paymentMethod,
+        paymentStatus: paymentMethod === "NONE" ? "NOT_REQUIRED" : "UNPAID",
+        basePriceCents: quote.basePriceCents,
+        priceRuleLabel: quote.priceRuleLabel,
+        discountCents: quote.discountCents,
+        discountReason: quote.discountReason,
+        totalCents: quote.totalCents,
+        currency: settings.currency,
+        note: note ?? null,
+        // Kein Vermerk in adminNote: das Mitglied sieht diese Notiz als Ablehnungsgrund. Der Partnerverein
+        // steht in viaTenantId, der Tarif im Audit-Eintrag.
+        adminNote: null,
+        confirmedAt: status === "CONFIRMED" ? new Date() : null,
+      },
+    };
   });
-  if (!booking) return fail(t("bookings.err.slotTaken"));
+  if (!result.ok) return fail(result.error ?? t("bookings.err.slotTaken"));
+  const { booking } = result;
 
-  if (status === "CONFIRMED" && paymentMethod === "INVOICE") await ensureInvoiceForBooking(booking.id);
+  if (status === "CONFIRMED" && booking.paymentMethod === "INVOICE") await ensureInvoiceForBooking(booking.id);
   if (status === "PENDING") void notifyBooking(booking.id, "pending", ctx.user).catch(() => undefined);
   // Bestätigung per E-Mail an das Mitglied (läuft über den Partnerverein, siehe notifyBooking).
   if (status === "CONFIRMED") void notifyBooking(booking.id, "confirmed", ctx.user).catch(() => undefined);

@@ -5,6 +5,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { assertTenantKey, buildTestKey, tenantKeyPrefix } from "./keys";
+import { storageError } from "./errors";
 import { StorageError, type GetResult, type PutOptions, type StorageAdapter } from "./types";
 
 function uploadRoot() {
@@ -25,7 +26,7 @@ export class LocalStorageAdapter implements StorageAdapter {
     const root = uploadRoot();
     const tenantDir = path.resolve(root, tenantKeyPrefix(this.tenantId));
     const full = path.resolve(root, key);
-    if (!full.startsWith(tenantDir + path.sep)) throw new StorageError("Ungültiger Speicherpfad", "INVALID");
+    if (!full.startsWith(tenantDir + path.sep)) throw storageError("badPath", "INVALID");
     return full;
   }
 
@@ -41,7 +42,7 @@ export class LocalStorageAdapter implements StorageAdapter {
       }
     } catch (e) {
       await rm(full, { force: true }).catch(() => undefined);
-      throw new StorageError(`Datei konnte auf dem Server nicht gespeichert werden (${errCode(e)}).`, "UNKNOWN");
+      throw codeError("localSave", e);
     }
   }
 
@@ -53,7 +54,7 @@ export class LocalStorageAdapter implements StorageAdapter {
       if (!s.isFile()) throw new Error("not a file");
       size = s.size;
     } catch {
-      throw new StorageError("Die Datei wurde auf dem Server nicht gefunden.", "NOT_FOUND");
+      throw storageError("localNotFound", "NOT_FOUND");
     }
     const nodeStream = createReadStream(full);
     const stream = Readable.toWeb(nodeStream) as unknown as ReadableStream<Uint8Array>;
@@ -65,7 +66,7 @@ export class LocalStorageAdapter implements StorageAdapter {
     try {
       await unlink(full);
     } catch (e) {
-      if (errCode(e) !== "ENOENT") throw new StorageError("Datei konnte nicht gelöscht werden.", "UNKNOWN");
+      if (errCode(e) !== "ENOENT") throw storageError("localDelete", "UNKNOWN");
     }
   }
 
@@ -77,16 +78,22 @@ export class LocalStorageAdapter implements StorageAdapter {
       await mkdir(path.dirname(full), { recursive: true });
       await writeFile(full, payload);
       const back = await readFile(full);
-      if (!back.equals(payload)) throw new StorageError("Die Testdatei wurde nicht korrekt gelesen.", "UNKNOWN");
+      if (!back.equals(payload)) throw storageError("localTestRead", "UNKNOWN");
       await unlink(full);
     } catch (e) {
       await rm(full, { force: true }).catch(() => undefined);
       if (e instanceof StorageError) throw e;
-      throw new StorageError(`Der Upload-Ordner auf dem Server ist nicht beschreibbar (${errCode(e)}).`, "UNKNOWN");
+      throw codeError("localNotWritable", e);
     }
   }
 }
 
-function errCode(e: unknown) {
-  return typeof e === "object" && e && "code" in e ? String((e as { code: unknown }).code) : "Fehler";
+function errCode(e: unknown): string | null {
+  return typeof e === "object" && e && "code" in e ? String((e as { code: unknown }).code) : null;
+}
+
+/** Fehler mit Systemcode in Klammern (z.B. «EACCES»), ohne Code mit dem Wort «Fehler». */
+function codeError(key: string, e: unknown) {
+  const code = errCode(e);
+  return code === null ? storageError(key, "UNKNOWN", undefined, { code: "noCode" }) : storageError(key, "UNKNOWN", { code });
 }

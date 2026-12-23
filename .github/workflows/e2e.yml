@@ -1,0 +1,71 @@
+name: E2E
+
+# Ablauftests im Browser gegen eine frisch gebaute App mit Demo-Daten.
+# Bewusst getrennt von «CI & Deploy»: ein roter Lauf hier blockiert kein Deployment.
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: standchef
+          MARIADB_USER: standchef
+          MARIADB_PASSWORD: standchef
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DATABASE_URL: mysql://standchef:standchef@127.0.0.1:3306/standchef
+      AUTH_SECRET: e2e-only-secret-not-used-in-production
+      APP_URL: http://localhost:3000
+      TZ: Europe/Zurich
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - name: Demo-Daten
+        run: npx tsx prisma/seed.ts
+        env:
+          SEED_DEMO: "1"
+          SEED_ADMIN_EMAIL: admin@example.ch
+          SEED_ADMIN_PASSWORD: admin1234
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: App starten
+        run: |
+          npx next start -p 3000 > server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/api/health && exit 0; sleep 1; done
+          cat server.log; exit 1
+      - run: npm run test:e2e
+      - name: Bericht
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+            server.log
+          retention-days: 7

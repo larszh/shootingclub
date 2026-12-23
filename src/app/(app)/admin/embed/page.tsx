@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Info } from "lucide-react";
 import { PageHeader } from "@/components/ui";
 import { db } from "@/lib/db";
-import { getRequestLocale, getT } from "@/lib/i18n";
+import { getRequestLocale, getT, normalizeLocale } from "@/lib/i18n";
 import { requirePermission } from "@/lib/tenant";
 import { EVENT_KINDS } from "@/modules/events/types";
 import { kindLabel } from "@/modules/events/ui/i18n";
@@ -20,7 +20,7 @@ export default async function EmbedAdminPage() {
   const locale = await getRequestLocale();
   const t = getT(locale);
   const [tenant, programs, championships, appUrl] = await Promise.all([
-    db.tenant.findUnique({ where: { id: tenantId }, select: { embedToken: true, calendarToken: true } }),
+    db.tenant.findUnique({ where: { id: tenantId }, select: { embedToken: true, calendarToken: true, defaultLocale: true } }),
     ctx.hasModule("scores") ? listSelectablePrograms(tenantId) : Promise.resolve([]),
     ctx.hasModule("championship") ? listChampionships(tenantId, { includeUnpublished: false }) : Promise.resolve([]),
     getBaseUrl(),
@@ -37,6 +37,7 @@ export default async function EmbedAdminPage() {
         hasCalendarFeed={!!tenant?.calendarToken}
         kinds={EVENT_KINDS.map((k) => ({ key: k, label: kindLabel(k, locale, true) }))}
         programs={programs.map((pr) => ({ id: pr.id, label: pr.name }))}
+        defaultLocale={normalizeLocale(tenant?.defaultLocale)}
         championships={championships.map((c) => ({ id: c.id, label: `${c.name} (${c.year})` }))}
       />
       <p className="mt-6 flex gap-2 text-xs text-ink-3">

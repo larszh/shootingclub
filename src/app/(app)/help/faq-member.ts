@@ -1226,4 +1226,76 @@ export const MEMBER_FAQ: FaqSource[] = [
       ],
     },
   },
+  {
+    id: "trefferbild",
+    audience: "member",
+    de: {
+      q: "Wie erfasse ich ein Trefferbild?",
+      keywords: "Trefferbild Scheibe antippen Streukreis Treffpunktlage Lage Schuss Position",
+      a: [
+        { p: "Bei Ringprogrammen kannst du in der Punkteerfassung von «Tasten» auf «Scheibe» umschalten. Lege den Finger auf die Scheibe, schiebe ihn an die Stelle und lass los. Den Wert schlägt die App vor; stimmt er nicht, tippe den Schuss an und korrigiere ihn." },
+        { p: "Das Trefferbild mit mittlerer Trefferlage und Streuung steht im Durchgang und unter [Statistik](/scores/stats). Du kannst weiterhin nur mit den Tasten arbeiten." },
+      ],
+    },
+    fr: {
+      q: "Comment saisir un groupement\u00A0?",
+      keywords: "groupement cible toucher dispersion impact position coup",
+      a: [
+        { p: "Pour les programmes à cercles, tu peux passer de «\u00A0Touches\u00A0» à «\u00A0Cible\u00A0» pendant la saisie. Pose le doigt sur la cible, déplace-le au bon endroit et relâche. L’app propose la valeur\u00A0; si elle est fausse, touche le coup et corrige-le." },
+        { p: "Le groupement avec le point d’impact moyen et la dispersion se trouve dans la passe et sous [Statistiques](/scores/stats). Tu peux toujours travailler uniquement avec les touches." },
+      ],
+    },
+    it: {
+      q: "Come registro una rosata?",
+      keywords: "rosata bersaglio toccare dispersione impatto posizione colpo",
+      a: [
+        { p: "Nei programmi ad anelli puoi passare da «Tasti» a «Bersaglio» durante la registrazione. Appoggia il dito sul bersaglio, spostalo nel punto giusto e rilascia. L’app propone il valore; se non è corretto, tocca il colpo e correggilo." },
+        { p: "La rosata con il punto d’impatto medio e la dispersione si trova nella passata e in [Statistiche](/scores/stats). Puoi continuare a usare solo i tasti." },
+      ],
+    },
+    en: {
+      q: "How do I record a shot group?",
+      keywords: "shot group target tap dispersion point of impact position",
+      a: [
+        { p: "For ring programmes you can switch from “Keys” to “Target” while entering scores. Put your finger on the target, move it to the right spot and let go. The app suggests the value; if it is wrong, tap the shot and correct it." },
+        { p: "The group with the mean point of impact and the spread is shown in the pass and under [Statistics](/scores/stats). You can still use only the keys." },
+      ],
+    },
+  },
+  {
+    id: "rechnung-pdf",
+    audience: "member",
+    de: {
+      q: "Wie lade ich eine Rechnung als PDF herunter?",
+      keywords: "Rechnung PDF herunterladen speichern QR Anhang Mail Beleg",
+      a: [
+        { p: "Bei jeder Rechnung unter [Zahlungen](/payments) und in der Druckansicht gibt es den Knopf «PDF». Das PDF enthält auch den QR-Zahlteil." },
+        { p: "Verschickt dein Verein Rechnungen per E-Mail, ist das PDF in der Regel gleich angehängt." },
+      ],
+    },
+    fr: {
+      q: "Comment télécharger une facture en PDF\u00A0?",
+      keywords: "facture PDF télécharger enregistrer QR pièce jointe e-mail justificatif",
+      a: [
+        { p: "Pour chaque facture sous [Paiements](/payments) et dans la vue d’impression, il y a un bouton «\u00A0PDF\u00A0». Le PDF contient aussi la section de paiement QR." },
+        { p: "Si ta société envoie les factures par e-mail, le PDF est en général joint directement." },
+      ],
+    },
+    it: {
+      q: "Come scarico una fattura in PDF?",
+      keywords: "fattura PDF scaricare salvare QR allegato e-mail ricevuta",
+      a: [
+        { p: "Per ogni fattura in [Pagamenti](/payments) e nella vista di stampa c’è il pulsante «PDF». Il PDF contiene anche la sezione di pagamento QR." },
+        { p: "Se la tua società invia le fatture per e-mail, il PDF è di regola già allegato." },
+      ],
+    },
+    en: {
+      q: "How do I download an invoice as a PDF?",
+      keywords: "invoice PDF download save QR attachment email receipt",
+      a: [
+        { p: "Every invoice under [Payments](/payments) and in the print view has a “PDF” button. The PDF also contains the QR payment part." },
+        { p: "If your club sends invoices by email, the PDF is usually attached." },
+      ],
+    },
+  },
 ];

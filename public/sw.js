@@ -12,7 +12,7 @@
  * src/lib/offline/idb.ts übereinstimmen.
  */
 
-const VERSION = "2026-11-01.1";
+const VERSION = "2026-12-23.1";
 const DATA_VERSION = "v1"; // nur erhöhen, wenn sich das Format gecachter Seiten ändert
 
 const PRECACHE = `sc-precache-${VERSION}`;
@@ -463,8 +463,12 @@ async function swFlush() {
     const session = sessionRec && sessionRec.value;
     if (!session) return;
     const now = Date.now();
+    // Abschliessen wartet, bis Konflikte dieses Durchgangs entschieden sind (wie src/lib/offline/outbox.ts)
+    const ref = (o) => o.payload.matchId || o.payload.matchClientId;
+    const undecided = new Set(all.filter((o) => o.conflict).map(ref));
     const ops = all
       .filter((o) => o.userId === session.userId && !o.failed && (!o.nextAttemptAt || o.nextAttemptAt <= now))
+      .filter((o) => !(o.type === "setMatchStatus" && o.payload.status === "FINISHED" && undecided.has(ref(o))))
       .sort((a, b) => a.createdAt - b.createdAt)
       .slice(0, 40);
     if (!ops.length) return;
@@ -496,6 +500,7 @@ async function swFlush() {
       } else if (current && current.id === op.id) {
         current.attempts = (current.attempts || 0) + 1;
         current.lastError = r.error || "Fehler";
+        if (r.code === "conflict" && r.current) current.conflict = r.current;
         if (r.retry === false) current.failed = true;
         else current.nextAttemptAt = Date.now() + Math.min(2000 * Math.pow(2, current.attempts), 300000);
         await reqP(outbox.put(current));

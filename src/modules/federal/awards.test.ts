@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { getT } from "@/lib/i18n/core";
+import { exchangeMsgKey } from "@/lib/i18n/extra/exchange";
 import { fsAwardExample } from "@/modules/scores/presets";
 import {
   awardFor,
@@ -8,6 +10,7 @@ import {
   buildAwardsCsv,
   countAwards,
   formatAwardCategory,
+  localizeAwardMessage,
   parseAwardCategory,
   parseAwardLines,
   awardCategoryLabel,
@@ -221,5 +224,25 @@ describe("Waffenkategorie", () => {
     ]);
     expect(csv.split("\r\n")[0]).toContain("Kategorie;Waffenkategorie;Resultat");
     expect(csv.split("\r\n")[1]).toBe("Muster;1990;FS 300;Elite (21–59);D;57;0;Kranz;ja;nein;01.06.2026");
+  });
+});
+
+describe("Meldungen übersetzen", () => {
+  it("jeder Zeilenfehler ist übersetzbar, Deutsch bleibt unverändert", () => {
+    const long = "x".repeat(61);
+    const text = [
+      "a;b", ";1;2;50;Kranz", `${long};;;50;Kranz`, "Elite (A);;;50;Kranz", "Elite;x;;50;Kranz", "Elite;130;;50;Kranz", "Elite;50;20;50;Kranz",
+      "Elite;;;viel;Kranz", "Elite;;;-1;Kranz", "Elite;;;99;Kranz", "Elite;;;50;", `Elite;;;50;${long}`, `Elite;;;50;Kranz;${long}`,
+      "Elite;;;50;Kranz", "Elite;21;;50;Karte", "Elite;;;51;Kranz", "Elite;;;50;Kranz;D", "Elite;;;50;Kranz;d",
+      ...Array.from({ length: 59 }, (_, i) => `K${i};;;50;Kranz`),
+    ].join("\n");
+    const { errors } = parseAwardLines(text, 72);
+    expect(errors.length).toBe(17);
+    expect(errors.filter((e) => !exchangeMsgKey("exchange.award.", e))).toEqual([]);
+    expect(new Set(errors.map((e) => exchangeMsgKey("exchange.award.", e)!.key)).size).toBe(17);
+    const joined = errors.slice(0, 5).join(" ");
+    expect(localizeAwardMessage(getT("de"), joined)).toBe(joined);
+    expect(localizeAwardMessage(getT("en"), joined)).toMatch(/^Line 1: .* Line 2: category missing\. Line 3: /);
+    expect(localizeAwardMessage(getT("it"), "3 Limiten gespeichert")).toBe("3 limiti salvati");
   });
 });

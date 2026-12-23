@@ -2,6 +2,7 @@
 
 import { confirmDialog } from "@/components/ui/dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { AlertTriangle, Check, CloudOff, CloudUpload, LogIn, RefreshCw, Sparkles, Trash2, WifiOff, X } from "lucide-react";
 import { useSyncStatus } from "@/lib/offline/hooks";
@@ -11,6 +12,9 @@ import { refreshSnapshot, resetSnapshotThrottle } from "@/lib/offline/snapshot";
 import { clearUserData, discardFailed, getSession, listOutbox, retryFailed } from "@/lib/offline/store";
 import { cn } from "@/lib/utils";
 import { useT } from "@/components/locale";
+
+// Erst laden, wenn wirklich etwas zu entscheiden ist (das Panel steckt in jeder Seite)
+const SyncConflicts = dynamic(() => import("./sync-conflicts").then((m) => m.SyncConflicts), { ssr: false });
 
 const SW_ENABLED = process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_SW_DEV === "1";
 const AUTH_PATHS = ["/login", "/register"];
@@ -145,7 +149,7 @@ export function ServiceWorkerRegister() {
     const session = await getSession().catch(() => undefined);
     if (!session) return setFailedErrors([]);
     const ops = await listOutbox(session.userId);
-    setFailedErrors([...new Set(ops.filter((o) => o.failed).map((o) => o.lastError ?? t("shell.sync.unknownError")))].slice(0, 3));
+    setFailedErrors([...new Set(ops.filter((o) => o.failed && !o.conflict).map((o) => o.lastError ?? t("shell.sync.unknownError")))].slice(0, 3));
   }, [t]);
 
   const togglePanel = () => {
@@ -160,8 +164,9 @@ export function ServiceWorkerRegister() {
     await loadFailed();
   };
 
+  const unsaved = status.failed + status.conflicts;
   const isAuthPage = AUTH_PATHS.includes(pathname);
-  const showPill = !isAuthPage && (!status.online || status.pending > 0 || status.failed > 0 || status.authRequired);
+  const showPill = !isAuthPage && (!status.online || status.pending > 0 || unsaved > 0 || status.authRequired);
   const showUpdate = !!waiting && !updateDismissed;
 
   return (
@@ -198,7 +203,7 @@ export function ServiceWorkerRegister() {
           {panelOpen ? (
             <>
               <button type="button" aria-label={t("shell.common.close")} className="pointer-events-auto fixed inset-0 -z-10 cursor-default" onClick={() => setPanelOpen(false)} />
-              <div className="pointer-events-auto animate-rise w-full max-w-[22rem] rounded-card border border-line bg-surface p-4 shadow-xl text-sm">
+              <div className="pointer-events-auto animate-rise max-h-[70dvh] w-full max-w-[22rem] overflow-y-auto rounded-card border border-line bg-surface p-4 shadow-xl text-sm">
                 <div className="flex items-start gap-3">
                   {status.online ? <CloudUpload className="mt-0.5 h-5 w-5 text-ink-2" aria-hidden /> : <WifiOff className="mt-0.5 h-5 w-5 text-warn" aria-hidden />}
                   <div className="min-w-0 flex-1">
@@ -207,7 +212,9 @@ export function ServiceWorkerRegister() {
                       {status.online
                         ? status.pending > 0
                           ? t(status.pending === 1 ? "shell.sync.pendingOne" : "shell.sync.pendingMany", { count: status.pending })
-                          : t("shell.sync.allSaved")
+                          : unsaved > 0
+                            ? t(unsaved === 1 ? "shell.sync.failedOne" : "shell.sync.failedMany", { count: unsaved })
+                            : t("shell.sync.allSaved")
                         : t("shell.sync.offlineText")}
                     </p>
                   </div>
@@ -218,6 +225,8 @@ export function ServiceWorkerRegister() {
                     <LogIn className="h-4 w-4" /> {t("shell.sync.reloginToSync")}
                   </a>
                 ) : null}
+
+                {status.conflicts > 0 ? <SyncConflicts /> : null}
 
                 {status.failed > 0 ? (
                   <div className="mt-3 rounded-control bg-accent-soft p-3 text-accent">
@@ -272,7 +281,7 @@ export function ServiceWorkerRegister() {
             aria-live="polite"
             className={cn(
               "pointer-events-auto animate-pop press inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium shadow-lg backdrop-blur",
-              !status.online ? "border-warn/40 bg-surface/95 text-ink" : status.failed > 0 ? "border-accent/40 bg-surface/95 text-accent" : "border-line bg-surface/95 text-ink",
+              !status.online ? "border-warn/40 bg-surface/95 text-ink" : unsaved > 0 ? "border-accent/40 bg-surface/95 text-accent" : "border-line bg-surface/95 text-ink",
             )}
           >
             {!status.online ? (
@@ -284,9 +293,9 @@ export function ServiceWorkerRegister() {
               <>
                 <LogIn className="h-4 w-4" aria-hidden /> {t("shell.sync.pillLogin")}
               </>
-            ) : status.failed > 0 ? (
+            ) : unsaved > 0 ? (
               <>
-                <AlertTriangle className="h-4 w-4" aria-hidden /> {t("shell.sync.pillFailed", { count: status.failed })}
+                <AlertTriangle className="h-4 w-4" aria-hidden /> {t("shell.sync.pillFailed", { count: unsaved })}
               </>
             ) : status.syncing ? (
               <>

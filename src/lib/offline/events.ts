@@ -32,6 +32,11 @@ export function emitSyncEvent(ev: SyncEvent) {
       console.error(e);
     }
   }
+  broadcastSyncEvent(ev);
+}
+
+/** Nur an andere Tabs (der eigene kennt den Stand schon, eine späte Meldung würde neuere Eingaben zurücksetzen). */
+export function broadcastSyncEvent(ev: SyncEvent) {
   try {
     getChannel()?.postMessage(ev);
   } catch {

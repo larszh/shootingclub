@@ -61,13 +61,13 @@ export async function collectPersonalData(userId: string) {
       select: {
         note: true, total: true, zeros: true, isOfficial: true, attempt: true, passed: true, verifiedAt: true,
         match: { select: { date: true, title: true, status: true, locationNote: true, tenant: { select: { name: true } }, program: { select: { name: true, scoringMode: true } } } },
-        results: { select: { stageIndex: true, shotsJson: true, total: true }, orderBy: { stageIndex: "asc" } },
+        results: { select: { stageIndex: true, shotsJson: true, hitsJson: true, total: true }, orderBy: { stageIndex: "asc" } },
       },
       orderBy: { match: { date: "desc" } },
     }),
     db.booking.findMany({
       where: { userId },
-      select: { startsAt: true, endsAt: true, persons: true, isFlatRate: true, status: true, paymentMethod: true, paymentStatus: true, totalCents: true, discountCents: true, currency: true, note: true, createdAt: true, cancelledAt: true, refundedAt: true, paidAt: true, seriesId: true, tenant: { select: { name: true } }, resource: { select: { name: true } }, invoice: { select: { number: true, issuedAt: true, dueAt: true, status: true, amountCents: true, paidAt: true, cancelledAt: true } } },
+      select: { startsAt: true, endsAt: true, persons: true, isFlatRate: true, status: true, paymentMethod: true, paymentStatus: true, totalCents: true, discountCents: true, currency: true, note: true, createdAt: true, cancelledAt: true, refundedAt: true, paidAt: true, seriesId: true, priceRuleLabel: true, tenant: { select: { name: true } }, resource: { select: { name: true } }, invoice: { select: { number: true, issuedAt: true, dueAt: true, status: true, amountCents: true, paidAt: true, cancelledAt: true } } },
       orderBy: { startsAt: "desc" },
     }),
     db.feeInvoice.findMany({
@@ -222,11 +222,11 @@ export async function collectPersonalData(userId: string) {
     results: participations.map((p) => ({
       club: p.match.tenant.name, date: iso(p.match.date), title: p.match.title, program: p.match.program.name, scoring: p.match.program.scoringMode,
       status: p.match.status, location: p.match.locationNote, total: p.total, zeros: p.zeros, official: p.isOfficial, attempt: p.attempt, passed: p.passed, verifiedAt: iso(p.verifiedAt), note: p.note,
-      stages: p.results.map((r) => ({ stage: r.stageIndex + 1, total: r.total, shots: safeJson<number[]>(r.shotsJson, []) })),
+      stages: p.results.map((r) => ({ stage: r.stageIndex + 1, total: r.total, shots: safeJson<number[]>(r.shotsJson, []), hits: safeJson<unknown>(r.hitsJson, null) })),
     })),
     bookings: bookings.map((b) => ({
       club: b.tenant.name, resource: b.resource.name, startsAt: iso(b.startsAt), endsAt: iso(b.endsAt), persons: b.persons, flatRate: b.isFlatRate,
-      status: b.status, payment: b.paymentMethod, paymentStatus: b.paymentStatus, total: chf(b.totalCents), discount: chf(b.discountCents), currency: b.currency,
+      status: b.status, payment: b.paymentMethod, paymentStatus: b.paymentStatus, priceRule: b.priceRuleLabel, total: chf(b.totalCents), discount: chf(b.discountCents), currency: b.currency,
       note: b.note, createdAt: iso(b.createdAt), cancelledAt: iso(b.cancelledAt), refundedAt: iso(b.refundedAt), paidAt: iso(b.paidAt), partOfSeries: !!b.seriesId,
       invoice: b.invoice ? { number: b.invoice.number, issuedAt: iso(b.invoice.issuedAt), dueAt: iso(b.invoice.dueAt), status: b.invoice.status, amount: chf(b.invoice.amountCents), paidAt: iso(b.invoice.paidAt), cancelledAt: iso(b.invoice.cancelledAt) } : null,
     })),
@@ -396,6 +396,8 @@ export async function pseudonymizeUser(userId: string): Promise<{ email: string;
     db.weaponLoan.updateMany({ where: { userId }, data: { borrowerName: null } }),
     db.rangeDay.updateMany({ where: { dutyUserId: userId }, data: { dutyName: DELETED_USER_NAME } }),
     db.qualification.updateMany({ where: { userId }, data: { number: null, note: null } }),
+    // Zugeordnete Gäste: der erhaltene Gastname ist der Name der gelöschten Person
+    db.matchParticipant.updateMany({ where: { userId, guestName: { not: null } }, data: { guestName: null } }),
     db.rangeVisit.updateMany({ where: { userId }, data: { note: null } }),
     db.kioskEntry.deleteMany({ where: { userId, billedInvoiceId: null, paidCash: false } }),
     // Claude: Nutzungsprotokoll bleibt für die Abrechnung des Vereins, aber ohne Personenbezug;
@@ -503,7 +505,7 @@ export async function buildTenantArchiveFiles(tenantId: string): Promise<Record<
     }),
     db.booking.findMany({
       where: { tenantId },
-      select: { startsAt: true, endsAt: true, persons: true, isFlatRate: true, status: true, paymentMethod: true, paymentStatus: true, basePriceCents: true, discountCents: true, totalCents: true, currency: true, note: true, createdAt: true, paidAt: true, user: { select: { name: true, email: true } }, resource: { select: { name: true } }, invoice: { select: { number: true, issuedAt: true, dueAt: true, status: true, amountCents: true, reference: true, paidAt: true } } },
+      select: { startsAt: true, endsAt: true, persons: true, isFlatRate: true, status: true, paymentMethod: true, paymentStatus: true, basePriceCents: true, priceRuleLabel: true, discountCents: true, totalCents: true, currency: true, note: true, createdAt: true, paidAt: true, user: { select: { name: true, email: true } }, resource: { select: { name: true } }, invoice: { select: { number: true, issuedAt: true, dueAt: true, status: true, amountCents: true, reference: true, paidAt: true } } },
       orderBy: { startsAt: "desc" },
     }),
     db.feeInvoice.findMany({
@@ -618,10 +620,10 @@ export async function buildTenantArchiveFiles(tenantId: string): Promise<Record<
     ...events.map((e) => [dt(e.startsAt), dt(e.endsAt), e.allDay ? "ja" : "nein", e.title, e.kind, e.location, e.capacity, e._count.rsvps, e.isCancelled ? "ja" : "nein"]),
   ]);
   out["reservationen.csv"] = toCsv([
-    ["Beginn", "Ende", "Ressource", "Person", "E-Mail", "Personen", "Pauschal", "Status", "Zahlungsart", "Zahlungsstatus", "Grundpreis", "Rabatt", "Total", "Währung", "Rechnung", "Bezahlt am", "Bemerkung", "Erfasst"],
+    ["Beginn", "Ende", "Ressource", "Person", "E-Mail", "Personen", "Pauschal", "Status", "Zahlungsart", "Zahlungsstatus", "Grundpreis", "Preisregel", "Rabatt", "Total", "Währung", "Rechnung", "Bezahlt am", "Bemerkung", "Erfasst"],
     ...bookings.map((b) => [
       dt(b.startsAt), dt(b.endsAt), b.resource.name, b.user?.name ?? "", b.user?.email.endsWith(".invalid") ? "" : b.user?.email, b.persons, b.isFlatRate ? "ja" : "nein",
-      b.status, b.paymentMethod, b.paymentStatus, chf(b.basePriceCents), chf(b.discountCents), chf(b.totalCents), b.currency, b.invoice?.number, dt(b.paidAt), b.note, dt(b.createdAt),
+      b.status, b.paymentMethod, b.paymentStatus, chf(b.basePriceCents), b.priceRuleLabel, chf(b.discountCents), chf(b.totalCents), b.currency, b.invoice?.number, dt(b.paidAt), b.note, dt(b.createdAt),
     ]),
   ]);
   out["rechnungen-beitraege.csv"] = toCsv([

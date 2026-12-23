@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
 
   const list = await listBookingsForExport(ctx.tenant.id, from, to);
   const partners = await partnerNameMap(list.map((b) => b.viaTenantId));
-  const header = ["Datum", "Zeit", "Dauer (Min.)", "Ressource", "Personen", "Pauschal", "Mitglied", "E-Mail", "Partnerverein", "Status", "Grundpreis", "Rabatt", "Rabattgrund", "Total", "Währung", "Zahlungsart", "Zahlungsstatus", "Bezahlt am", "Rechnung", "QR-Referenz", "Bemerkung", "Notiz Verwaltung", "Erstellt"];
+  const header = ["Datum", "Zeit", "Dauer (Min.)", "Ressource", "Personen", "Pauschal", "Mitglied", "E-Mail", "Partnerverein", "Status", "Grundpreis", "Preisregel", "Rabatt", "Rabattgrund", "Total", "Währung", "Zahlungsart", "Zahlungsstatus", "Bezahlt am", "Rechnung", "QR-Referenz", "Bemerkung", "Notiz Verwaltung", "Erstellt"];
   const rows = list.map((b) => [
     formatDateZurich(b.startsAt, { weekday: undefined }),
     formatTimeRange(b.startsAt, b.endsAt),
@@ -44,6 +44,7 @@ export async function GET(req: NextRequest) {
     b.viaTenantId ? partners[b.viaTenantId] ?? "Partnerverein (gelöscht)" : "",
     BOOKING_STATUS[b.status]?.label ?? b.status,
     csvAmount(b.basePriceCents),
+    b.priceRuleLabel ?? "",
     csvAmount(b.discountCents),
     b.discountReason ?? "",
     csvAmount(b.totalCents),

@@ -86,30 +86,37 @@ Details im README.
   - Übersetzungen von Standordnungs-Entwürfen bleiben beim Löschen des Entwurfs bis zur Vereinslöschung liegen (harmlos).
   - Ratenbegrenzung der KI-Funktionen im Arbeitsspeicher (eine PM2-Instanz).
 
+### Welle F: Trefferbild, PDF-Rechnungen, Preisregeln, Austausch (erledigt)
+- **Trefferbild**: Schüsse bei Ringprogrammen auf der Scheibe antippen (`MatchResult.hitsJson`, normierte Lage), mittlere Trefferlage und Streuung im Durchgang und in der Statistik, offline-fähig; X/Y beim Resultat-Import mit Scheibendurchmesser.
+- **Duell in Echtzeit**: offene Durchgänge mit mehreren Teilnehmenden zeigen die Schüsse der anderen nach wenigen Sekunden (`/api/sync/match/[id]`).
+- **Waffenkategorie** bei Feldschiessen-Programmen selbst wählen, bis das Resultat amtlich bestätigt ist.
+- **Rechnungen als PDF** (`src/lib/pdf`, `/api/invoices/<fee|booking|ammo>/<id>/pdf`) und als Anhang an Rechnungs-, Mahn- und Buchungsmails, pro Verein abschaltbar.
+- **Preisregeln** (`/admin/bookings/prices`): Preis nach Person, Tag und Zeit, mit Preistest. Wird es zwischen Anzeige und Buchen teurer, muss nochmals bestätigt werden.
+- **Öffnungszeiten**: «Rund um die Uhr offen (24/7)», 24 h pro Tag, Buchungen über Mitternacht.
+- **Programme austauschen** (JSON-Datei) und **Gäste einem Mitglied zuordnen** (`/scores/guests`, rückgängig machbar).
+- **Übersetzt**: Website-Widgets (`?lang=`, sonst Vereinssprache), Mitglieder-Import, Speicher-Fehler, Feldschiessen-Limiten, CSV-Köpfe des Verbands, Produktvorschläge.
+- **E2E-Tests** mit Playwright (`docs/TESTING.md`), eigener GitHub-Workflow.
+- **Offen aus Welle F**:
+  - Der vorgeschlagene Schusswert rechnet mit gleich breiten Ringen und dem Schussmittelpunkt (ohne Kaliber); angekratzte Ringe von Hand korrigieren.
+  - Noch Deutsch: Fehlertexte beim CSV-Import der Kursteilnehmenden, Antworten von `/api/documents`, gespeicherte Protokolltexte.
+
 ## Nächste Wellen
 
-### Welle F
-- **E2E-Tests** (Playwright) für Beitritt mit Freigabe, Serienbuchung, Verband, Sprachumschaltung (inkl. Englisch) und die Claude-Einrichtung mit gemocktem Anbieter.
-- **bexio-API**: Buchungen und Debitoren direkt übertragen statt CSV-Import. Braucht einen Partnerzugang bei bexio (OAuth-App, Freigabe durch bexio) und eine Testfirma; bis dahin bleibt der Export (CSV/Banana) der Weg.
-- **Live-Import aus elektronischen Trefferanzeigen**: Resultate während des Schiessens übernehmen (Meyton/SIUS-Schnittstelle, später Polytronic), angebunden an die Live-Rangliste. Braucht Zugang zu den Herstellerschnittstellen (Dokumentation, teils Lizenz) und eine Anlage mit echter Hardware zum Testen; der Datei-Import aus Welle C deckt den Ablauf nach dem Schiessen ab.
+- **Live-Import aus elektronischen Trefferanzeigen**: Resultate während des Schiessens übernehmen (Meyton/SIUS, später Polytronic). Braucht Zugang zu den Herstellerschnittstellen und eine Anlage mit echter Hardware zum Testen; der Datei-Import deckt den Ablauf nach dem Schiessen ab.
+- **bexio-API**: auf Wunsch des Betreibers vorerst zurückgestellt. Der Export (CSV/Banana) bleibt der Weg.
 
 ## Optimierungen (noch nicht umgesetzt)
 
 ### Produkt
-- **Live-Wettkampf**: Gegner sehen die Eingabe des anderen in Echtzeit (Server-Sent Events oder Polling alle paar Sekunden auf der Match-Seite).
 - **Vereinsmeisterschaft**: Vergleich mit dem eigenen Schnitt (die Wertung selbst ist mit der Jahresmeisterschaft umgesetzt).
-- **Trefferbild**: Optional pro Schuss die Lage auf der Scheibe antippen (x/y), daraus Streukreis und Mittelpunkt berechnen. Kombiniert Modul Scheiben und Punkte.
-- **Gäste nachträglich einem Konto zuordnen** (Beitritt mit Freigabe ist mit Welle D umgesetzt).
-- **Programm-Import/-Export** als JSON, damit Vereine Programme tauschen können.
 - **Scheiben-Druck**: Vektor-PDF serverseitig (z.B. mit `pdf-lib`) statt Browser-Druck.
-- **Reservationen, nächste Schritte** (Serien, Bestätigung und Erinnerung sind mit Welle D umgesetzt): automatische Rückerstattung bei Storno (Stripe-Refund-API), Gästebuchungen ohne Konto mit Bezahlung, Preisregeln nach Rolle (Mitglieder gratis, Gäste zahlen) und Tageszeit (Nebenzeiten günstiger).
-- **Mitgliederbeiträge, nächste Schritte**: Rechnung als PDF-Anhang per E-Mail, Teilzahlungen, Familienrabatte, pro-rata-Beitrag bei Austritt.
+- **Reservationen, nächste Schritte** (Serien, Bestätigung und Erinnerung sind mit Welle D umgesetzt): automatische Rückerstattung bei Storno (Stripe-Refund-API), Gästebuchungen ohne Konto mit Bezahlung.
+- **Mitgliederbeiträge, nächste Schritte**: Teilzahlungen, Familienrabatte, pro-rata-Beitrag bei Austritt.
 
 ### Technik
 - **Datenbank**: MySQL/MariaDB bleibt (CloudPanel). Bei Bedarf später PostgreSQL mit Row-Level-Security pro Tenant als zweite Verteidigungslinie; das Schema ist dafür vorbereitet.
 - **Rate-Limiting** über mehrere Instanzen (heute In-Memory pro Prozess, ebenso TOTP-Wiederholschutz, Chat-Präsenz und Push-Verzögerung), optional Passkeys. Sitzungen mit Gerätename/User-Agent (Schema-Erweiterung).
 - **Storage-Adapter** für S3/Cloudflare R2 statt lokalem Dateisystem.
-- **Tests**: Playwright-E2E für die Kernflüsse (Login inkl. 2FA, Durchgang, Druck, Einladung). Unit-Tests (Vitest) bestehen bereits.
 - **Soft-Delete** auch für Durchgänge (Vereine sind erledigt).
 - **Deploy ohne Ausfall**: in ein separates `distDir` bauen und umschalten, damit ein abgebrochener Build nie ein halbes `.next` hinterlässt.
 - **Caching**: Programme und Scheiben pro Tenant mit `unstable_cache`/Tags, Invalidierung über Actions.

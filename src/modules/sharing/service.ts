@@ -1,6 +1,7 @@
 import "server-only";
 import { expireUnpaidOnlineBookings, getSlotsForDay } from "@/modules/bookings/queries";
-import { maxPersonsFor, planRequest, quotePrice } from "@/modules/bookings/pricing";
+import { maxPersonsFor, planRequest, quoteWithRules } from "@/modules/bookings/pricing";
+import { loadActivePriceRules } from "@/modules/bookings/price-rule-queries";
 import { isCalendarDate } from "@/modules/bookings/types";
 import type { SlotsResult } from "@/modules/bookings/slot-actions";
 import { loadBookingWindows } from "@/modules/range/booking-window";
@@ -12,7 +13,7 @@ import type { TFunction } from "@/lib/i18n/core";
 /**
  * Freie Zeiten einer geteilten Ressource für ein Mitglied eines Partnervereins. Es gelten alle
  * Regeln des Eigentümers (Öffnungszeiten, Vorlauf, Vorausbuchung, Sperrzeiten, Kapazität und, mit
- * Modul «Standbetrieb», die bewilligten Schiesszeiten). Preise mit dem Faktor der Freigabe.
+ * Modul «Standbetrieb», die bewilligten Schiesszeiten). Preise mit den Preisregeln des Eigentümers und dem Faktor der Freigabe.
  * Gibt nur Zeiten und Gründe zurück, keine Angaben zu anderen Buchungen.
  * Fehlertexte bleiben Deutsch (der Buchungsassistent übersetzt sie wie bei eigenen Ressourcen),
  * die Preisangabe «Partnertarif» kommt in der Sprache von `t`.
@@ -32,13 +33,14 @@ export async function guestSlots(g: GuestShare, dateStr: string, durationMinutes
   const windowed = g.ownerHasRange
     ? applyWindowsToSlots(await loadBookingWindows(owner.id, resource.id), resource.id, dateStr, raw, true)
     : { slots: raw, windows: null, outside: 0 };
+  const rules = await loadActivePriceRules(owner.id);
   return {
     maxPersons,
     windowHint: windowed.windows,
     outsideWindow: windowed.outside,
     windowOverride: false,
     slots: windowed.slots.map((s) => {
-      const q = applyPriceFactor(quotePrice(option, s.startsAt, settings, plan.persons), g.priceFactorPercent, t);
+      const q = applyPriceFactor(quoteWithRules(option, { resourceId: resource.id, startsAt: s.startsAt, persons: plan.persons, booker: { kind: "PARTNER" } }, settings, rules), g.priceFactorPercent, t);
       return { time: s.time, available: s.available, reason: s.reason, remaining: s.remaining, ...q };
     }),
   };

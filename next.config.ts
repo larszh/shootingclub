@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { frameAncestors } from "./src/modules/embed/logic";
+import { frameAncestors } from "./src/modules/embed/frame-ancestors";
 
 /**
  * Widgets für Vereinswebsites (/embed/…) dürfen auf fremden Seiten eingebettet werden.
@@ -20,8 +20,13 @@ const EMBED_CSP = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["mariadb", "@prisma/adapter-mariadb"],
+  serverExternalPackages: ["mariadb", "@prisma/adapter-mariadb", "pdfkit", "swissqrbill"],
   output: "standalone",
+  // pdfkit lädt die Schriftmasse (standard-fonts) erst zur Laufzeit; das File-Tracing für .next/standalone
+  // sieht sie nicht immer. Bei «next start» (PM2) liegen sie ohnehin in node_modules.
+  outputFileTracingIncludes: {
+    "/api/invoices/**": ["./node_modules/pdfkit/js/standard-fonts/**/*", "./node_modules/pdfkit/js/data/**/*"],
+  },
   experimental: {
     serverActions: { bodySizeLimit: "10mb" },
   },

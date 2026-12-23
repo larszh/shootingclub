@@ -16,3 +16,7 @@ tsconfig.tsbuildinfo
 /node_modules.failed
 /src/generated.prev
 /src/generated.failed
+
+# Playwright
+/test-results/
+/playwright-report/

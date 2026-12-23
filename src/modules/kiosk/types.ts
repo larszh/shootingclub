@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { TFunction } from "@/lib/i18n/core";
 import { MAX_LINES, MAX_QUANTITY, isBatchId } from "./logic";
 
 export const productSchema = z.object({
@@ -21,7 +22,11 @@ export const entryInputSchema = z.object({
 });
 export type EntryInput = z.input<typeof entryInputSchema>;
 
-export const CATEGORY_SUGGESTIONS = ["Getränke", "Warme Getränke", "Essen", "Snacks", "Scheiben & Material"];
+/** Vorschläge für Kategorien in der Sprache der Person (gespeichert wird immer der eingegebene Text). */
+export function categorySuggestions(t: TFunction): string[] {
+  return ["drinks", "hotDrinks", "food", "snacks", "targets"].map((k) => t(`exchange.sug.kiosk.${k}`));
+}
+
 
 export function firstIssue(e: z.ZodError) {
   return e.issues[0]?.message ?? "Ungültige Eingabe.";

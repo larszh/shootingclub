@@ -8,6 +8,7 @@ import { BellRing, CheckCheck } from "lucide-react";
 import { bulkMarkFeeInvoicesPaidAction, markRemindedAction } from "@/modules/billing/actions";
 import { FEE_INVOICE_STATUS } from "@/modules/billing/types";
 import { FeeInvoiceActions } from "@/modules/billing/ui/invoice-actions";
+import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
 import { Alert, Badge, Button, Card } from "@/components/ui";
 import { Spinner } from "@/components/ui/form";
 import { formatMoney } from "@/lib/money";
@@ -82,7 +83,7 @@ export function RunInvoiceList({ invoices }: { invoices: RunInvoiceDto[] }) {
                 {i.note ? <div className="mt-0.5 text-xs text-ink-3 line-clamp-1">{i.note}</div> : null}
               </div>
               <div className="text-right shrink-0"><div className="font-semibold tabular-nums text-sm">{formatMoney(i.amountCents, i.currency)}</div><Badge tone={st.tone}>{t(`money.status.${i.status}`)}</Badge></div>
-              <div className="flex basis-full justify-end sm:basis-auto"><FeeInvoiceActions id={i.id} status={i.status} /></div>
+              <div className="flex basis-full items-center justify-end gap-1 sm:basis-auto"><InvoicePdfLink kind="fee" id={i.id} number={i.number} /><FeeInvoiceActions id={i.id} status={i.status} /></div>
             </div>
           );
         })}

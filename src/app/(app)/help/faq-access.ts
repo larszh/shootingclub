@@ -23,6 +23,8 @@ export const ENTRY_PERMISSION: Partial<Record<string, Permission>> = {
   buchhaltung: "accounting.export",
   serienbuchung: "bookings.series",
   "feldschiessen-auszeichnungen": "results.verify",
+  "programm-austausch": "tenant.programs.manage",
+  "gaeste-zuordnen": "match.viewAll",
 };
 
 /** Wer fragt: Admin-Ansicht (tenant.manage bzw. Super-Admin ohne Verein) und Einzelrechte. */

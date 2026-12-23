@@ -8,6 +8,8 @@ import { formatIban, formatQrReference } from "@/lib/qr-reference";
 import { cn } from "@/lib/utils";
 import { PAYMENT_STATUS_LABEL, type PaymentItem, type PaymentSource } from "../overview";
 import { localizePaymentItem } from "./i18n";
+import { InvoicePdfLink } from "./pdf-link";
+import { invoiceFromPrintHref } from "@/lib/pdf/attachment";
 
 /** Gemeinsame Darstellung der Zahlungsübersicht (Mitglied und Verwaltung). Ohne Client-State. */
 
@@ -60,6 +62,7 @@ export function OpenPaymentCard({ item: raw, payee, locale = "de" }: { item: Pay
   // Zahlungszweck bleibt im Wortlaut der Rechnung (QR-Mitteilung), nicht übersetzt.
   const purpose = (raw.number && !raw.title.includes(raw.number) ? `${raw.title} ${raw.number}` : raw.title).trim();
   const due = dueText(raw, locale);
+  const pdf = invoiceFromPrintHref(item.href);
   return (
     <Card className={cn("p-4", item.overdue && "border-danger/50")}>
       <div className="flex items-start gap-3">
@@ -108,13 +111,16 @@ export function OpenPaymentCard({ item: raw, payee, locale = "de" }: { item: Pay
         <p className="mt-3 text-xs text-ink-3">{t("money.payee.onInvoice")}</p>
       )}
 
-      <Link
-        href={item.href}
-        target={item.external ? "_blank" : undefined}
-        className="press mt-3 flex h-11 items-center justify-center gap-2 rounded-control border border-line bg-surface text-[15px] font-medium hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      >
-        <Printer className="h-4 w-4" aria-hidden /> {t("money.qr.open")}
-      </Link>
+      <div className="mt-3 flex gap-2">
+        <Link
+          href={item.href}
+          target={item.external ? "_blank" : undefined}
+          className="press flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-control border border-line bg-surface text-[15px] font-medium hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <Printer className="h-4 w-4" aria-hidden /> {t("money.qr.open")}
+        </Link>
+        {pdf ? <InvoicePdfLink kind={pdf.kind} id={pdf.id} number={item.number} className="bg-surface text-[15px]" /> : null}
+      </div>
     </Card>
   );
 }
@@ -125,11 +131,12 @@ export function PaymentRow({ item: raw, showMember, locale = "de" }: { item: Pay
   const st = statusBadge(raw, locale);
   const due = dueText(raw, locale);
   const sub = [showMember ? item.memberName : null, item.number, item.sourceText, showMember ? null : item.detail].filter(Boolean).join(" · ");
-  return (
+  const pdf = invoiceFromPrintHref(item.href);
+  const row = (
     <Link
       href={item.href}
       target={item.external ? "_blank" : undefined}
-      className={cn("flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent", item.overdue && "bg-danger/5")}
+      className={cn("flex min-h-14 min-w-0 flex-1 items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent", item.overdue && "bg-danger/5")}
     >
       <SourceIcon source={item.source} tone={item.overdue ? "danger" : item.status === "OPEN" ? "warn" : "neutral"} />
       <div className="min-w-0 flex-1">
@@ -141,8 +148,15 @@ export function PaymentRow({ item: raw, showMember, locale = "de" }: { item: Pay
         <div className="font-semibold tabular-nums">{formatMoney(item.amountCents, item.currency)}</div>
         <Badge tone={st.tone}>{st.label}</Badge>
       </div>
-      <ChevronRight className="h-4 w-4 shrink-0 text-ink-3" aria-hidden />
+      {pdf ? null : <ChevronRight className="h-4 w-4 shrink-0 text-ink-3" aria-hidden />}
     </Link>
+  );
+  if (!pdf) return row;
+  return (
+    <div className="flex items-center pr-1">
+      {row}
+      <InvoicePdfLink kind={pdf.kind} id={pdf.id} number={item.number} tone="icon" />
+    </div>
   );
 }
 

@@ -26,7 +26,7 @@ export function AdminBillingTabs({ billing = true }: { billing?: boolean }) {
     <div className="animate-fade flex gap-1.5 overflow-x-auto pb-2 -mx-4 px-4 mb-4 [scrollbar-width:none]">
       {tabs.map((tab) => {
         const active = tab.href === "/admin/billing" ? p === tab.href || p.startsWith("/admin/billing/runs") : p.startsWith(tab.href);
-        return <Link key={tab.href} href={tab.href} className={cn("press shrink-0 h-9 rounded-full px-3.5 text-sm font-medium border", active ? "bg-ink text-bg border-ink" : "bg-surface border-line text-ink-2")}>{t(tab.label)}</Link>;
+        return <Link key={tab.href} href={tab.href} className={cn("press inline-flex h-11 shrink-0 items-center rounded-full border px-3.5 text-sm font-medium", active ? "bg-ink text-bg border-ink" : "bg-surface border-line text-ink-2")}>{t(tab.label)}</Link>;
       })}
     </div>
   );

@@ -23,7 +23,7 @@ function viewFromEntry(entry: MatchEntry): ScoreMatch {
       ...p,
       results: entry.view.program.stages.map((_, i) => {
         const shots = entry.shots[p.id]?.[i] ?? p.results.find((r) => r.stageIndex === i)?.shots ?? [];
-        return { stageIndex: i, shots, total: Math.round(shots.reduce((a, b) => a + b, 0) * 10) / 10 };
+        return { stageIndex: i, shots, hits: entry.hits?.[p.id]?.[i] ?? null, total: Math.round(shots.reduce((a, b) => a + b, 0) * 10) / 10 };
       }),
     })),
   };

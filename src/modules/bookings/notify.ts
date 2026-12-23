@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { notify, tenantUserIdsWithRole } from "@/lib/notify";
 import { formatDateTime } from "@/lib/i18n/core";
+import { invoiceAttachRef } from "@/lib/pdf/attachment";
 
 // ---------------------------------------------------------------------------
 // Benachrichtigungen (nie blockierend: Fehler werden in notify() abgefangen)
@@ -23,9 +24,11 @@ const SELF_DE: Partial<Record<BookingNotice, [string, string]>> = {
 export async function notifyBooking(bookingId: string, notice: BookingNotice, actor: { id: string; name: string }) {
   const b = await db.booking.findUnique({
     where: { id: bookingId },
-    select: { id: true, tenantId: true, viaTenantId: true, userId: true, startsAt: true, resource: { select: { name: true } }, user: { select: { name: true } }, tenant: { select: { name: true } } },
+    select: { id: true, tenantId: true, viaTenantId: true, userId: true, startsAt: true, resource: { select: { name: true } }, user: { select: { name: true } }, tenant: { select: { name: true } }, invoice: { select: { id: true } } },
   });
   if (!b) return;
+  // Bestätigte Reservation auf Rechnung: Rechnung als PDF mitschicken (sofern im Rechnungsprofil eingeschaltet).
+  const attachRef = b.invoice && (notice === "confirmed" || notice === "created") ? invoiceAttachRef("booking", b.id) : undefined;
   const date = formatDateTime(b.startsAt, "de");
   if (notice === "pending") {
     // Anfrage an die Verwaltung des Eigentümers: bei Partnerbuchungen den anfragenden Partnerverein
@@ -63,6 +66,7 @@ export async function notifyBooking(bookingId: string, notice: BookingNotice, ac
       url: `/bookings/${b.id}`,
       push: false,
       i18n: { title: `bookings.notify.self.${notice}.title`, body: `bookings.notify.self.${notice}.body`, vars, localeVars: (locale) => ({ date: formatDateTime(b.startsAt, locale) }) },
+      attachRef,
       dedupeKey: `booking-self-${notice}:${b.id}`,
     });
     return;
@@ -84,6 +88,7 @@ export async function notifyBooking(bookingId: string, notice: BookingNotice, ac
     url: `/bookings/${b.id}`,
     tag: `booking:${b.id}`,
     i18n: { title: `notify.booking.${notice}.title`, body: `notify.booking.${notice}.body`, vars: { name: actor.name, resource, date }, localeVars: (locale) => ({ date: formatDateTime(b.startsAt, locale) }) },
+    attachRef,
     dedupeKey: `booking-${notice}:${b.id}`,
   });
 }

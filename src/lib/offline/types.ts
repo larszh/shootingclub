@@ -1,8 +1,16 @@
 // Gemeinsame Typen für Offline-Speicher, Synchronisierung und Offline-Ansichten.
 // Bewusst ohne Laufzeit-Abhängigkeiten, damit Server und Client sie importieren können.
+import type { Hits } from "@/modules/scores/hits";
+import type { StoredStage } from "@/modules/scores/save-decision";
 import type { Stage } from "@/modules/scores/types";
 
-export type ScoreResult = { stageIndex: number; shots: number[]; total: number };
+export type ScoreResult = {
+  stageIndex: number;
+  shots: number[];
+  /** Trefferlagen parallel zu shots (fehlt/null = keine bekannt) */
+  hits?: Hits | null;
+  total: number;
+};
 
 export type ScoreParticipant = {
   /** Teilnehmer-ID (Server) bzw. Index als String bei offline erstellten Durchgängen. */
@@ -64,6 +72,12 @@ export type SaveStageResultPayload = MatchRef & {
   participantKey: string;
   stageIndex: number;
   shots: number[];
+  /** Trefferlagen parallel zu shots; fehlt = keine Angabe (der Server behält gespeicherte Lagen unveränderter Schüsse) */
+  hits?: Hits;
+  /** Serverstand, auf dem die erste noch nicht bestätigte Änderung aufbaut (fehlt bei Einträgen älterer Versionen) */
+  base?: number[];
+  /** Eigene Zwischenstände, die abgeschickt, aber nie bestätigt wurden */
+  sent?: number[][];
   /** ms seit Epoch (Gerätezeit) – last-write-wins */
   clientUpdatedAt: number;
 };
@@ -92,6 +106,12 @@ export type OutboxOp = WireOp & {
   nextAttemptAt: number;
   lastError?: string | null;
   failed?: boolean;
+  /** Schon einmal abgeschickt (Antwort kann verloren gegangen sein) */
+  sentOnce?: boolean;
+  /** Serie speichern: Ausgangsstand samt Lagen, damit «Verwerfen» ihn wiederherstellen kann */
+  origin?: StoredStage;
+  /** Konflikt: auf dem Server steht ein anderer Stand, der Benutzer entscheidet */
+  conflict?: StoredStage;
   /** Speicher-Schlüssel des Durchgangs in der UI (s:<id> oder c:<clientId>) */
   originKey?: string;
   /** Teilnehmer-Schlüssel, wie ihn die UI verwendet */
@@ -111,6 +131,8 @@ export type SyncOpResult = {
   ignored?: boolean;
   matchId?: string;
   mapping?: SyncMapping;
+  /** Serie speichern: gespeicherter Stand nach der Operation bzw. bei Konflikt */
+  current?: StoredStage;
   /** Serverzeit der Bestätigung (vom Client aus der Antwort übernommen) */
   serverTime?: number;
 };
@@ -166,6 +188,8 @@ export type MatchEntry = {
   tenantId: string;
   view: ScoreMatch;
   shots: Record<string, number[][]>;
+  /** Trefferlagen, gleich aufgebaut wie `shots` (fehlt bei Einträgen älterer Versionen) */
+  hits?: Record<string, Array<Hits | null>>;
   /** "participantKey|stageIndex" → Zeitstempel der lokalen, noch nicht bestätigten Änderung */
   dirty: Record<string, number>;
   /** "participantKey|stageIndex" → Serverzeit, zu der der lokale Stand bestätigt wurde */
@@ -182,6 +206,8 @@ export type SyncEvent =
   | { type: "acked"; op: OutboxOp; result: SyncOpResult }
   | { type: "failed"; op: OutboxOp; result: SyncOpResult }
   | { type: "mapped"; clientId: string; matchId: string; participantIds: Array<string | null> }
+  /** Eine Serie wurde ausserhalb der Eingabe gesetzt (anderer Tab, «Verwerfen», Entscheid bei Konflikt); dirtyAt null = Serverstand */
+  | { type: "cell"; key: string; participantKey: string; stageIndex: number; shots: number[]; hits: Hits | null; dirtyAt: number | null }
   | { type: "flushed"; acked: number }
   | { type: "snapshot" }
   | { type: "changed" };
