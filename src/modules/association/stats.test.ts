@@ -1,3 +1,4 @@
+import { getT } from "@/lib/i18n/core";
 import { describe, expect, it } from "vitest";
 import {
   buildAssociationRanking,
@@ -127,6 +128,15 @@ describe("Verbandsrangliste", () => {
   it("liefert ohne lesbare Vereine nichts", () => {
     expect(buildAssociationRanking(entries, [], ["t1"])).toEqual({ ranked: [], anonymous: [] });
   });
+  it("Kopfzeilen und Fristen in der Sprache der Person", () => {
+    const csv = buildStatsCsv([row({ tenantId: "t1", clubName: "SG Test", deadlines: deadlineViews({ reportDeadline: "2026-08-20" }, "2026-08-10") })], getT("fr"));
+    expect(csv).toContain("Société;Membres;Actifs;Juniors");
+    expect(csv).toContain("Clôture / annonce des résultats;20.08.2026");
+    const ranking = buildRankingCsv(buildAssociationRanking(entries, ["t1", "t2"], ["t1"]), false, getT("en"));
+    expect(ranking).toContain("Rank;Name;Club;Total;Zeros;Results");
+    expect(ranking).toContain("Clubs not sharing names");
+  });
+
   it("schreibt die Rangliste als CSV", () => {
     const csv = buildRankingCsv(buildAssociationRanking(entries, ["t1", "t2"], ["t1"]), false);
     expect(csv).toContain("1;Beat Beispiel;SG Alpha;95;0;1");

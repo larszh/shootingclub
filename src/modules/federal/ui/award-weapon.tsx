@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Crosshair } from "lucide-react";
 import { Card, Select } from "@/components/ui";
 import { useT } from "@/components/locale";
-import { toast } from "@/lib/ui-feedback";
+import { isNavigationError, toast } from "@/lib/ui-feedback";
 import { setWeaponCategoryAction } from "@/modules/federal/awards-actions";
 
 /**
@@ -25,14 +25,20 @@ export function WeaponCategorySelect({ participantId, value, options, name, clas
     const prev = current;
     setCurrent(next);
     startTransition(async () => {
-      const r = await setWeaponCategoryAction(participantId, next || null);
-      if (!r.ok) {
+      try {
+        const r = await setWeaponCategoryAction(participantId, next || null);
+        if (!r.ok) {
+          setCurrent(prev);
+          toast.error(r.error);
+          return;
+        }
+        toast.success(r.message ?? t("misc.weapon.saved"));
+        router.refresh();
+      } catch (e) {
+        if (isNavigationError(e)) throw e;
         setCurrent(prev);
-        toast.error(r.error);
-        return;
+        toast.error(t("shooting.common.noConnection"));
       }
-      toast.success(r.message ?? t("misc.weapon.saved"));
-      router.refresh();
     });
   }
 
@@ -50,6 +56,32 @@ export function WeaponCategorySelect({ participantId, value, options, name, clas
         {list.map((w) => <option key={w} value={w}>{w}</option>)}
       </Select>
     </div>
+  );
+}
+
+export type MatchWeaponRow = { id: string; name: string; weaponCategory: string | null; /** amtlich bestätigt: nur noch Anzeige */ locked: boolean };
+
+/** Waffenkategorie auf der Durchgangsseite (Feldschiessen): eigene Teilnahme bzw. alle für den Schützenmeister. */
+export function MatchWeaponCard({ rows, options }: { rows: MatchWeaponRow[]; options: string[] }) {
+  const t = useT();
+  return (
+    <Card className="mt-5 p-4">
+      <h2 className="flex items-center gap-2 font-semibold"><Crosshair className="h-4 w-4" aria-hidden /> {t("misc.weapon.label")}</h2>
+      <p className="mt-1 text-xs text-ink-3">{t("misc.weapon.hint")}</p>
+      <div className="mt-2 divide-y divide-line">
+        {rows.map((r) => (
+          <div key={r.id} className="flex min-h-14 items-center gap-3 py-2">
+            <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
+            {r.locked ? (
+              <span className="text-sm text-ink-2">{r.weaponCategory ?? t("misc.weapon.none")}</span>
+            ) : (
+              <WeaponCategorySelect key={r.weaponCategory ?? ""} participantId={r.id} value={r.weaponCategory} options={options} name={r.name} className="w-36 shrink-0" />
+            )}
+          </div>
+        ))}
+      </div>
+      {rows.some((r) => r.locked) ? <p className="mt-2 text-xs text-ink-3">{t("shooting.weapon.locked")}</p> : null}
+    </Card>
   );
 }
 

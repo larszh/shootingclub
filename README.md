@@ -136,6 +136,7 @@ src/
     api/export/{scores,bookings,billing,events,ammo,federal,range,weapons,courses}  CSV-Exporte
     api/offline/snapshot              Offline-Snapshot des aktiven Vereins
     api/sync                          Übertragung der Offline-Outbox
+    api/invoices/[kind]/[id]/pdf      Rechnungen als PDF
     api/payments/stripe/[tenantId]    Stripe-Webhook pro Tenant
     api/export/{me,archive}           Datenexport (eigene Daten, Vereinsarchiv) als ZIP
     api/push/{key,subscribe}          Web Push: öffentlicher Schlüssel, Gerät an-/abmelden

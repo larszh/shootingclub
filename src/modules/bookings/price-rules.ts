@@ -98,7 +98,7 @@ const ruleInputSchema = z.object({
   name: z.string().trim().min(2, "bookings.rules.err.name").max(80, "bookings.rules.err.name"),
   audience: z.enum(RULE_AUDIENCES, "bookings.rules.err.invalid"),
   resourceId: z.string().max(40, "bookings.rules.err.invalid").nullable(),
-  weekdays: z.array(z.number().int().min(1).max(7), "bookings.rules.err.invalid"),
+  weekdays: z.array(z.literal([1, 2, 3, 4, 5, 6, 7], "bookings.rules.err.invalid")),
   startTime: z.string().regex(timeRe, "bookings.rules.err.time").nullable(),
   endTime: z.string().regex(endTimeRe, "bookings.rules.err.time").nullable(),
   isActive: z.boolean(),

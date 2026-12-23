@@ -24,6 +24,14 @@ export type PriceQuote = {
   priceRuleLabel: string | null;
 };
 
+/**
+ * Wurde es seit der Anzeige teurer (z.B. Preisregel geändert)? Dann nicht still zum höheren Preis buchen.
+ * Günstiger ist in Ordnung (z.B. Spontan-Rabatt beginnt). Ohne Angabe (älterer Client) keine Prüfung.
+ */
+export function priceIncreased(expectedCents: number | undefined, totalCents: number) {
+  return expectedCents !== undefined && totalCents > expectedCents;
+}
+
 export type BasePrice = { baseCents: number; isFlatRate: boolean; perPersonCents: number | null };
 
 /**

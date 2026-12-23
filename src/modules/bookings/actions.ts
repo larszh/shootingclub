@@ -8,11 +8,11 @@ import { requireModule, requirePermission, requireTenant } from "@/lib/tenant";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { lfail, lok } from "@/lib/i18n/extra/admin1/action-result";
 import { zurichToUtc } from "@/lib/time";
-import { parseMoneyToCents } from "@/lib/money";
+import { formatMoney, parseMoneyToCents } from "@/lib/money";
 import { getBookingSettings, getResource, getSlotsForDay, expireUnpaidOnlineBookings } from "./queries";
-import { maxPersonsFor, planRequest, quoteWithRules } from "./pricing";
+import { maxPersonsFor, planRequest, priceIncreased, quoteWithRules } from "./pricing";
 import { loadActivePriceRules, memberBooker } from "./price-rule-queries";
-import { isCalendarDate, PERSONS_LIMIT, resourceSchema, settingsSchema, type DurationOption } from "./types";
+import { expectedTotalSchema, isCalendarDate, PERSONS_LIMIT, resourceSchema, settingsSchema, type DurationOption } from "./types";
 import { ensureInvoiceForBooking } from "./invoice";
 import { startOnlinePayment } from "./payment-flow";
 import { notifyBooking } from "./notify";
@@ -53,6 +53,7 @@ const createBookingSchema = z.object({
   persons: z.coerce.number().int().min(1).max(PERSONS_LIMIT).default(1),
   paymentMethod: z.enum(["INVOICE", "ONLINE"]).optional(),
   note: z.string().trim().max(191).optional(),
+  expectedTotalCents: expectedTotalSchema,
 });
 
 export async function createBookingAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
@@ -66,9 +67,10 @@ export async function createBookingAction(_prev: ActionResult | null, formData: 
     persons: formData.get("persons") || undefined,
     paymentMethod: formData.get("paymentMethod") || undefined,
     note: formData.get("note") || undefined,
+    expectedTotalCents: formData.get("expectedTotalCents") || undefined,
   });
   if (!parsed.success) return fail(t("bookings.err.incomplete"));
-  const { resourceId, date, time, durationMinutes, persons, note } = parsed.data;
+  const { resourceId, date, time, durationMinutes, persons, note, expectedTotalCents } = parsed.data;
 
   const [settings, resource] = await Promise.all([getBookingSettings(ctx.tenant.id), getResource(ctx.tenant.id, resourceId)]);
   if (!resource || !resource.isActive) return fail(t("bookings.err.resourceUnavailable"));
@@ -99,6 +101,7 @@ export async function createBookingAction(_prev: ActionResult | null, formData: 
   const result = await createBookingIfFree({ tenantId: ctx.tenant.id, resource, settings, date, time, durationMinutes, requestedUnits: plan.units }, async (client) => {
     const [rules, booker] = await Promise.all([loadActivePriceRules(ctx.tenant.id, client), memberBooker(ctx.tenant.id, ctx.user.id, client)]);
     const quote = quoteWithRules(option, { resourceId, startsAt: slot.startsAt, persons: plan.persons, booker }, settings, rules);
+    if (priceIncreased(expectedTotalCents, quote.totalCents)) return { error: t("bookings.rules.changed", { price: formatMoney(quote.totalCents, settings.currency) }) };
     let paymentMethod: "NONE" | "INVOICE" | "ONLINE" = "NONE";
     if (quote.totalCents > 0) {
       const allowed: Array<"INVOICE" | "ONLINE"> = [];

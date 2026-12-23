@@ -7,6 +7,7 @@ import type { InvoiceDocumentData } from "@/modules/billing/render";
 import { renderQrBillSvg } from "@/lib/qr-bill";
 import { formatDate, getT, getTenantLocale } from "@/lib/i18n";
 import { formatTimeRange, zurichParts } from "@/lib/time";
+import { discountReasonLabel } from "./i18n";
 import { formatDuration } from "./types";
 import { personsSuffix } from "./pricing";
 
@@ -95,7 +96,7 @@ export async function buildBookingInvoiceDocument(b: BookingForInvoice, inv: Boo
       // Preis vor Rabatt (inkl. Preisregel): Position minus Rabatt ergibt immer den Rechnungsbetrag.
       amountCents: inv.amountCents + b.discountCents,
     }],
-    discount: b.discountCents > 0 ? { label: b.discountReason ?? t("invoice.discount"), amountCents: b.discountCents } : null,
+    discount: b.discountCents > 0 ? { label: discountReasonLabel(b.discountReason, t) ?? t("invoice.discount"), amountCents: b.discountCents } : null,
     totalCents: inv.amountCents,
     note: settings?.invoiceNote ?? null,
     reference,

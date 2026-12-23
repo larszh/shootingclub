@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { FUNDING_TYPES } from "./stock";
-import { formatNumberL } from "@/lib/i18n/core";
+import { formatNumberL, type TFunction } from "@/lib/i18n/core";
 
 /**
  * Munition (Modul «ammo»). Verkauf ausschliesslich auf Rechnung – Zahlungsanbieter wie Stripe oder
@@ -41,7 +41,10 @@ export const CALIBER_SUGGESTIONS = [
   "4.5 mm Diabolo",
 ];
 
-export const UNIT_SUGGESTIONS = ["Schachtel", "Packung", "Stück", "Magazin", "Dose"];
+/** Vorschläge für Einheiten in der Sprache der Person (gespeichert wird immer der eingegebene Text). */
+export function unitSuggestions(t: TFunction): string[] {
+  return ["box", "pack", "piece", "magazine", "tin"].map((k) => t(`exchange.sug.unit.${k}`));
+}
 
 /** Neutraler Hinweis: die App unterstützt, berät aber nicht rechtlich. */
 export const LEGAL_HINT =

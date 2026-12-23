@@ -13,6 +13,7 @@ import { getT, type Locale } from "@/lib/i18n/core";
 import { PersonsStepper } from "./persons-stepper";
 import { Alert, Card, Field, Input } from "@/components/ui";
 import { SubmitButton, Spinner } from "@/components/ui/form";
+import type { ActionResult } from "@/lib/action-result";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -49,7 +50,6 @@ export function BookingWizard({ resources, settings, today, prefill, shared, loc
     return label.charAt(0).toUpperCase() + label.slice(1);
   };
   const partnerRate = (percent: number) => t("bookings.partnerRate", { percent });
-  const [state, action] = useActionState(shared ? createGuestBookingAction : createBookingAction, null);
   const fetchSlots = shared ? fetchGuestSlotsAction : fetchSlotsAction;
   const factorFor = (rid: string) => resources.find((r) => r.id === rid)?.priceFactorPercent ?? 100;
   const optionsFor = (rid: string) => resources.find((r) => r.id === rid)?.durationOptions ?? settings.durationOptions;
@@ -95,6 +95,12 @@ export function BookingWizard({ resources, settings, today, prefill, shared, loc
       setTime((t) => (t && r.slots.some((x) => x.time === t && x.available) ? t : null));
     });
   };
+  const [state, action] = useActionState(async (prev: ActionResult | null, formData: FormData) => {
+    const r = await (shared ? createGuestBookingAction : createBookingAction)(prev, formData);
+    // Abgelehnt (belegt, Preis geändert …): Zeiten und Preise auf den neuesten Stand bringen.
+    if (r && !r.ok) load(sel);
+    return r;
+  }, null);
   const update = (patch: Partial<typeof sel>) => {
     const next = { ...sel, ...patch };
     if (patch.resourceId) {
@@ -165,6 +171,7 @@ export function BookingWizard({ resources, settings, today, prefill, shared, loc
       <input type="hidden" name="time" value={time ?? ""} />
       <input type="hidden" name="durationMinutes" value={duration} />
       <input type="hidden" name="persons" value={persons} />
+      {selected ? <input type="hidden" name="expectedTotalCents" value={selected.totalCents} /> : null}
       {needsPayment && payChoices.length > 1 ? <input type="hidden" name="paymentMethod" value={paymentMethod} /> : null}
 
       {/* 1 Ressource */}

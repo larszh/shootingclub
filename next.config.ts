@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { frameAncestors } from "./src/modules/embed/logic";
+import { frameAncestors } from "./src/modules/embed/frame-ancestors";
 
 /**
  * Widgets für Vereinswebsites (/embed/…) dürfen auf fremden Seiten eingebettet werden.

@@ -21,7 +21,8 @@ import { seedDemoSharing } from "../src/modules/sharing/seed";
 import { seedDemoKiosk } from "../src/modules/kiosk/seed";
 import { serializeFeatures } from "../src/lib/ai/types";
 import { seedDemoScoreImport } from "../src/modules/scores/import/seed";
-import { seedDemoBookingSeries } from "../src/modules/bookings/seed";
+import { seedDemoBookingSeries, seedDemoPriceRules } from "../src/modules/bookings/seed";
+import { seedDemoHitPattern } from "../src/modules/scores/seed";
 import { seedDemoAssociation } from "../src/modules/association/seed";
 
 const u = new URL(process.env.DATABASE_URL ?? "mysql://standchef:standchef@127.0.0.1:3306/standchef");
@@ -181,6 +182,8 @@ async function main() {
     // Welle D: Trainingsserie + eine Beitrittsanfrage, Kantonalverband mit dem Demo-Verein (aktiv, Namen geteilt).
     // FS-Auszeichnungslimiten (Beispiel) legt seedDemoFederal oben schon an (seedDemoFederalAwards).
     await seedDemoBookingSeries(db, demo.id, [anna.id]); // Anna (Admin) legt die Serie an
+    await seedDemoPriceRules(db, demo.id);
+    await seedDemoHitPattern(db, demo.id, beat.id);
     await seedDemoAssociation(db, demo.id, [anna.id]); // Anna ist Verbandsadmin; nach seedDemoSharing (Partnerverein als Anfrage)
     // Welle E: Modul «KI-Assistent» eingeschaltet, aber ohne Schlüssel und ohne Zustimmung, damit
     // /admin/ai den Einrichtungszustand zeigt. Nie Schlüssel im Seed; vorhandene Einstellungen bleiben.

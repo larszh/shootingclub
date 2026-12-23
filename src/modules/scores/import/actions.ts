@@ -17,6 +17,8 @@ import { recomputeMatchTotals } from "../sync";
 import { SCORE_IMPORT_MAX_BYTES, SCORE_IMPORT_MAX_COLUMNS, SCORE_PRESETS, SCORE_PRESET_IDS, normalizeMapping, readScoreFile, type ScorePresetId } from "./parse";
 import { parseAssignment, SINGLE_SHOOTER_NAME } from "./shooters";
 import { planImport } from "./plan";
+import { DIAMETER_MAX_MM, DIAMETER_MIN_MM } from "./positions";
+import { hitsToJson } from "../hits";
 import { findPreviousImport, isStaleImport, type PreviousImport } from "./queries";
 
 /**
@@ -50,6 +52,8 @@ const configSchema = z.object({
   discipline: z.string().max(200).nullable(),
   programId: z.string().trim().min(1, "aicoach.imp.msg.chooseProgram").max(64),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "aicoach.imp.err.chooseDate"),
+  /** Durchmesser der Wertungsfläche in mm, nur für die Übernahme der Trefferlage */
+  targetDiameterMm: z.number().min(DIAMETER_MIN_MM).max(DIAMETER_MAX_MM).nullish(),
   assignments: z.record(z.string().max(300), z.string().max(80)),
 });
 
@@ -114,7 +118,7 @@ export async function commitScoreImportAction(formData: FormData): Promise<Actio
   );
   const plan = planImport(
     table,
-    { layout: config.layout, mapping: normalizeMapping(config.mapping, table.headers.length), discipline: config.discipline },
+    { layout: config.layout, mapping: normalizeMapping(config.mapping, table.headers.length), discipline: config.discipline, targetDiameterMm: config.targetDiameterMm ?? null },
     { stages, scoringMode: program.scoringMode },
     (s) => parseAssignment(config.assignments[s.key]) ?? { kind: "skip" },
     memberIds,
@@ -159,6 +163,7 @@ export async function commitScoreImportAction(formData: FormData): Promise<Actio
                     stageIndex: st.stageIndex,
                     // Nur Totale bekannt: leere Schussliste, Total der Serie bleibt gespeichert
                     shotsJson: JSON.stringify(st.shots ?? []),
+                    hitsJson: hitsToJson(st.hits),
                     total: st.total,
                   })),
                 },

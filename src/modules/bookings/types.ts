@@ -70,6 +70,9 @@ const endTimeRe = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
 export const openingHoursSchema = z.record(z.string(), z.array(z.tuple([z.string().regex(timeRe), z.string().regex(endTimeRe)]).transform(normalizeRange)));
 export type OpeningHours = z.infer<typeof openingHoursSchema>;
 
+/** Im Buchungsassistenten angezeigtes Total; nur zum Vergleich, der Preis kommt immer vom Server. */
+export const expectedTotalSchema = z.coerce.number().int().min(0).optional();
+
 export const settingsSchema = z.object({
   currency: z.string().length(3).toUpperCase().default("CHF"),
   slotStepMinutes: z.coerce.number().int().min(5).max(120),

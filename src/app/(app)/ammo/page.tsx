@@ -10,6 +10,7 @@ import { formatRoundsT, orderStatusLabelT, paymentStatusLabelT } from "@/modules
 import { Alert, Badge, Card, EmptyState, LinkButton, PageHeader, SectionTitle } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import { formatDate, getRequestLocale, getT } from "@/lib/i18n";
+import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: getT(await getRequestLocale())("money.ammo.title") };
@@ -71,9 +72,12 @@ export default async function AmmoPage() {
                 {o.invoiceNumber || o.status === "ORDERED" || o.status === "APPROVED" ? (
                   <div className="flex flex-wrap items-center gap-2">
                     {o.invoiceNumber ? (
+                      <>
                       <LinkButton href={`/ammo/${o.id}/invoice`} target="_blank" variant="secondary" size="sm" className="h-11">
                         <FileText className="h-4 w-4" /> {t("money.ammo.invoice", { number: o.invoiceNumber })}
                       </LinkButton>
+                      <InvoicePdfLink kind="ammo" id={o.id} number={o.invoiceNumber} />
+                      </>
                     ) : null}
                     {o.status === "ORDERED" || o.status === "APPROVED" ? <MemberCancelButton orderId={o.id} locale={locale} /> : null}
                   </div>

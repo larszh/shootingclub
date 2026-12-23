@@ -7,7 +7,8 @@ import { Alert, Button, Field, Textarea } from "@/components/ui";
 import { SubmitButton, submitKeepingValues } from "@/components/ui/form";
 import { toast } from "@/lib/ui-feedback";
 import { saveAwardLimitsAction } from "@/modules/federal/actions";
-import { AWARD_FORMAT_HINT, AWARD_LIMITS_HINT } from "@/modules/federal/awards";
+import { localizeAwardMessage } from "@/modules/federal/awards";
+import { useT } from "@/components/locale";
 
 type Props = {
   programId: string;
@@ -22,16 +23,18 @@ type Props = {
 /** Limitentabelle eines Feldschiessen-Programms bearbeiten (Freitext, eine Zeile pro Limite). */
 export function AwardLimitsForm({ programId, year, text, suggestion, max }: Props) {
   const router = useRouter();
+  const t = useT();
   const [state, action, pending] = useActionState(saveAwardLimitsAction, null);
   // Vorschlag einfügen: Textfeld mit neuem Startwert neu aufbauen (Feld bleibt unkontrolliert).
   const [draft, setDraft] = useState({ value: text, key: 0 });
-  const err = state && !state.ok ? state.fieldErrors?.text : undefined;
+  const rawErr = state && !state.ok ? state.fieldErrors?.text : undefined;
+  const err = rawErr ? localizeAwardMessage(t, rawErr) : undefined;
 
   useEffect(() => {
     if (!state?.ok) return;
-    toast.success(state.message ?? "Gespeichert.");
+    toast.success(state.message ? localizeAwardMessage(t, state.message) : t("exchange.awardForm.saved"));
     router.refresh();
-  }, [state, router]);
+  }, [state, router, t]);
 
   function applySuggestion() {
     if (suggestion) setDraft((d) => ({ value: suggestion.text, key: d.key + 1 }));
@@ -41,7 +44,7 @@ export function AwardLimitsForm({ programId, year, text, suggestion, max }: Prop
     <form onSubmit={submitKeepingValues(action)} className="space-y-3">
       <input type="hidden" name="programId" value={programId} />
       <input type="hidden" name="year" value={year} />
-      <Field label={`Limiten ${year}`} hint={`${AWARD_FORMAT_HINT}${max ? ` Maximum des Programms: ${max}.` : ""}`} error={err}>
+      <Field label={t("exchange.awardForm.label", { year })} hint={`${t("exchange.awardForm.format")}${max ? ` ${t("exchange.awardForm.max", { max })}` : ""}`} error={err}>
         <Textarea
           key={draft.key}
           autoFocus={draft.key > 0}
@@ -51,13 +54,13 @@ export function AwardLimitsForm({ programId, year, text, suggestion, max }: Prop
           maxLength={20_000}
           spellCheck={false}
           className="font-mono text-sm"
-          placeholder={"Elite;21;59;…;Kranz\nElite;21;59;…;Anerkennungskarte"}
+          placeholder={`${t("exchange.awardForm.placeholder1")}\n${t("exchange.awardForm.placeholder2")}`}
         />
       </Field>
-      <p className="text-xs text-ink-3">{AWARD_LIMITS_HINT} Die App hinterlegt keine offiziellen Werte. Alter nach Jahrgang (Jahr minus Geburtsjahr); ohne Alter gilt die Kategorie für alle.</p>
-      {state && !state.ok ? <Alert>{state.error}</Alert> : null}
+      <p className="text-xs text-ink-3">{t("exchange.awardForm.note")}</p>
+      {state && !state.ok ? <Alert>{localizeAwardMessage(t, state.error)}</Alert> : null}
       <div className="flex flex-wrap gap-2">
-        <SubmitButton pending={pending} className="h-11" pendingText="Speichern…"><Save className="h-4 w-4" aria-hidden /> Limiten speichern</SubmitButton>
+        <SubmitButton pending={pending} className="h-11" pendingText={t("exchange.awardForm.saving")}><Save className="h-4 w-4" aria-hidden /> {t("exchange.awardForm.save")}</SubmitButton>
         {suggestion && !text ? (
           <Button type="button" variant="secondary" onClick={applySuggestion} className="h-11">{suggestion.label}</Button>
         ) : null}

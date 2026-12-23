@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { MODULES } from "@/lib/modules";
 import { roleAtLeast, isTenantRole } from "@/lib/permissions";
 import { buildStorageKey, getStorageForProvider, getTenantStorage, loadStorageSettings, StorageError, type GetResult } from "@/lib/file-storage";
+import { storageErrorText } from "@/lib/file-storage/errors";
 import { getT, type Locale } from "@/lib/i18n/core";
 import { cleanFileName, formatBytes, MB, stricterRole, type FileContext } from "./types";
 
@@ -43,6 +44,7 @@ export function fileErrorMessage(e: unknown, locale: Locale = "de") {
   if (e instanceof FileServiceError) return e.key ? t(e.key, e.vars) : e.message;
   if (e instanceof StorageError) {
     if (locale === "de") return e.message;
+    if (e.text) return storageErrorText(t, e);
     return ["NOT_CONFIGURED", "NOT_FOUND", "AUTH", "NETWORK"].includes(e.code) ? t(`misc.file.storage.${e.code}`) : t("misc.file.generic");
   }
   return t("misc.file.generic");

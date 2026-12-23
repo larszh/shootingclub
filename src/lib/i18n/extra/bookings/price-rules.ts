@@ -9,6 +9,7 @@ const rows: Record<string, Row> = {
   // Anzeige beim Buchen, in der Reservation und auf der Rechnung
   "bookings.rules.applied": ["Tarif: {name}", "Tarif : {name}", "Tariffa: {name}", "Rate: {name}"],
   "bookings.rules.dayHint": ["Das sind die Grundpreise. An diesem Tag gilt je nach Zeit: {names}.", "Ce sont les prix de base. Ce jour-là, selon l’heure : {names}.", "Questi sono i prezzi base. In questo giorno, secondo l’orario: {names}.", "These are the base prices. On this day, depending on the time: {names}."],
+  "bookings.rules.changed": ["Der Preis hat sich gerade geändert: neu {price}. Bitte prüfen und nochmals buchen.", "Le prix vient de changer : {price} désormais. Merci de vérifier et de réserver à nouveau.", "Il prezzo è appena cambiato: ora {price}. Verifica e prenota di nuovo.", "The price has just changed: now {price}. Please check and book again."],
 
   // Liste
   "bookings.rules.tab": ["Preisregeln", "Règles de prix", "Regole di prezzo", "Price rules"],
@@ -63,9 +64,9 @@ const rows: Record<string, Row> = {
   "bookings.rules.f.price": ["Was kostet es?", "Combien cela coûte-t-il ?", "Quanto costa?", "What does it cost?"],
   "bookings.rules.f.mode.FREE": ["Gratis", "Gratuit", "Gratis", "Free"],
   "bookings.rules.f.mode.PERCENT": ["Prozent", "Pour cent", "Percentuale", "Percent"],
-  "bookings.rules.f.mode.FIXED": ["Fester Preis", "Prix fixe", "Prezzo fisso", "Fixed price"],
+  "bookings.rules.f.mode.FIXED": ["Fixpreis", "Prix fixe", "Prezzo fisso", "Fixed price"],
   "bookings.rules.f.percent": ["Prozent des Grundpreises", "Pour cent du prix de base", "Percentuale del prezzo base", "Percent of the base price"],
-  "bookings.rules.f.percentHint": ["50 = halber Preis, 100 = normaler Preis, 150 = Zuschlag von 50", "50 = moitié prix, 100 = prix normal, 150 = supplément de 50", "50 = metà prezzo, 100 = prezzo normale, 150 = supplemento di 50", "50 = half price, 100 = normal price, 150 = surcharge of 50"],
+  "bookings.rules.f.percentHint": ["50 = halber Preis, 100 = normaler Preis, 150 = 50 % Zuschlag", "50 = moitié prix, 100 = prix normal, 150 = 50 % de supplément", "50 = metà prezzo, 100 = prezzo normale, 150 = 50 % di supplemento", "50 = half price, 100 = normal price, 150 = 50% surcharge"],
   "bookings.rules.f.amount": ["Preis pro Buchung ({currency})", "Prix par réservation ({currency})", "Prezzo per prenotazione ({currency})", "Price per booking ({currency})"],
   "bookings.rules.f.amountHint": ["Unabhängig von Dauer und Anzahl Personen", "Indépendamment de la durée et du nombre de personnes", "Indipendente dalla durata e dal numero di persone", "Regardless of duration and number of people"],
   "bookings.rules.f.active": ["Regel ist eingeschaltet", "La règle est activée", "La regola è attivata", "Rule is turned on"],

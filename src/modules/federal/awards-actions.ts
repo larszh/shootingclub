@@ -12,8 +12,8 @@ import { MAX_WEAPON_CATEGORY, normalizeWeaponCategory, sameWeaponCategory } from
 
 /**
  * Waffenkategorie einer Feldschiessen-Teilnahme setzen oder entfernen (leer = keine Angabe).
- * Erlaubt für den Schützen selbst (solange das Resultat nicht amtlich bestätigt ist) und für
- * Schützenmeister/Verwaltung. Nur Kategorien aus den Limiten des Vereins für dieses Programm.
+ * Erlaubt für den Schützen selbst und für Schützenmeister/Verwaltung; bei einem amtlich bestätigten
+ * Resultat nur noch mit «results.verify». Nur Kategorien aus den Limiten des Vereins für dieses Programm.
  */
 export async function setWeaponCategoryAction(participantId: string, value: string | null): Promise<ActionResult<{ weaponCategory: string | null }>> {
   const ctx = await requireModule("federal");
@@ -27,8 +27,9 @@ export async function setWeaponCategoryAction(participantId: string, value: stri
   });
   if (!p || p.match.tenantId !== ctx.tenant.id || p.match.program.officialKind !== "FS") return fail(t("misc.weapon.err.notFound"));
   const staff = canEditYear(ctx);
-  const self = !!p.userId && p.userId === ctx.user.id && !p.isOfficial;
+  const self = !!p.userId && p.userId === ctx.user.id;
   if (!staff && !self) return fail(t("misc.weapon.err.noRight"));
+  if (p.isOfficial && !ctx.can("results.verify")) return fail(t("shooting.weapon.locked"));
 
   let next: string | null = normalizeWeaponCategory(value);
   if (next !== null) {

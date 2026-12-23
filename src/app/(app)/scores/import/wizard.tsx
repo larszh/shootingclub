@@ -17,6 +17,7 @@ import {
   MULTI_FIELDS,
   detectScorePreset,
   normalizeMapping,
+  parseNumber,
   readScoreFile,
   suggestLayout,
   suggestScoreMapping,
@@ -29,6 +30,7 @@ import { buildShooters, parseAssignment, assignmentValue, SINGLE_SHOOTER_NAME } 
 import { matchAllMembers, type MemberMatch } from "@/modules/scores/import/fuzzy";
 import { planImport, type PlannedParticipant } from "@/modules/scores/import/plan";
 import { checkScoreImportAction, commitScoreImportAction, type CommitScoreImportResult } from "@/modules/scores/import/actions";
+import { DIAMETER_EXAMPLES, DIAMETER_MAX_MM, DIAMETER_MIN_MM, validDiameter } from "@/modules/scores/import/positions";
 import type { PreviousImport } from "@/modules/scores/import/queries";
 import { localizeImportMessage } from "@/modules/scores/import/messages";
 import { ColumnAssist } from "@/modules/ai/coach/ui/column-assist";
@@ -77,10 +79,16 @@ export function ScoreImportWizard({ programs, members, today, ai = null }: { pro
   const [programId, setProgramId] = useState("");
   const [date, setDate] = useState(today);
   const [assignments, setAssignments] = useState<Record<string, string>>({});
+  /** Durchmesser der Wertungsfläche in mm (Text, damit «45,5» getippt werden kann) */
+  const [diameter, setDiameter] = useState("");
   const [previous, setPrevious] = useState<PreviousImport | null>(null);
   const [result, setResult] = useState<Extract<CommitScoreImportResult, { status: "created" }> | null>(null);
 
-  const config = useMemo(() => ({ layout, mapping, discipline }), [layout, mapping, discipline]);
+  const targetDiameterMm = useMemo(() => {
+    const n = parseNumber(diameter);
+    return validDiameter(n) ? n : null;
+  }, [diameter]);
+  const config = useMemo(() => ({ layout, mapping, discipline, targetDiameterMm }), [layout, mapping, discipline, targetDiameterMm]);
 
   const guard = (fn: () => Promise<void>) =>
     start(async () => {
@@ -141,6 +149,7 @@ export function ScoreImportWizard({ programs, members, today, ai = null }: { pro
     if (p !== preset) toast(t("aicoach.imp.presetDetected", { name: t(`aicoach.imp.preset.${p}.label`) }));
     applyPreset(p, tbl);
     setAssignments({});
+    setDiameter("");
     setStep("map");
   });
 
@@ -157,6 +166,7 @@ export function ScoreImportWizard({ programs, members, today, ai = null }: { pro
         discipline,
         programId,
         date,
+        targetDiameterMm: plan.positions === "ready" ? targetDiameterMm : null,
         assignments: Object.fromEntries(plan.participants.map((p) => [p.shooter.key, assignmentValue(p.assignment)])),
       }),
     );
@@ -241,6 +251,8 @@ export function ScoreImportWizard({ programs, members, today, ai = null }: { pro
           onProgram={setProgramId}
           date={date}
           onDate={setDate}
+          diameter={diameter}
+          onDiameter={setDiameter}
           assignments={assignments}
           onAssignments={setAssignments}
           onBack={() => setStep("map")}
@@ -442,15 +454,17 @@ function SectionPreview({ built }: { built: ReturnType<typeof buildShooters> }) 
   );
 }
 
-function AssignStep({ table, config, programs, members, programId, onProgram, date, onDate, assignments, onAssignments, onBack, onCommit, pending }: {
+function AssignStep({ table, config, programs, members, programId, onProgram, date, onDate, diameter, onDiameter, assignments, onAssignments, onBack, onCommit, pending }: {
   table: ScoreTable;
-  config: { layout: ScoreLayout; mapping: ScoreField[]; discipline: string | null };
+  config: { layout: ScoreLayout; mapping: ScoreField[]; discipline: string | null; targetDiameterMm: number | null };
   programs: ImportProgramOption[];
   members: ImportMemberOption[];
   programId: string;
   onProgram: (id: string) => void;
   date: string;
   onDate: (d: string) => void;
+  diameter: string;
+  onDiameter: (d: string) => void;
   assignments: Record<string, string>;
   onAssignments: (a: Record<string, string>) => void;
   onBack: () => void;
@@ -515,6 +529,8 @@ function AssignStep({ table, config, programs, members, programId, onProgram, da
         </label>
       </Card>
 
+      {program ? <PositionNotice plan={plan} value={diameter} onChange={onDiameter} /> : null}
+
       <div className="grid grid-cols-3 gap-2.5">
         <StatCard label={t("aicoach.imp.members")} value={counts.members} tone="ok" />
         <StatCard label={t("aicoach.imp.guests")} value={counts.guests} tone="accent" />
@@ -545,6 +561,31 @@ function AssignStep({ table, config, programs, members, programId, onProgram, da
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Trefferlage: Durchmesser abfragen bzw. sagen, warum sie nicht übernommen wird. */
+function PositionNotice({ plan, value, onChange }: { plan: ReturnType<typeof planImport>; value: string; onChange: (v: string) => void }) {
+  const t = useT();
+  const state = plan.positions;
+  if (state === "none") return null;
+  if (state !== "ready" && state !== "needsDiameter") return <Alert tone="info">{t(`shooting.hits.imp.${state}`)}</Alert>;
+  return (
+    <Card className="space-y-3 p-4">
+      <label className="block">
+        <span className="mb-1.5 block text-sm font-medium text-ink-2">{t("shooting.hits.imp.diameter")}</span>
+        <Input value={value} onChange={(e) => onChange(e.target.value)} inputMode="decimal" maxLength={8} placeholder={t("shooting.hits.imp.diameterPh")} aria-invalid={!!value.trim() && state !== "ready"} />
+        <span className="mt-1.5 block text-xs text-ink-3">{t("shooting.hits.imp.diameterHint")}</span>
+      </label>
+      <div className="flex flex-wrap gap-2">
+        {DIAMETER_EXAMPLES.map((d) => (
+          <Button key={d.key} type="button" variant="secondary" size="sm" className={cn("h-11", value === String(d.mm) && "border-accent")} aria-pressed={value === String(d.mm)} onClick={() => onChange(value === String(d.mm) ? "" : String(d.mm))}>{t(`shooting.hits.imp.ex.${d.key}`)} · {d.mm} mm</Button>
+        ))}
+      </div>
+      <p className={cn("text-sm", state === "ready" ? "text-ok" : "text-warn")} role="status">
+        {state === "ready" ? t("shooting.hits.imp.ready") : value.trim() ? t("shooting.hits.imp.invalidDiameter", { min: DIAMETER_MIN_MM, max: DIAMETER_MAX_MM }) : t("shooting.hits.imp.needsDiameter")}
+      </p>
+    </Card>
   );
 }
 

@@ -3,6 +3,7 @@
  * (Browser) und bei der Übernahme (Server) identisch berechnet. Rein, ohne Datenbank.
  */
 import { buildShooters, duplicateAssignments, evaluateShooter, participantNote, type Assignment, type ImportedShooter, type ProgramSpec, type ShooterEvaluation } from "./shooters";
+import { positionState, type PositionState } from "./positions";
 import { normalizeMapping, type ScoreField, type ScoreLayout, type ScoreTable } from "./parse";
 
 export type ImportConfig = {
@@ -10,6 +11,8 @@ export type ImportConfig = {
   mapping: ScoreField[];
   /** Nur Zeilen dieser Disziplin (null = alle) */
   discipline: string | null;
+  /** Durchmesser der Wertungsfläche in mm (Eingabe des Benutzers); ohne Angabe keine Trefferlage */
+  targetDiameterMm?: number | null;
 };
 
 export type PlannedParticipant = {
@@ -31,6 +34,8 @@ export type ImportPlan = {
   included: number;
   /** Übernommene Schützen mit Fehlern (verhindern die Übernahme) */
   blocking: number;
+  /** Was mit der Trefferlage (X/Y) passiert, siehe positions.ts */
+  positions: PositionState;
 };
 
 export function planImport(
@@ -42,11 +47,15 @@ export function planImport(
 ): ImportPlan {
   const mapping = normalizeMapping(config.mapping, table.headers.length);
   const built = buildShooters(table, mapping, config.layout, config.discipline);
+  const positions: PositionState = built.shooters.some((s) => s.hasXY) || mapping.includes("x") !== mapping.includes("y")
+    ? positionState(table.headers, mapping, program?.scoringMode ?? null, config.targetDiameterMm)
+    : "none";
+  const diameterMm = positions === "ready" ? config.targetDiameterMm! : null;
   const assigned = built.shooters.map((s) => ({ key: s.key, assignment: assignmentFor(s) }));
   const dups = duplicateAssignments(assigned);
   const participants = built.shooters.map((s, i): PlannedParticipant => {
     const assignment = assigned[i]!.assignment;
-    const evaluation = program ? evaluateShooter(s, program) : { stages: [], total: 0, shotCount: 0, errors: [], warnings: [...s.warnings] };
+    const evaluation = program ? evaluateShooter(s, program, diameterMm) : { stages: [], total: 0, shotCount: 0, errors: [], warnings: [...s.warnings] };
     const errors = [...evaluation.errors];
     if (!program) errors.unshift("Programm wählen");
     const dup = dups.get(s.key);
@@ -64,5 +73,6 @@ export function planImport(
     dates: built.dates,
     included: active.length,
     blocking: active.filter((p) => p.errors.length > 0).length,
+    positions,
   };
 }

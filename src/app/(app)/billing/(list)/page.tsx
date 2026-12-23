@@ -96,13 +96,13 @@ export default async function BillingPage() {
             {done.map((i) => {
               const st = statusOf(i.status);
               return (
-                <div key={i.id} className="flex items-center gap-2 pr-3">
+                <div key={i.id} className="flex items-center gap-1 pr-1">
                   <Link href={`/billing/invoices/${i.id}/print`} target="_blank" className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 hover:bg-surface-2 min-h-14">
                     <FileText className="h-5 w-5 text-ink-2" />
                     <div className="min-w-0 flex-1"><div className="font-medium">{titleOf(i)}</div><div className="text-xs text-ink-3">{i.number}{isStandaloneFeeInvoice(i) ? "" : ` · ${i.categoryName}`}{i.paidAt ? ` · ${t("money.due.paidOn", { date: day(i.paidAt) })}` : ""}</div></div>
                     <div className="text-right"><div className="font-semibold tabular-nums">{formatMoney(i.amountCents, i.currency)}</div><Badge tone={st.tone}>{st.label}</Badge></div>
                   </Link>
-                  <InvoicePdfLink kind="fee" id={i.id} number={i.number} />
+                  <InvoicePdfLink kind="fee" id={i.id} number={i.number} tone="icon" />
                 </div>
               );
             })}

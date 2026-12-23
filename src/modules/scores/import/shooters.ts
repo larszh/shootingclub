@@ -14,7 +14,9 @@ import {
   type ScoreLayout,
   type ScoreTable,
 } from "./parse";
+import type { Hit } from "../hits";
 import { foldName } from "./fuzzy";
+import { diameterFits, hitFitsValue, hitFromMm } from "./positions";
 
 export type RawShot = {
   value: number;
@@ -275,6 +277,8 @@ export type StageOutcome = {
   stageIndex: number;
   /** Einzelschüsse (bei Zeile pro Schuss), null = nur Total bekannt */
   shots: number[] | null;
+  /** Trefferlagen parallel zu shots (nur wenn übernommen) */
+  hits?: Array<Hit | null>;
   total: number;
 };
 
@@ -317,8 +321,11 @@ function checkStageTotal(v: number, stage: Stage, mode: string, label: string): 
   return null;
 }
 
-/** Schütze gegen Programm prüfen und Serien für die Übernahme berechnen. */
-export function evaluateShooter(s: ImportedShooter, program: ProgramSpec): ShooterEvaluation {
+/**
+ * Schütze gegen Programm prüfen und Serien für die Übernahme berechnen. `diameterMm` (Durchmesser der
+ * Wertungsfläche) nur angeben, wenn die Trefferlage übernommen werden soll (siehe positions.ts).
+ */
+export function evaluateShooter(s: ImportedShooter, program: ProgramSpec, diameterMm: number | null = null): ShooterEvaluation {
   const { stages, scoringMode: mode } = program;
   const errors = [...s.errors];
   const warnings = [...s.warnings];
@@ -355,6 +362,8 @@ export function evaluateShooter(s: ImportedShooter, program: ProgramSpec): Shoot
       });
     }
     let floored = false;
+    const fits: boolean[] = [];
+    let withoutHit = 0;
     groups.forEach((g, i) => {
       const st = stages[i]!;
       if (!g.length) {
@@ -364,6 +373,7 @@ export function evaluateShooter(s: ImportedShooter, program: ProgramSpec): Shoot
       if (g.length > st.shots) errors.push(`Serie ${i + 1}: ${g.length} Schüsse, erlaubt sind ${st.shots}`);
       else if (g.length < st.shots) warnings.push(`Serie ${i + 1}: ${g.length} von ${st.shots} Schüssen`);
       const shots: number[] = [];
+      const hits: Array<Hit | null> = [];
       for (const shot of g.slice(0, st.shots)) {
         const r = convertShot(shot.value, st, mode);
         if ("error" in r) {
@@ -372,9 +382,19 @@ export function evaluateShooter(s: ImportedShooter, program: ProgramSpec): Shoot
         }
         if (r.floored) floored = true;
         shots.push(r.value);
+        const hit = diameterMm === null ? null : hitFromMm(shot.x, shot.y, diameterMm);
+        if (hit) fits.push(hitFitsValue(hit, shot.value, st.maxPerShot));
+        else withoutHit++;
+        hits.push(hit);
       }
-      out.push({ stageIndex: i, shots, total: stageTotal(shots) });
+      out.push({ stageIndex: i, shots, total: stageTotal(shots), ...(hits.some((h) => h) ? { hits } : {}) });
     });
+    if (diameterMm !== null && s.hasXY && !errors.length) {
+      if (!diameterFits(fits)) {
+        for (const o of out) delete o.hits;
+        warnings.push("Trefferlage nicht übernommen: Koordinaten passen nicht zum Scheibendurchmesser");
+      } else if (withoutHit) warnings.push(`Trefferlage fehlt oder liegt neben der Scheibe bei ${withoutHit} ${withoutHit === 1 ? "Schuss" : "Schüssen"}`);
+    }
     if (floored) warnings.push("Zehntelwerte auf ganze Ringe abgerundet");
     const computed = round1(out.reduce((a, o) => a + o.total, 0));
     const fileTotal = s.total ?? (s.seriesTotals.length ? round1(s.seriesTotals.reduce<number>((a, v) => a + (v ?? 0), 0)) : null);

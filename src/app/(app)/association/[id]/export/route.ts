@@ -5,6 +5,7 @@ import { currentSwissYear } from "@/modules/federal/queries";
 import { parseYear } from "@/modules/federal/types";
 import { associationContextOrNull, listAssociationMembers, listRankingPrograms, loadAssociationRanking, loadClubStats, sharingScope } from "@/modules/association/queries";
 import { buildRankingCsv, buildStatsCsv, parseRankingParams } from "@/modules/association/stats";
+import { getRequestLocale, getT } from "@/lib/i18n";
 import { slugify } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { id } = await params;
   const ctx = await associationContextOrNull(id);
   if (!ctx) return new NextResponse("Nicht gefunden", { status: 404 });
+  const t = getT(await getRequestLocale());
   const url = new URL(req.url);
   const kind = url.searchParams.get("kind");
   const members = await listAssociationMembers(ctx.association.id);
@@ -28,7 +30,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (kind === "stats") {
     const year = parseYear(url.searchParams.get("year"), currentSwissYear());
     const rows = await loadClubStats(scope.readable, scope.names, year, todayZurich());
-    return new NextResponse(buildStatsCsv(rows), { headers: headers(`${base}-statistik-${year}.csv`) });
+    return new NextResponse(buildStatsCsv(rows, t), { headers: headers(`${base}-statistik-${year}.csv`) });
   }
   if (kind === "ranking") {
     const programs = await listRankingPrograms();
@@ -37,7 +39,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (!p.programId) return new NextResponse("Kein Programm", { status: 400 });
     const { program, ranking } = await loadAssociationRanking(scope, p.programId, p.from, p.to, p.officialOnly);
     if (!program) return new NextResponse("Programm nicht gefunden", { status: 404 });
-    return new NextResponse(buildRankingCsv(ranking, program.scoringMode === "RINGS_DECIMAL"), { headers: headers(`${base}-rangliste-${slugify(program.name) || "programm"}-${p.from}-${p.to}.csv`) });
+    return new NextResponse(buildRankingCsv(ranking, program.scoringMode === "RINGS_DECIMAL", t), { headers: headers(`${base}-rangliste-${slugify(program.name) || "programm"}-${p.from}-${p.to}.csv`) });
   }
   return new NextResponse("Unbekannter Export", { status: 400 });
 }

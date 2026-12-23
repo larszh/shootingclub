@@ -24,6 +24,14 @@ export function invoicePdfPath(kind: InvoiceKind, id: string, opts?: { reminder?
   return `/api/invoices/${kind}/${encodeURIComponent(id)}/pdf${opts?.reminder ? "?reminder=1" : ""}`;
 }
 
+/** Rechnung zu einem Link auf die Druckansicht (z.B. «/bookings/<id>/invoice»), null bei anderen Links. */
+export function invoiceFromPrintHref(href: string): { kind: InvoiceKind; id: string } | null {
+  const m = /^\/(?:billing\/invoices\/([^/]+)\/print|bookings\/([^/]+)\/invoice|ammo\/([^/]+)\/invoice)$/.exec(href);
+  if (!m) return null;
+  const id = m[1] ?? m[2] ?? m[3];
+  return isInvoiceId(id) ? { kind: m[1] ? "fee" : m[2] ? "booking" : "ammo", id } : null;
+}
+
 /** Wert für MailMessage.attachRef, z.B. «booking-invoice:<bookingId>» (gleiche ids wie invoicePdfPath). */
 export function invoiceAttachRef(kind: InvoiceKind, id: string): string {
   return `${kind}-invoice:${id}`;

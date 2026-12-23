@@ -3,7 +3,7 @@
 import { confirmDialog } from "@/components/ui/dialog";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { unstable_rethrow, useRouter } from "next/navigation";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, CloudOff, Delete, Loader2, Lock, Trash2, Trophy, Unlock } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, CloudOff, Crosshair, Delete, Grid3x3, Loader2, Lock, Trash2, Trophy, Unlock } from "lucide-react";
 import { deleteMatchAction, saveStageResultAction, setMatchStatusAction } from "@/modules/scores/actions";
 import { firedShots, MAX_STAGE_PENALTIES, maxShotValue, penaltyValues, stageTotal, stageZones, zoneForValue } from "@/modules/scores/types";
 import { appendShot, removeLastShot, replaceShotValue, supportsHits, type Hit, type Hits, type StageEntry } from "@/modules/scores/hits";
@@ -531,6 +531,15 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
     return saved[pid] ? "saved" : null;
   };
   const activeCell = cellKey(activeP, activeS);
+  /** Schuss antippen, um den Wert zu korrigieren */
+  const canEditShots = ringMode && !finished && !locked;
+  /** Eingabe auf der Scheibe; beim Korrigieren immer das Tastenfeld */
+  const showTarget = ringMode && entryMode === "target" && editIndex === null;
+  /** Trefferbilder des gewählten Teilnehmers, je Serie mit mindestens einer Lage */
+  const patterns = stages.flatMap((st, i) => {
+    const list = cells.hits[activeP]?.[i];
+    return list?.some((h) => h !== null) ? [{ key: `${activeP}-${i}`, title: st.name, hits: list, maxPerShot: st.maxPerShot, shotCount: shots[activeP]?.[i]?.length ?? 0 }] : [];
+  });
 
   return (
     <div className="space-y-5">
@@ -568,6 +577,7 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
             );
           })}
         </div>
+        {liveOn ? <p className="border-t border-line px-4 py-2 text-xs text-ink-3">{t("shooting.hits.live")}</p> : null}
       </Card>
 
       {/* Serien-Navigation */}
@@ -612,11 +622,22 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
                 </span>
               );
             }
-            return (
-              <span key={i} className={cn("flex h-10 min-w-10 px-2 items-center justify-center rounded-xl text-sm font-semibold tabular-nums border",
+            const editing = i === editIndex;
+            const chip = cn("flex px-2 items-center justify-center rounded-xl text-sm font-semibold tabular-nums border", canEditShots ? "h-11 min-w-11" : "h-10 min-w-10",
                 v !== undefined ? (hits ? (v ? "animate-pop bg-ok/15 text-ok border-transparent" : "animate-pop bg-accent-soft text-accent border-transparent") : v >= stage.maxPerShot ? "animate-pop bg-ink text-bg border-ink" : v >= stage.maxPerShot - 1 ? "animate-pop bg-ink/10 border-transparent" : "animate-pop bg-surface-2 border-transparent")
-                  : isNext && !finished ? "border-dashed border-ink/40 text-ink-3" : "border-dashed border-line text-transparent")}>
-                {v !== undefined ? (hits ? (v ? "✓" : "✗") : formatScore(v, decimal)) : isNext && decimal && decimalBuffer ? decimalBuffer : "·"}
+                  : isNext && !finished ? "border-dashed border-ink/40 text-ink-3" : "border-dashed border-line text-transparent",
+                editing && "outline-2 outline-offset-2 outline-accent");
+            if (canEditShots && v !== undefined) {
+              return (
+                <button key={i} type="button" className={cn("press", chip)} aria-pressed={editing} aria-label={t("shooting.hits.editAria", { n: i + 1, value: formatScore(v, decimal) })}
+                  onClick={() => { setDecimalBuffer(""); setEdit(editing ? null : { cell: activeCell, index: i }); }}>
+                  {editing && decimalBuffer ? decimalBuffer : formatScore(v, decimal)}
+                </button>
+              );
+            }
+            return (
+              <span key={i} className={chip}>
+                {v !== undefined ? (hits ? (v ? "✓" : "✗") : formatScore(v, decimal)) : isNext && editIndex === null && decimal && decimalBuffer ? decimalBuffer : "·"}
               </span>
             );
           })}
@@ -634,6 +655,7 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
             })}
           </div>
         ) : null}
+        {canEditShots && current.length > 0 && editIndex === null ? <p className="mt-2 text-xs text-ink-3">{t("shooting.hits.editHint")}</p> : null}
         <div className="mt-2 min-h-4 text-[11px] text-ink-3 text-right" aria-live="polite">
           {failed[activeCell] ? (
             <span className="inline-flex items-center gap-1 text-accent"><AlertTriangle className="h-3 w-3" /> {t("shooting.entry.notSavedWith", { error: scoreErrorText(t, failed[activeCell]) })}</span>
@@ -652,7 +674,25 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
       ) : null}
       {!finished && !locked ? (
         <div className="animate-rise [animation-delay:180ms]">
-          {zonesMode ? (
+          {editIndex !== null ? (
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-control bg-accent-soft px-3.5 py-1 text-sm">
+              <span role="status">{t(entry.hits?.[editIndex] ? "shooting.hits.editingWithPosition" : "shooting.hits.editing", { n: editIndex + 1, value: formatScore(current[editIndex]!, decimal) })}</span>
+              <Button type="button" variant="ghost" size="sm" className="h-11 shrink-0" onClick={() => { setDecimalBuffer(""); setEdit(null); }}>{t("shooting.hits.cancel")}</Button>
+            </div>
+          ) : ringMode ? (
+            <Segmented label={t("shooting.hits.modeLabel")} className="mb-3 [&_button]:h-11" value={entryMode} onChange={(m) => { setDecimalBuffer(""); setEntryMode(m); }}
+              options={[
+                { value: "keypad", label: t("shooting.hits.modeKeypad"), icon: <Grid3x3 className="h-4 w-4" aria-hidden /> },
+                { value: "target", label: t("shooting.hits.modeTarget"), icon: <Crosshair className="h-4 w-4" aria-hidden /> },
+              ]} />
+          ) : null}
+          {showTarget ? (
+            <div className="space-y-3">
+              <TargetEntry key={activeCell} maxPerShot={stage.maxPerShot} decimal={decimal} hits={entry.hits ?? NO_HITS} full={currentFired.length >= stage.shots} locale={locale}
+                onPlace={(value, hit) => { tap(); addShot(value, hit); }} />
+              <Key onClick={undo} disabled={current.length === 0} variant="secondary" className="w-full"><Delete className="h-5 w-5" /> {t("shooting.entry.undo")}</Key>
+            </div>
+          ) : zonesMode ? (
             <div className="grid grid-cols-2 gap-2">
               {zones.map((z) => (
                 <Key key={z.key} onClick={() => addShot(z.points)} label={t(z.penalty ? "shooting.entry.zoneAriaPenalty" : "shooting.entry.zoneAria", { label: z.label, points: formatZonePoints(z.points) })}
@@ -708,6 +748,16 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
           </Button>
         ) : null}
       </div>
+
+      {/* Trefferbild je Serie */}
+      {patterns.length ? (
+        <section>
+          <SectionTitle>{match.participants.length > 1 ? t("shooting.hits.titleOf", { name: participant.name }) : t("shooting.hits.title")}</SectionTitle>
+          <div className="space-y-3">
+            {patterns.map((p) => <HitPatternCard key={p.key} pattern={p} locale={locale} />)}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

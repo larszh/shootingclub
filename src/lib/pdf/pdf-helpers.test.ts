@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import dict from "@/lib/i18n/extra/invoice-pdf";
 import { formatMoneyLocale } from "@/lib/i18n/core";
-import { invoiceAttachRef, invoicePdfFilename, invoicePdfPath, isInvoiceId, isInvoiceKind, parseAttachRef, shouldAttachInvoice } from "./attachment";
+import { invoiceAttachRef, invoiceFromPrintHref, invoicePdfFilename, invoicePdfPath, isInvoiceId, isInvoiceKind, parseAttachRef, shouldAttachInvoice } from "./attachment";
 import { toWinAnsi, toWinAnsiLine } from "./sanitize";
 
 describe("toWinAnsi", () => {
@@ -53,6 +53,15 @@ describe("file name, path and attachRef", () => {
     expect(isInvoiceKind("constructor")).toBe(false);
     expect(isInvoiceId("a/b")).toBe(false);
     expect(invoicePdfPath("fee", "x", { reminder: true })).toBe("/api/invoices/fee/x/pdf?reminder=1");
+  });
+});
+
+describe("invoiceFromPrintHref", () => {
+  it("maps print pages to invoices", () => {
+    expect(invoiceFromPrintHref("/billing/invoices/f1/print")).toEqual({ kind: "fee", id: "f1" });
+    expect(invoiceFromPrintHref("/bookings/b1/invoice")).toEqual({ kind: "booking", id: "b1" });
+    expect(invoiceFromPrintHref("/ammo/a1/invoice")).toEqual({ kind: "ammo", id: "a1" });
+    expect(invoiceFromPrintHref("/bookings/b1")).toBeNull();
   });
 });
 

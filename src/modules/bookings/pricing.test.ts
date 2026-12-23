@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { basePriceFor, bookingUnits, formatShortMoney, maxPersonsFor, personsSuffix, planRequest, priceTablePreview, quotePrice } from "./pricing";
+import { basePriceFor, bookingUnits, formatShortMoney, maxPersonsFor, personsSuffix, planRequest, priceIncreased, priceTablePreview, quotePrice } from "./pricing";
 import type { DurationOption } from "./types";
 
 const now = new Date("2026-06-01T10:00:00Z");
@@ -114,5 +114,15 @@ describe("Hilfsfunktionen", () => {
   it("planRequest", () => {
     expect(planRequest(option, { capacity: 6 }, { flatExclusive: true, capacityPerPerson: true, personPricing: true }, 5)).toEqual({ persons: 5, isFlatRate: true, units: 6 });
     expect(planRequest(option, { capacity: 6 }, { flatExclusive: true, capacityPerPerson: true, personPricing: false }, 5)).toEqual({ persons: 5, isFlatRate: false, units: 5 });
+  });
+});
+
+describe("priceIncreased", () => {
+  it("meldet nur teurer als angezeigt", () => {
+    expect(priceIncreased(1000, 1500)).toBe(true);
+    expect(priceIncreased(1000, 1000)).toBe(false);
+    expect(priceIncreased(1000, 800)).toBe(false);
+    expect(priceIncreased(0, 100)).toBe(true);
+    expect(priceIncreased(undefined, 1500)).toBe(false);
   });
 });

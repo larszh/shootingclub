@@ -10,6 +10,7 @@
  * Englisch (Welle E) steht weiter unten in der eigenen Tabelle `en` mit denselben Schlüsseln und Platzhaltern.
  */
 import programFormRows from "./shooting/program-form";
+import hitsRows from "./shooting/hits";
 
 type Row = readonly [de: string, fr: string, it: string];
 
@@ -2020,8 +2021,8 @@ const en: Record<string, string> = {
   "shooting.err.deleteOfficial": "The pass contains officially confirmed results. Please revoke the confirmations first (range officer).",
 };
 
-// Teil-Wörterbuch mit Englisch im selben Tupel (Programm-Editor).
-for (const [key, [d, f, i, e]] of Object.entries(programFormRows)) {
+// Teil-Wörterbücher mit Englisch im selben Tupel (Programm-Editor, Trefferbild).
+for (const [key, [d, f, i, e]] of Object.entries({ ...programFormRows, ...hitsRows })) {
   de[key] = d;
   fr[key] = frTypography(f);
   it[key] = i;

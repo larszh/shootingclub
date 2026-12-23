@@ -2,6 +2,7 @@
  * Kantonal-/Regionalverband: reine Auswertungen (ohne DB, getestet). Die Abfragen in queries.ts liefern
  * nur die nötigsten Felder; hier entstehen daraus Zahlen und Ranglisten.
  */
+import { getT, type TFunction } from "@/lib/i18n/core";
 import { toCsv } from "@/modules/scores/analytics";
 import { DEADLINE_FIELDS, daysBetween, rankFs, summarizeOp, type DeadlineKey, type OfficialResultLite } from "@/modules/federal/types";
 
@@ -151,28 +152,29 @@ export function passRate(op: Pick<OpStats, "shooters" | "passed">): number | nul
   return Math.round((op.passed / op.shooters) * 100);
 }
 
-export const STATS_CSV_HEADER = [
-  "Verein", "Mitglieder", "Aktive", "Junioren",
-  "OP Schützen", "OP bestanden", "OP nicht bestandene Versuche", "OP verblieben", "OP ohne Regel",
-  "FS Teilnahmen", "FS Mitglieder", "FS Gäste", "FS bestätigt",
-  "Unbestätigte Resultate", "Nächste Frist", "Frist",
-];
+/** Kopfzeile der Statistik: Schlüssel unter «exchange.assoc.». */
+const STATS_CSV_COLUMNS = [
+  "club", "members", "active", "juniors",
+  "opShooters", "opPassed", "opFailed", "opRemaining", "opNoRule",
+  "fsParticipants", "fsMembers", "fsGuests", "fsConfirmed",
+  "unconfirmed", "nextDeadline", "deadline",
+] as const;
 
 function fmtDay(day: string) {
   const [y, m, d] = day.split("-");
   return `${d}.${m}.${y}`;
 }
 
-export function buildStatsCsv(rows: readonly ClubStatsRow[]): string {
+export function buildStatsCsv(rows: readonly ClubStatsRow[], t: TFunction = getT("de")): string {
   return toCsv([
-    STATS_CSV_HEADER,
+    STATS_CSV_COLUMNS.map((c) => t(`exchange.assoc.${c}`)),
     ...rows.map((r) => {
       const next = nextDeadline(r.deadlines);
       return [
         r.clubName, r.members.total, r.members.active, r.members.juniors,
         r.op.shooters, r.op.passed, r.op.notPassedResults, r.op.remaining, r.op.unknown,
         r.fs.participants, r.fs.members, r.fs.guests, r.fs.confirmed,
-        r.unconfirmed, next ? next.label : "", next ? fmtDay(next.day) : "",
+        r.unconfirmed, next ? t(`adm2.federal.dl.${next.key}`) : "", next ? fmtDay(next.day) : "",
       ];
     }),
   ]);
@@ -238,11 +240,12 @@ export function formatTotal(n: number, decimal: boolean): string {
   return decimal ? n.toFixed(1) : String(Math.round(n * 10) / 10);
 }
 
-export function buildRankingCsv(r: AssociationRanking, decimal: boolean): string {
+export function buildRankingCsv(r: AssociationRanking, decimal: boolean, t: TFunction = getT("de")): string {
+  const h = (key: string) => t(`exchange.assoc.${key}`);
   return toCsv([
-    ["Rang", "Name", "Verein", "Total", "Nuller", "Resultate"],
+    [h("rank"), h("name"), h("club"), h("total"), h("zeros"), h("results")],
     ...r.ranked.map((e) => [e.rank, e.name, e.clubName, formatTotal(e.total, decimal), e.zeros ?? "", e.results]),
-    ...(r.anonymous.length ? [[], ["Vereine ohne Namensfreigabe", "", "", "", "", ""], ["", "Verein", "Schützen", "Resultate", "", ""], ...r.anonymous.map((a) => ["", a.clubName, a.shooters, a.results, "", ""])] : []),
+    ...(r.anonymous.length ? [[], [h("anonymous"), "", "", "", "", ""], ["", h("club"), h("shooters"), h("results"), "", ""], ...r.anonymous.map((a) => ["", a.clubName, a.shooters, a.results, "", ""])] : []),
   ]);
 }
 

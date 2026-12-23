@@ -17,6 +17,7 @@ import { CancelBookingButton, DecideButtons, PaidToggle, PayNowButton, RefundedB
 import { formatMoney } from "@/lib/money";
 import { personsSuffix } from "@/modules/bookings/pricing";
 import { partnerNameMap, resolveGuestShare } from "@/modules/sharing/queries";
+import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: getT(await getRequestLocale())("bookings.detail.title") };
@@ -96,6 +97,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
           <Link href={`/bookings/${b.id}/invoice`} target="_blank" className="block press">
             <Card className="p-4 flex items-center gap-3 hover:border-ink/30"><FileText className="h-5 w-5 text-ink-2" /><span className="flex-1 min-w-0"><span className="block font-medium">{t("bookings.detail.invoiceNumber", { number: b.invoice.number })}</span><span className="block text-xs text-ink-3">{t("bookings.detail.invoiceDue", { date: formatDateL(b.invoice.dueAt, locale) })} · {t(b.invoice.status === "PAID" ? "bookings.invoice.paid" : b.invoice.status === "CANCELLED" ? "bookings.invoice.cancelled" : "bookings.invoice.open")}</span>{b.invoice.reference && b.invoice.status === "OPEN" && billingProfile.qrIban ? <span className="block text-xs text-ink-3 font-mono truncate">{t("bookings.detail.reference")} {formatQrReference(b.invoice.reference)}</span> : null}</span><span className="text-sm text-ink-3">{t("bookings.detail.openPrint")}</span></Card>
           </Link>
+          <InvoicePdfLink kind="booking" id={b.id} number={b.invoice.number} className="mt-2 w-full text-sm" />
         </>
       ) : null}
 

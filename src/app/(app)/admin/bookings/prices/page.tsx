@@ -21,7 +21,7 @@ export default async function PriceRulesPage() {
   const t = getT(locale);
   const [rules, settings, resources, partners] = await Promise.all([
     listPriceRules(ctx.tenant.id), getBookingSettings(ctx.tenant.id), listResources(ctx.tenant.id, { includeInactive: true }),
-    db.tenant.findMany({ where: { deletedAt: null, sharedResources: { some: { resource: { tenantId: ctx.tenant.id } } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.tenant.findMany({ where: { deletedAt: null, resourceShares: { some: { resource: { tenantId: ctx.tenant.id } } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
   const names = new Map(resources.map((r) => [r.id, r.name]));
   const bookable = resources.filter((r) => r.isActive);

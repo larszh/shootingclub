@@ -42,6 +42,9 @@ const SAMPLES = [
   "1 Probeschuss nicht übernommen",
   "3 Probeschüsse nicht übernommen",
   "Nur das Gesamttotal ist bekannt – es wird bei Serie 1 gespeichert",
+  "Trefferlage nicht übernommen: Koordinaten passen nicht zum Scheibendurchmesser",
+  "Trefferlage fehlt oder liegt neben der Scheibe bei 1 Schuss",
+  "Trefferlage fehlt oder liegt neben der Scheibe bei 4 Schüssen",
   "Keine Resultate",
   "Mitglied ist mehreren Schützen zugeordnet",
   "Programm wählen",
@@ -63,6 +66,7 @@ describe("localizeImportMessage", () => {
         const out = localizeImportMessage(m, t);
         expect(out, `${l}: ${m}`).not.toBe(m);
         expect(out, `${l}: ${m}`).not.toContain("aicoach.");
+        expect(out, `${l}: ${m}`).not.toContain("shooting.");
       }
     }
   });

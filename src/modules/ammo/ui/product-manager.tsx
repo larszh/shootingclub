@@ -8,7 +8,7 @@ import { confirmDialog } from "@/components/ui/dialog";
 import { toast } from "@/lib/ui-feedback";
 import { formatMoney } from "@/lib/money";
 import { adjustStockAction, deleteProductAction, saveProductAction, setProductActiveAction } from "@/modules/ammo/actions";
-import { CALIBER_SUGGESTIONS, groupByCaliber, UNIT_SUGGESTIONS } from "@/modules/ammo/types";
+import { CALIBER_SUGGESTIONS, groupByCaliber, unitSuggestions } from "@/modules/ammo/types";
 import { FUNDING_TYPES } from "@/modules/ammo/stock";
 import { useLocale, useT } from "@/components/locale";
 import { fundingLabelT, fundingShortT, roundsT } from "./labels";
@@ -60,7 +60,7 @@ export function ProductManager({ products, currency }: { products: AdminProduct[
             <Field label={t("adm1.ammo.prod.unit")} error={err?.unitLabel}><Input name="unitLabel" list={unitList} defaultValue={editing?.unitLabel ?? t("adm1.ammo.prod.unitDefault")} required maxLength={40} /></Field>
           </div>
           <datalist id={caliberList}>{calibers.map((c) => <option key={c} value={c} />)}</datalist>
-          <datalist id={unitList}>{UNIT_SUGGESTIONS.map((u) => <option key={u} value={u} />)}</datalist>
+          <datalist id={unitList}>{unitSuggestions(t).map((u) => <option key={u} value={u} />)}</datalist>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Field label={t("adm1.ammo.prod.roundsPerUnit")} error={err?.roundsPerUnit}><Input name="roundsPerUnit" inputMode="numeric" defaultValue={editing?.roundsPerUnit ?? 50} required /></Field>
             <Field label={t("adm1.ammo.prod.price", { currency })} error={err?.price}><Input name="price" inputMode="decimal" defaultValue={editing ? (editing.priceCents / 100).toFixed(2) : ""} required placeholder="0.00" /></Field>

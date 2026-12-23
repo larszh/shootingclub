@@ -2,12 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Copy, Files } from "lucide-react";
-import { Alert, Button } from "@/components/ui";
+import { Copy, Download, Files } from "lucide-react";
+import { Alert, Button, buttonClasses } from "@/components/ui";
 import { copyProgramToTenantAction, duplicateProgramAction } from "@/modules/scores/actions";
 import { useT } from "@/components/locale";
 
-/** «Als Vereinsprogramm kopieren» (globale Programme) bzw. «Duplizieren» (Vereinsprogramme). */
+/** «Als Vereinsprogramm kopieren» (globale Programme) bzw. «Duplizieren» (Vereinsprogramme), dazu Export als Datei. */
 export function ProgramCopyButton({ programId, scope }: { programId: string; scope: "global" | "tenant" }) {
   const t = useT();
   const router = useRouter();
@@ -38,6 +38,10 @@ export function ProgramCopyButton({ programId, scope }: { programId: string; sco
             {t("misc.program.hideOriginal")}
           </label>
         ) : null}
+        {/* Normaler Link, damit der Browser die Datei speichert */}
+        <a href={`/api/export/program/${programId}`} download title={t("exchange.prog.exportHint")} className={buttonClasses("secondary", "sm", "min-h-11")}>
+          <Download className="h-4 w-4" aria-hidden /> {t("exchange.prog.export")}
+        </a>
       </div>
       {error ? <Alert>{error}</Alert> : null}
     </div>
