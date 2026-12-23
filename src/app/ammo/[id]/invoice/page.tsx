@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import { requireAmmo } from "@/modules/ammo/guard";
-import { getOrder } from "@/modules/ammo/queries";
-import { buildAmmoInvoiceDocument } from "@/modules/ammo/render";
 import { PAYMENT_STATUS } from "@/modules/ammo/types";
+import { ammoInvoiceFor } from "@/lib/pdf/invoice-source";
+import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
 import { InvoiceDocument, PrintShell } from "@/components/invoice-document";
 import { PrintButton } from "@/components/print-button";
 
@@ -12,12 +12,15 @@ export const metadata = { title: "Munitionsrechnung" };
 export default async function AmmoInvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireAmmo();
   const { id } = await params;
-  const order = await getOrder(ctx.tenant.id, id);
-  if (!order || !order.invoiceNumber) notFound();
-  if (order.userId !== ctx.user.id && !ctx.can("ammo.manage")) notFound();
-  const doc = await buildAmmoInvoiceDocument(order, ctx.tenant.name);
+  const found = await ammoInvoiceFor(ctx, id);
+  if (!found) notFound();
+  const { order, doc } = found;
   return (
-    <PrintShell title={`Munitionsrechnung ${order.invoiceNumber}`} subtitle={`${order.user?.name ?? "Mitglied"} · ${(PAYMENT_STATUS[order.paymentStatus]?.label ?? "").toLowerCase()}`} action={<PrintButton />}>
+    <PrintShell
+      title={`Munitionsrechnung ${order.invoiceNumber}`}
+      subtitle={`${order.user?.name ?? "Mitglied"} · ${(PAYMENT_STATUS[order.paymentStatus]?.label ?? "").toLowerCase()}`}
+      action={<div className="flex shrink-0 items-center gap-2"><InvoicePdfLink kind="ammo" id={order.id} tone="print" /><PrintButton /></div>}
+    >
       <InvoiceDocument {...doc} />
     </PrintShell>
   );

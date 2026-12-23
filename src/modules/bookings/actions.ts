@@ -10,7 +10,8 @@ import { lfail, lok } from "@/lib/i18n/extra/admin1/action-result";
 import { zurichToUtc } from "@/lib/time";
 import { parseMoneyToCents } from "@/lib/money";
 import { getBookingSettings, getResource, getSlotsForDay, expireUnpaidOnlineBookings } from "./queries";
-import { maxPersonsFor, planRequest, quotePrice } from "./pricing";
+import { maxPersonsFor, planRequest, quoteWithRules } from "./pricing";
+import { loadActivePriceRules, memberBooker } from "./price-rule-queries";
 import { isCalendarDate, PERSONS_LIMIT, resourceSchema, settingsSchema, type DurationOption } from "./types";
 import { ensureInvoiceForBooking } from "./invoice";
 import { startOnlinePayment } from "./payment-flow";
@@ -94,42 +95,49 @@ export async function createBookingAction(_prev: ActionResult | null, formData: 
     }
   }
 
-  const quote = quotePrice(option, slot.startsAt, settings, plan.persons);
-  let paymentMethod: "NONE" | "INVOICE" | "ONLINE" = "NONE";
-  if (quote.totalCents > 0) {
-    const allowed: Array<"INVOICE" | "ONLINE"> = [];
-    if (settings.allowInvoice) allowed.push("INVOICE");
-    if (settings.allowOnline && settings.onlineProvider !== "NONE") allowed.push("ONLINE");
-    if (allowed.length === 0) return fail(t("bookings.err.noPaymentMethod"));
-    const chosen = parsed.data.paymentMethod && allowed.includes(parsed.data.paymentMethod) ? parsed.data.paymentMethod : allowed.length === 1 ? allowed[0]! : null;
-    if (!chosen) return fail(t("bookings.err.choosePayment"));
-    paymentMethod = chosen;
-  }
-
   const status = settings.approvalRequired ? "PENDING" : "CONFIRMED";
-  const booking = await createBookingIfFree({ tenantId: ctx.tenant.id, resource, settings, date, time, durationMinutes, requestedUnits: plan.units }, {
-    tenantId: ctx.tenant.id,
-    resourceId,
-    userId: ctx.user.id,
-    startsAt: slot.startsAt,
-    endsAt: slot.endsAt,
-    durationMinutes,
-    persons: plan.persons,
-    units: plan.units,
-    isFlatRate: plan.isFlatRate,
-    status,
-    paymentMethod,
-    paymentStatus: paymentMethod === "NONE" ? "NOT_REQUIRED" : "UNPAID",
-    basePriceCents: quote.basePriceCents,
-    discountCents: quote.discountCents,
-    discountReason: quote.discountReason,
-    totalCents: quote.totalCents,
-    currency: settings.currency,
-    note: note ?? null,
-    adminNote: windowNote,
-    confirmedAt: status === "CONFIRMED" ? new Date() : null,
+  const result = await createBookingIfFree({ tenantId: ctx.tenant.id, resource, settings, date, time, durationMinutes, requestedUnits: plan.units }, async (client) => {
+    const [rules, booker] = await Promise.all([loadActivePriceRules(ctx.tenant.id, client), memberBooker(ctx.tenant.id, ctx.user.id, client)]);
+    const quote = quoteWithRules(option, { resourceId, startsAt: slot.startsAt, persons: plan.persons, booker }, settings, rules);
+    let paymentMethod: "NONE" | "INVOICE" | "ONLINE" = "NONE";
+    if (quote.totalCents > 0) {
+      const allowed: Array<"INVOICE" | "ONLINE"> = [];
+      if (settings.allowInvoice) allowed.push("INVOICE");
+      if (settings.allowOnline && settings.onlineProvider !== "NONE") allowed.push("ONLINE");
+      if (allowed.length === 0) return { error: t("bookings.err.noPaymentMethod") };
+      const chosen = parsed.data.paymentMethod && allowed.includes(parsed.data.paymentMethod) ? parsed.data.paymentMethod : allowed.length === 1 ? allowed[0]! : null;
+      if (!chosen) return { error: t("bookings.err.choosePayment") };
+      paymentMethod = chosen;
+    }
+    return {
+      data: {
+        tenantId: ctx.tenant.id,
+        resourceId,
+        userId: ctx.user.id,
+        startsAt: slot.startsAt,
+        endsAt: slot.endsAt,
+        durationMinutes,
+        persons: plan.persons,
+        units: plan.units,
+        isFlatRate: plan.isFlatRate,
+        status,
+        paymentMethod,
+        paymentStatus: paymentMethod === "NONE" ? "NOT_REQUIRED" : "UNPAID",
+        basePriceCents: quote.basePriceCents,
+        priceRuleLabel: quote.priceRuleLabel,
+        discountCents: quote.discountCents,
+        discountReason: quote.discountReason,
+        totalCents: quote.totalCents,
+        currency: settings.currency,
+        note: note ?? null,
+        adminNote: windowNote,
+        confirmedAt: status === "CONFIRMED" ? new Date() : null,
+      },
+    };
   });
-  if (!booking) return fail(t("bookings.err.slotTaken"));
+  if (!result.ok) return fail(result.error ?? t("bookings.err.slotTaken"));
+  const { booking } = result;
+  const { paymentMethod } = booking;
 
   if (status === "CONFIRMED" && paymentMethod === "INVOICE") await ensureInvoiceForBooking(booking.id);
   if (status === "PENDING") void notifyBooking(booking.id, "pending", ctx.user).catch(() => undefined);
@@ -539,50 +547,57 @@ export async function adminCreateBookingAction(_prev: ActionResult | null, formD
     if (!check.ok) windowNote = `${OUTSIDE_WINDOW_NOTE} (${check.allowed})`;
   }
 
-  const quote = quotePrice(option, slot.startsAt, settings, plan.persons);
   const now = new Date();
-  let pricing: { basePriceCents: number; discountCents: number; discountReason: string | null; totalCents: number } = quote;
-  let paymentMethod = "NONE";
-  let paymentStatus = "NOT_REQUIRED";
-  let paidAt: Date | null = null;
-  if (payment === "FREE" || quote.totalCents === 0) {
-    pricing = quote.basePriceCents > 0
-      ? { basePriceCents: quote.basePriceCents, discountCents: quote.basePriceCents, discountReason: "Gratis (Verwaltung)", totalCents: 0 }
-      : quote;
-  } else if (payment === "CASH") {
-    paymentMethod = "CASH";
-    paymentStatus = "PAID";
-    paidAt = now;
-  } else {
-    paymentMethod = "INVOICE";
-    paymentStatus = "UNPAID";
-  }
-
-  const booking = await createBookingIfFree({ tenantId: ctx.tenant.id, resource, settings, date, time, durationMinutes, requestedUnits: plan.units, bypassLimits: true }, {
-    tenantId: ctx.tenant.id,
-    resourceId,
-    userId,
-    startsAt: slot.startsAt,
-    endsAt: slot.endsAt,
-    durationMinutes,
-    persons: plan.persons,
-    units: plan.units,
-    isFlatRate: plan.isFlatRate,
-    status: "CONFIRMED",
-    paymentMethod,
-    paymentStatus,
-    basePriceCents: pricing.basePriceCents,
-    discountCents: pricing.discountCents,
-    discountReason: pricing.discountReason,
-    totalCents: pricing.totalCents,
-    currency: settings.currency,
-    note: note ?? null,
-    adminNote: [`Erfasst durch ${ctx.user.name}`, windowNote].filter(Boolean).join(" · ").slice(0, 191),
-    confirmedAt: now,
-    paidAt,
+  const result = await createBookingIfFree({ tenantId: ctx.tenant.id, resource, settings, date, time, durationMinutes, requestedUnits: plan.units, bypassLimits: true }, async (client) => {
+    // Massgebend für die Preisregeln ist der Status des Mitglieds, nicht derjenige der Verwaltung.
+    const [rules, booker] = await Promise.all([loadActivePriceRules(ctx.tenant.id, client), memberBooker(ctx.tenant.id, userId, client)]);
+    const quote = quoteWithRules(option, { resourceId, startsAt: slot.startsAt, persons: plan.persons, booker }, settings, rules, now);
+    let pricing: { basePriceCents: number; discountCents: number; discountReason: string | null; totalCents: number } = quote;
+    let paymentMethod = "NONE";
+    let paymentStatus = "NOT_REQUIRED";
+    let paidAt: Date | null = null;
+    if (payment === "FREE" || quote.totalCents === 0) {
+      pricing = quote.basePriceCents > 0
+        ? { basePriceCents: quote.basePriceCents, discountCents: quote.basePriceCents, discountReason: "Gratis (Verwaltung)", totalCents: 0 }
+        : quote;
+    } else if (payment === "CASH") {
+      paymentMethod = "CASH";
+      paymentStatus = "PAID";
+      paidAt = now;
+    } else {
+      paymentMethod = "INVOICE";
+      paymentStatus = "UNPAID";
+    }
+    return {
+      data: {
+        tenantId: ctx.tenant.id,
+        resourceId,
+        userId,
+        startsAt: slot.startsAt,
+        endsAt: slot.endsAt,
+        durationMinutes,
+        persons: plan.persons,
+        units: plan.units,
+        isFlatRate: plan.isFlatRate,
+        status: "CONFIRMED",
+        paymentMethod,
+        paymentStatus,
+        basePriceCents: pricing.basePriceCents,
+        priceRuleLabel: quote.priceRuleLabel,
+        discountCents: pricing.discountCents,
+        discountReason: pricing.discountReason,
+        totalCents: pricing.totalCents,
+        currency: settings.currency,
+        note: note ?? null,
+        adminNote: [`Erfasst durch ${ctx.user.name}`, windowNote].filter(Boolean).join(" · ").slice(0, 191),
+        confirmedAt: now,
+        paidAt,
+      },
+    };
   });
-  if (!booking) return lfail(SLOT_TAKEN);
-  if (paymentMethod === "INVOICE") await ensureInvoiceForBooking(booking.id);
+  if (!result.ok) return lfail(result.error ?? SLOT_TAKEN);
+  const { booking } = result;
+  if (booking.paymentMethod === "INVOICE") await ensureInvoiceForBooking(booking.id);
   void notifyBooking(booking.id, "created", ctx.user).catch(() => undefined);
 
   revalidatePath("/bookings");

@@ -1,12 +1,14 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { decryptJson, encryptJson } from "@/lib/crypto";
+import { storageError } from "./errors";
 import { LocalStorageAdapter } from "./local";
 import { S3StorageAdapter } from "./s3";
 import { WebdavStorageAdapter } from "./webdav";
-import { StorageError, isStorageProvider, type StorageAdapter, type StorageCredentialsBundle, type StorageProviderKey } from "./types";
+import { isStorageProvider, type StorageAdapter, type StorageCredentialsBundle, type StorageProviderKey } from "./types";
 
 export * from "./types";
+export { storageErrorText } from "./errors";
 export { buildStorageKey, sanitiseKeyName } from "./keys";
 
 export const DEFAULT_MAX_FILE_MB = 25;
@@ -58,13 +60,13 @@ export function createAdapter(tenantId: string, provider: string, bundle: Storag
     case "LOCAL":
       return new LocalStorageAdapter(tenantId);
     case "S3":
-      if (!bundle.s3) throw new StorageError("Für diese Datei fehlen die S3-Zugangsdaten. Bitte unter Verwaltung → Dateiablage wieder eintragen.", "NOT_CONFIGURED");
+      if (!bundle.s3) throw storageError("s3Missing", "NOT_CONFIGURED");
       return new S3StorageAdapter(tenantId, bundle.s3);
     case "WEBDAV":
-      if (!bundle.webdav) throw new StorageError("Für diese Datei fehlen die Nextcloud-Zugangsdaten. Bitte unter Verwaltung → Dateiablage wieder eintragen.", "NOT_CONFIGURED");
+      if (!bundle.webdav) throw storageError("davMissing", "NOT_CONFIGURED");
       return new WebdavStorageAdapter(tenantId, bundle.webdav);
     default:
-      throw new StorageError(`Unbekannter Speicher «${provider}».`, "NOT_CONFIGURED");
+      throw storageError("unknownProvider", "NOT_CONFIGURED", { name: provider });
   }
 }
 
@@ -72,7 +74,7 @@ export function createAdapter(tenantId: string, provider: string, bundle: Storag
 export async function getTenantStorage(tenantId: string): Promise<StorageAdapter> {
   const s = await loadStorageSettings(tenantId);
   if (s.credentialsBroken && s.provider !== "LOCAL") {
-    throw new StorageError("Die gespeicherten Zugangsdaten lassen sich nicht mehr entschlüsseln. Bitte unter Verwaltung → Dateiablage neu eintragen.", "NOT_CONFIGURED");
+    throw storageError("broken", "NOT_CONFIGURED");
   }
   return createAdapter(tenantId, s.provider, s.credentials);
 }
@@ -85,7 +87,7 @@ export async function getStorageForProvider(tenantId: string, provider: string):
   if (provider === "LOCAL") return new LocalStorageAdapter(tenantId);
   const s = await loadStorageSettings(tenantId);
   if (s.credentialsBroken) {
-    throw new StorageError("Die gespeicherten Zugangsdaten lassen sich nicht mehr entschlüsseln. Bitte unter Verwaltung → Dateiablage neu eintragen.", "NOT_CONFIGURED");
+    throw storageError("broken", "NOT_CONFIGURED");
   }
   return createAdapter(tenantId, provider, s.credentials);
 }

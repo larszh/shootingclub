@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { createEmbedTokenAction, regenerateEmbedTokenAction, revokeEmbedTokenAction, signWidgetAction, type EmbedTokenResult } from "../actions";
 import { iframeSnippet, RESIZE_MESSAGE, resizeScriptSnippet, widgetPath, WIDGETS, type EmbedTheme, type WidgetKey } from "../logic";
 import { useT } from "@/components/locale";
+import { getT, LOCALE_LABELS, LOCALES, type Locale } from "@/lib/i18n/core";
 
 type Option = { id: string; label: string };
 
@@ -23,6 +24,8 @@ export type EmbedAdminProps = {
   kinds: Array<{ key: string; label: string }>;
   programs: Option[];
   championships: Option[];
+  /** Sprache des Vereins (gilt für Widgets ohne eigene Sprachwahl) */
+  defaultLocale: Locale;
 };
 
 const PERIOD_OPTIONS = ["month", "year", "all"] as const;
@@ -82,6 +85,8 @@ function Builder(p: EmbedAdminProps & { token: string }) {
   const t = useT();
   const [widget, setWidget] = useState<WidgetKey>("calendar");
   const [theme, setTheme] = useState<EmbedTheme>("auto");
+  /** "" = Sprache des Vereins (ohne ?lang= in der Adresse) */
+  const [lang, setLang] = useState<Locale | "">("");
   const [kinds, setKinds] = useState<string[]>([]);
   const [limit, setLimit] = useState("8");
   const [program, setProgram] = useState(p.programs[0]?.id ?? "");
@@ -97,17 +102,18 @@ function Builder(p: EmbedAdminProps & { token: string }) {
   const sigKey = widget === "ranking" ? `${p.token}|ranking|${program}|${period}` : widget === "championship" ? `${p.token}|championship|${championship}` : "";
   const sig = sigKey ? sigs[sigKey] : undefined;
   const themeParam = theme === "auto" ? null : theme;
+  const langParam = lang || null;
 
   const path = useMemo(() => {
-    if (widget === "calendar") return widgetPath(p.token, "calendar", { kind: kinds.join(",") || null, limit: limit && limit !== "8" ? limit : null, theme: themeParam });
-    if (widget === "times") return widgetPath(p.token, "times", { theme: themeParam });
+    if (widget === "calendar") return widgetPath(p.token, "calendar", { kind: kinds.join(",") || null, limit: limit && limit !== "8" ? limit : null, theme: themeParam, lang: langParam });
+    if (widget === "times") return widgetPath(p.token, "times", { theme: themeParam, lang: langParam });
     if (!sig) return null;
-    if (widget === "ranking") return widgetPath(p.token, "ranking", { program, period, theme: themeParam, sig });
-    return widgetPath(p.token, "championship", { id: championship, theme: themeParam, sig });
-  }, [widget, p.token, kinds, limit, themeParam, sig, program, period, championship]);
+    if (widget === "ranking") return widgetPath(p.token, "ranking", { program, period, theme: themeParam, lang: langParam, sig });
+    return widgetPath(p.token, "championship", { id: championship, theme: themeParam, lang: langParam, sig });
+  }, [widget, p.token, kinds, limit, themeParam, langParam, sig, program, period, championship]);
 
   const h = Math.min(Math.max(Number(height) || meta.height, 120), 3000);
-  const iframe = path ? iframeSnippet({ src: p.appUrl + path, title: `${t(`adm2.embed.w.${widget}`)} – Standchef`, height: h }) : "";
+  const iframe = path ? iframeSnippet({ src: p.appUrl + path, title: `${getT(lang || p.defaultLocale)(`exchange.embed.w.${widget}`)} – Standchef`, height: h }) : "";
   const script = resizeScriptSnippet(p.appOrigin);
 
   function pickWidget(w: WidgetKey) {
@@ -204,6 +210,12 @@ function Builder(p: EmbedAdminProps & { token: string }) {
           <p className="mb-1.5 text-sm font-medium">{t("adm2.embed.theme")}</p>
           <Segmented<EmbedTheme> label={t("adm2.embed.theme")} value={theme} onChange={setTheme} options={[{ value: "auto", label: t("adm2.embed.theme.auto") }, { value: "light", label: t("adm2.embed.theme.light") }, { value: "dark", label: t("adm2.embed.theme.dark") }]} />
         </div>
+        <Field label={t("exchange.embed.lang")} hint={t("exchange.embed.langHint")}>
+          <Select name="lang" value={lang} onChange={(e) => setLang(e.target.value as Locale | "")}>
+            <option value="">{t("exchange.embed.langAuto", { lang: LOCALE_LABELS[p.defaultLocale] })}</option>
+            {LOCALES.map((l) => <option key={l} value={l} lang={l}>{LOCALE_LABELS[l]}</option>)}
+          </Select>
+        </Field>
         <Field label={t("adm2.embed.height")} hint={t("adm2.embed.heightHint", { n: meta.height })}>
           <Input type="number" inputMode="numeric" min={120} max={3000} value={height} onChange={(e) => setHeight(e.target.value)} />
         </Field>

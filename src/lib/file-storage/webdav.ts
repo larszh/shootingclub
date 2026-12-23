@@ -4,21 +4,23 @@ import https from "node:https";
 import { Readable } from "node:stream";
 import type { ReadableStream as NodeWebReadableStream } from "node:stream/web";
 import { assertTenantKey, buildTestKey } from "./keys";
-import { assertPublicHost, isPrivateAddressError, parseStorageUrl, storageHttpAgent, storageHttpsAgent } from "./net";
-import { StorageError, type GetResult, type PutOptions, type StorageAdapter, type WebdavCredentials } from "./types";
+import { assertPublicHost, isPrivateAddressError, parseStorageUrl, privateHostError, storageHttpAgent, storageHttpsAgent } from "./net";
+import { storageError } from "./errors";
+import { type StorageError, type GetResult, type PutOptions, type StorageAdapter, type WebdavCredentials } from "./types";
 
 const TIMEOUT_MS = 60_000;
 /** Bereits angelegte Ordner pro Basis-URL (lange laufender Node-Prozess). */
 const knownCollections = new Set<string>();
 
-function statusError(status: number, what: string): StorageError {
-  if (status === 401) return new StorageError("Benutzername oder App-Passwort ist falsch.", "AUTH");
-  if (status === 403) return new StorageError("Zugriff verweigert. Hat das Konto Schreibrechte auf den Ordner?", "AUTH");
-  if (status === 404) return new StorageError(`${what}: nicht gefunden. Stimmt die WebDAV-Adresse?`, "NOT_FOUND");
-  if (status === 405) return new StorageError("Diese Adresse ist kein WebDAV-Ordner. Bitte die WebDAV-Adresse aus Nextcloud verwenden.", "INVALID");
-  if (status === 507) return new StorageError("Der Speicher in der Nextcloud ist voll.", "UNKNOWN");
-  if (status >= 300 && status < 400) return new StorageError("Der Server leitet um. Bitte die genaue WebDAV-Adresse (mit https://) eintragen.", "INVALID");
-  return new StorageError(`${what}: Der WebDAV-Server antwortet mit Status ${status}.`, "UNKNOWN");
+function statusError(status: number, action: "mkdir" | "upload" | "download" | "delete" | "check"): StorageError {
+  const what = { what: `dav.what.${action}` };
+  if (status === 401) return storageError("dav.auth", "AUTH");
+  if (status === 403) return storageError("dav.forbidden", "AUTH");
+  if (status === 404) return storageError("dav.notFound", "NOT_FOUND", undefined, what);
+  if (status === 405) return storageError("dav.notFolder", "INVALID");
+  if (status === 507) return storageError("dav.full", "UNKNOWN");
+  if (status >= 300 && status < 400) return storageError("dav.redirect", "INVALID");
+  return storageError("dav.status", "UNKNOWN", { status }, what);
 }
 
 type RequestBody = string | Uint8Array | ReadableStream<Uint8Array>;
@@ -89,9 +91,9 @@ export class WebdavStorageAdapter implements StorageAdapter {
     creds: WebdavCredentials,
   ) {
     if (!creds.url || !creds.username || !creds.password) {
-      throw new StorageError("WebDAV-Zugangsdaten sind unvollständig. Bitte in der Verwaltung ergänzen.", "NOT_CONFIGURED");
+      throw storageError("dav.incomplete", "NOT_CONFIGURED");
     }
-    const u = parseStorageUrl(creds.url, "WebDAV-Adresse");
+    const u = parseStorageUrl(creds.url, "webdav");
     u.search = "";
     u.hash = "";
     if (!u.pathname.endsWith("/")) u.pathname += "/";
@@ -105,13 +107,13 @@ export class WebdavStorageAdapter implements StorageAdapter {
   }
 
   private async request(method: string, url: string, init: { body?: RequestBody; headers?: Record<string, string> } = {}) {
-    await assertPublicHost(this.base, "WebDAV-Adresse");
+    await assertPublicHost(this.base, "webdav");
     try {
       return await storageRequest(url, method, { Authorization: this.auth, ...init.headers }, init.body);
     } catch (e) {
-      if (isPrivateAddressError(e)) throw new StorageError("WebDAV-Adresse: Interne Adressen sind nicht erlaubt.", "INVALID");
-      if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) throw new StorageError("Der WebDAV-Server antwortet nicht (Zeitüberschreitung).", "NETWORK");
-      throw new StorageError("Der WebDAV-Server ist nicht erreichbar. Adresse prüfen.", "NETWORK");
+      if (isPrivateAddressError(e)) throw privateHostError("webdav");
+      if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) throw storageError("dav.timeout", "NETWORK");
+      throw storageError("dav.unreachable", "NETWORK");
     }
   }
 
@@ -129,7 +131,7 @@ export class WebdavStorageAdapter implements StorageAdapter {
         knownCollections.add(url);
         continue;
       }
-      throw statusError(res.status, "Ordner anlegen");
+      throw statusError(res.status, "mkdir");
     }
     if (knownCollections.size > 5000) knownCollections.clear();
   }
@@ -142,7 +144,7 @@ export class WebdavStorageAdapter implements StorageAdapter {
       headers: { "Content-Type": opts.contentType || "application/octet-stream", "OC-Total-Length": String(opts.size) },
     });
     await res.body?.cancel();
-    if (res.status !== 201 && res.status !== 204 && res.status !== 200) throw statusError(res.status, "Hochladen");
+    if (res.status !== 201 && res.status !== 204 && res.status !== 200) throw statusError(res.status, "upload");
   }
 
   async get(key: string): Promise<GetResult> {
@@ -150,8 +152,8 @@ export class WebdavStorageAdapter implements StorageAdapter {
     const res = await this.request("GET", this.urlFor(key));
     if (!res.ok || !res.body) {
       await res.body?.cancel();
-      if (res.status === 404) throw new StorageError("Die Datei wurde in der Nextcloud nicht gefunden.", "NOT_FOUND");
-      throw statusError(res.status, "Herunterladen");
+      if (res.status === 404) throw storageError("dav.fileNotFound", "NOT_FOUND");
+      throw statusError(res.status, "download");
     }
     const len = Number(res.headers.get("content-length"));
     return { stream: res.body, size: Number.isFinite(len) && len >= 0 && res.headers.has("content-length") ? len : null, contentType: res.headers.get("content-type") };
@@ -161,13 +163,13 @@ export class WebdavStorageAdapter implements StorageAdapter {
     assertTenantKey(this.tenantId, key);
     const res = await this.request("DELETE", this.urlFor(key));
     await res.body?.cancel();
-    if (!res.ok && res.status !== 404) throw statusError(res.status, "Löschen");
+    if (!res.ok && res.status !== 404) throw statusError(res.status, "delete");
   }
 
   async test() {
     const probe = await this.request("PROPFIND", this.base.toString(), { headers: { Depth: "0", "Content-Type": "application/xml" }, body: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>' });
     await probe.body?.cancel();
-    if (probe.status !== 207 && probe.status !== 200) throw statusError(probe.status, "Ordner prüfen");
+    if (probe.status !== 207 && probe.status !== 200) throw statusError(probe.status, "check");
 
     const key = buildTestKey(this.tenantId);
     const payload = Buffer.from(`Standchef Verbindungstest ${new Date().toISOString()}`);
@@ -175,7 +177,7 @@ export class WebdavStorageAdapter implements StorageAdapter {
     try {
       const got = await this.get(key);
       const back = Buffer.from(await new Response(got.stream).arrayBuffer());
-      if (!back.equals(payload)) throw new StorageError("Die Testdatei wurde nicht korrekt zurückgelesen.", "UNKNOWN");
+      if (!back.equals(payload)) throw storageError("testBack", "UNKNOWN");
     } catch (e) {
       await this.delete(key).catch(() => undefined);
       throw e;

@@ -2,15 +2,14 @@
 
 import { requireModule, requirePermission } from "@/lib/tenant";
 import { getBookingSettings, getResource, getSlotsForDay, expireUnpaidOnlineBookings } from "./queries";
-import { maxPersonsFor, planRequest, quotePrice } from "./pricing";
+import { maxPersonsFor, planRequest, quoteWithRules, type PriceQuote } from "./pricing";
+import { loadActivePriceRules, memberBooker } from "./price-rule-queries";
 import { isCalendarDate } from "./types";
 import { loadBookingWindows } from "@/modules/range/booking-window";
 import { applyWindowsToSlots, type DayWindows } from "@/modules/range/logic";
 
-export type SlotDto = {
+export type SlotDto = PriceQuote & {
   time: string; available: boolean; reason?: string;
-  basePriceCents: number; discountCents: number; discountReason: string | null; totalCents: number;
-  persons: number; isFlatRate: boolean; unitLabel: string | null; detail: string | null;
   /** Freie Plätze im Zeitfenster (nur sinnvoll, wenn jede Person einen Platz belegt). */
   remaining: number;
 };
@@ -28,7 +27,7 @@ export type SlotsResult = {
 /** Schiesszeiten: wie createBookingAction prüft (Mitglieder abgewiesen, Verwaltung mit Vermerk). */
 type WindowMode = { block: boolean } | null;
 
-async function slotsFor(tenantId: string, resourceId: string, dateStr: string, durationMinutes: number, persons: number, bypassLimits: boolean, windowMode: WindowMode): Promise<SlotsResult> {
+async function slotsFor(tenantId: string, resourceId: string, dateStr: string, durationMinutes: number, persons: number, bypassLimits: boolean, windowMode: WindowMode, bookerUserId: string | null): Promise<SlotsResult> {
   if (!isCalendarDate(dateStr)) return { slots: [], error: "Ungültiges Datum" };
   if (typeof resourceId !== "string" || !Number.isFinite(durationMinutes)) return { slots: [], error: "Ungültige Eingabe" };
   if (!Number.isInteger(persons) || persons < 1) return { slots: [], error: "Ungültige Anzahl Personen" };
@@ -45,13 +44,14 @@ async function slotsFor(tenantId: string, resourceId: string, dateStr: string, d
     ? applyWindowsToSlots(await loadBookingWindows(tenantId, resource.id), resource.id, dateStr, raw, windowMode.block)
     : { slots: raw, windows: null, outside: 0 };
   const slots = windowed.slots;
+  const [rules, booker] = await Promise.all([loadActivePriceRules(tenantId), memberBooker(tenantId, bookerUserId)]);
   return {
     maxPersons,
     windowHint: windowed.windows,
     outsideWindow: windowed.outside,
     windowOverride: !!windowMode && !windowMode.block && windowed.outside > 0,
     slots: slots.map((s) => {
-      const q = quotePrice(option, s.startsAt, settings, plan.persons);
+      const q = quoteWithRules(option, { resourceId: resource.id, startsAt: s.startsAt, persons: plan.persons, booker }, settings, rules);
       return { time: s.time, available: s.available, reason: s.reason, remaining: s.remaining, ...q };
     }),
   };
@@ -60,13 +60,16 @@ async function slotsFor(tenantId: string, resourceId: string, dateStr: string, d
 export async function fetchSlotsAction(resourceId: string, dateStr: string, durationMinutes: number, persons = 1): Promise<SlotsResult> {
   const ctx = await requireModule("bookings");
   const windowMode = ctx.hasModule("range") ? { block: !ctx.can("tenant.manage") } : null;
-  return slotsFor(ctx.tenant.id, resourceId, dateStr, durationMinutes, persons, false, windowMode);
+  return slotsFor(ctx.tenant.id, resourceId, dateStr, durationMinutes, persons, false, windowMode, ctx.user.id);
 }
 
-/** Wie fetchSlotsAction, aber für die Verwaltung ohne Vorlauf- und Vorausbuchungsgrenze. */
-export async function fetchAdminSlotsAction(resourceId: string, dateStr: string, durationMinutes: number, persons = 1): Promise<SlotsResult> {
+/**
+ * Wie fetchSlotsAction, aber für die Verwaltung ohne Vorlauf- und Vorausbuchungsgrenze. Preise gelten
+ * für das gewählte Mitglied (`memberUserId`); ohne Mitglied nur Preisregeln für alle.
+ */
+export async function fetchAdminSlotsAction(resourceId: string, dateStr: string, durationMinutes: number, persons = 1, memberUserId: string | null = null): Promise<SlotsResult> {
   const ctx = await requirePermission("tenant.manage");
   if (!ctx.hasModule("bookings")) return { slots: [], error: "Modul nicht aktiv" };
   const windowMode = ctx.hasModule("range") ? { block: false } : null;
-  return slotsFor(ctx.tenant.id, resourceId, dateStr, durationMinutes, persons, true, windowMode);
+  return slotsFor(ctx.tenant.id, resourceId, dateStr, durationMinutes, persons, true, windowMode, typeof memberUserId === "string" && memberUserId.length <= 40 ? memberUserId || null : null);
 }

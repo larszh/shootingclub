@@ -8,12 +8,14 @@ export type BillingProfileView = {
   qrReady: boolean;
   /** true, wenn die IBAN eine QR-IBAN ist (Rechnungen erhalten eine QR-Referenz) */
   qrIban: boolean;
+  /** Rechnung als PDF an Rechnungs- und Mahnmails anhängen (Standard: ein) */
+  attachInvoicePdf: boolean;
 };
 
 export async function getBillingProfile(tenantId: string, tenantName?: string): Promise<BillingProfileView> {
   const p = await db.billingProfile.findUnique({ where: { tenantId } });
   const v = { payeeName: p?.payeeName ?? tenantName ?? null, payeeStreet: p?.payeeStreet ?? null, payeeZip: p?.payeeZip ?? null, payeeCity: p?.payeeCity ?? null, iban: p?.iban ?? null, currency: p?.currency ?? "CHF" };
-  return { ...v, qrReady: !!(v.payeeName && v.payeeStreet && v.payeeZip && v.payeeCity && v.iban), qrIban: isQrIban(v.iban) };
+  return { ...v, qrReady: !!(v.payeeName && v.payeeStreet && v.payeeZip && v.payeeCity && v.iban), qrIban: isQrIban(v.iban), attachInvoicePdf: p?.attachInvoicePdf ?? true };
 }
 
 export function profileToCreditor(p: BillingProfileView, fallbackName: string) {

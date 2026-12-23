@@ -7,7 +7,7 @@ import { fetchSlotsAction, type SlotDto, type SlotsResult } from "@/modules/book
 import { createGuestBookingAction, fetchGuestSlotsAction } from "@/modules/sharing/actions";
 import { applyPriceFactorCents } from "@/modules/sharing/logic";
 import { formatDuration, type DurationOption } from "@/modules/bookings/types";
-import { basePriceFor, maxPersonsFor } from "@/modules/bookings/pricing";
+import { basePriceFor, formatShortMoney, maxPersonsFor } from "@/modules/bookings/pricing";
 import { discountReasonLabel, formatDayLabel, personsText, placesText, resourceKindLabelT, slotErrorLabel, slotReasonLabel, wholeResourceLabelT, windowHintLabel } from "@/modules/bookings/i18n";
 import { getT, type Locale } from "@/lib/i18n/core";
 import { PersonsStepper } from "./persons-stepper";
@@ -147,6 +147,11 @@ export function BookingWizard({ resources, settings, today, prefill, shared, loc
     if (settings.allowOnline && settings.onlineProvider !== "NONE") c.push("ONLINE");
     return c;
   }, [settings]);
+  // Preisregeln des gewählten Tages: Hinweis bei den Grundpreisen und Preise bei den Zeiten, wenn sie sich unterscheiden.
+  const dayRules = loading ? [] : [...new Set((slots ?? []).filter((s) => s.available && s.priceRuleLabel).map((s) => s.priceRuleLabel!))];
+  const showSlotPrices = dayRules.length > 0 && new Set(slots!.filter((s) => s.available).map((s) => s.totalCents)).size > 1;
+  /** Durchgestrichener Preis: was ohne Preisregel und Rabatt gälte, sofern es dadurch günstiger wird. */
+  const priceBefore = selected ? Math.max(selected.listPriceCents, selected.basePriceCents) : 0;
   const needsPayment = (selected?.totalCents ?? 0) > 0;
   const showPersons = maxPersons > 1;
   const stepWhen = showPersons ? 4 : 3;
@@ -195,6 +200,7 @@ export function BookingWizard({ resources, settings, today, prefill, shared, loc
             </button>
           ))}
         </div>
+        {dayRules.length ? <p className="mt-2 flex items-start gap-1.5 text-xs text-ink-2"><Info className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden /> <span>{t("bookings.rules.dayHint", { names: dayRules.join(", ") })}</span></p> : null}
         {settings.lastMinuteDiscountPercent > 0 ? (
           <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-ok"><Tag className="h-3.5 w-3.5" /> {t("bookings.wizard.lastMinute", { percent: settings.lastMinuteDiscountPercent, hours: settings.lastMinuteWindowHours })}</p>
         ) : null}
@@ -261,6 +267,7 @@ export function BookingWizard({ resources, settings, today, prefill, shared, loc
                     className={cn("press min-h-11 rounded-control text-sm font-medium tabular-nums border transition-colors flex flex-col items-center justify-center leading-tight",
                       time === s.time ? "bg-ink text-bg border-ink" : s.available ? "bg-surface border-line hover:border-ink/40" : "bg-surface-2 border-transparent text-ink-3/60 cursor-not-allowed")}>
                     <span className={cn(!s.available && "line-through")}>{s.time}</span>
+                    {showSlotPrices && s.available ? <span className={cn("text-[10px] font-normal", time === s.time ? "text-bg/70" : "text-ink-3")}>{s.totalCents ? formatShortMoney(s.totalCents) : t("bookings.free")}</span> : null}
                     {showRemaining && s.available ? <span className={cn("text-[10px] font-normal", time === s.time ? "text-bg/70" : "text-ink-3")}>{t("bookings.wizard.remaining", { count: s.remaining })}</span> : null}
                   </button>
                 ))}
@@ -291,10 +298,11 @@ export function BookingWizard({ resources, settings, today, prefill, shared, loc
                 <div className="text-sm text-ink-3 inline-flex items-center gap-1.5"><Users className="h-3.5 w-3.5" /> {personsText(persons, t)}{selected?.isFlatRate ? ` · ${t("bookings.wizard.flat")}` : ""}</div>
               ) : null}
             </div>
-            <div className="text-right">
-              {selected && selected.discountCents > 0 ? <div className="text-xs text-ink-3 line-through tabular-nums">{formatMoney(selected.basePriceCents, settings.currency)}</div> : null}
+            <div className="max-w-[55%] shrink-0 text-right">
+              {selected && priceBefore > selected.totalCents ? <div className="text-xs text-ink-3 line-through tabular-nums">{formatMoney(priceBefore, settings.currency)}</div> : null}
               <div className="text-xl font-semibold tabular-nums">{selected ? (selected.totalCents ? formatMoney(selected.totalCents, settings.currency) : t("bookings.free")) : "–"}</div>
               {selected?.detail ? <div className="text-xs text-ink-3 tabular-nums">{selected.detail}</div> : null}
+              {selected?.priceRuleLabel ? <div className="text-xs text-ink-2">{t("bookings.rules.applied", { name: selected.priceRuleLabel })}</div> : null}
               {selected?.discountReason ? <div className="text-xs text-ok">{discountReasonLabel(selected.discountReason, t)}</div> : null}
             </div>
           </div>

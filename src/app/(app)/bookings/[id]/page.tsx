@@ -80,6 +80,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
         <Row k={t("bookings.detail.bookedBy")} v={<span className="inline-flex items-center gap-2">{b.user ? <Avatar name={b.user.name} src={userAvatarUrl(b.user)} size={24} tone="soft" /> : null}{displayUserName(b.user?.name, t) ?? t("bookings.detail.unknown")}</span>} />
         {b.persons > 1 || b.isFlatRate ? <Row k={t("bookings.detail.persons")} v={b.isFlatRate ? `${b.persons} · ${t("bookings.wizard.flatPriceShort")}` : String(b.persons)} /> : null}
         <Row k={t("bookings.detail.price")} v={b.totalCents ? <span className="tabular-nums">{b.discountCents > 0 ? <span className="text-ink-3 line-through mr-2">{formatMoney(b.basePriceCents, b.currency)}</span> : null}{formatMoney(b.totalCents, b.currency)}{b.discountReason ? <span className="text-ok text-xs ml-2">{discountReasonLabel(b.discountReason, t)}</span> : null}</span> : t("bookings.free")} />
+        {b.priceRuleLabel ? <Row k={t("bookings.rules.test.rule")} v={b.priceRuleLabel} /> : null}
         {b.totalCents > 0 ? <Row k={t("bookings.detail.payment")} v={<span className="inline-flex items-center gap-2">{paymentMethodLabel(b.paymentMethod, t)} <Badge tone={ps.tone}>{ps.label}</Badge></span>} /> : null}
         {b.paidAt ? <Row k={t("bookings.detail.paidAt")} v={formatDateTimeL(b.paidAt, locale)} /> : null}
         {b.note ? <Row k={t("bookings.detail.note")} v={b.note} /> : null}

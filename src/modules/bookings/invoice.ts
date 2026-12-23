@@ -1,8 +1,14 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { zurichParts } from "@/lib/time";
 import { ensureReference } from "@/modules/billing/reference";
 import { dueDateInDays } from "@/modules/billing/dates";
+import { getBillingProfile, profileToCreditor } from "@/modules/billing/profile";
+import type { InvoiceDocumentData } from "@/modules/billing/render";
+import { renderQrBillSvg } from "@/lib/qr-bill";
+import { formatDate, getT, getTenantLocale } from "@/lib/i18n";
+import { formatTimeRange, zurichParts } from "@/lib/time";
+import { formatDuration } from "./types";
+import { personsSuffix } from "./pricing";
 
 /**
  * Legt für eine bestätigte Rechnungs-Buchung eine Rechnung mit fortlaufender Nummer an (idempotent).
@@ -35,4 +41,65 @@ export async function ensureInvoiceForBooking(bookingId: string) {
     return reference ? { ...created, reference } : created;
   }
   return null;
+}
+
+/** Für buildBookingInvoiceDocument nötige Verknüpfungen (Teilmenge von getBooking). */
+export const bookingInvoiceInclude = {
+  resource: { select: { name: true } },
+  tenant: { select: { id: true, name: true } },
+  user: { select: { name: true, email: true, street: true, zip: true, city: true } },
+  invoice: true,
+} as const;
+
+type BookingForInvoice = {
+  startsAt: Date; endsAt: Date; durationMinutes: number; persons: number; isFlatRate: boolean;
+  discountCents: number; discountReason: string | null; priceRuleLabel: string | null;
+  resource: { name: string };
+  tenant: { id: string; name: string };
+  user: { name: string; email: string; street: string | null; zip: string | null; city: string | null } | null;
+};
+type BookingInvoice = { id: string; tenantId: string; number: string; reference: string | null; issuedAt: Date; dueAt: Date; status: string; amountCents: number; currency: string };
+
+/**
+ * Druckdaten einer Reservationsrechnung (Druckansicht und PDF). Rechnungssteller ist immer der Verein,
+ * dem die Anlage gehört. Ältere offene Rechnungen erhalten bei QR-IBAN jetzt ihre Referenz (wird gespeichert).
+ */
+export async function buildBookingInvoiceDocument(b: BookingForInvoice, inv: BookingInvoice): Promise<InvoiceDocumentData> {
+  const issuer = b.tenant;
+  const [settings, profile, locale] = await Promise.all([
+    db.bookingSettings.findUnique({ where: { tenantId: issuer.id }, select: { invoiceNote: true } }),
+    getBillingProfile(issuer.id, issuer.name),
+    getTenantLocale(issuer.id),
+  ]);
+  const t = getT(locale);
+  const creditor = profileToCreditor(profile, issuer.name);
+  const reference = inv.status === "OPEN" && profile.qrIban ? await ensureReference("BOOKING", inv, profile.iban) : null;
+  const qrMessage = `${t("invoice.title")} ${inv.number}`;
+  const debtor = b.user ? { name: b.user.name, street: b.user.street, zip: b.user.zip, city: b.user.city } : null;
+  const qrSvg = inv.status === "OPEN"
+    ? await renderQrBillSvg({ amountCents: inv.amountCents, currency: inv.currency, creditor, debtor, message: qrMessage, reference, locale })
+    : null;
+  return {
+    locale,
+    title: t("invoice.title"),
+    number: inv.number,
+    issuedAt: inv.issuedAt,
+    dueAt: inv.dueAt,
+    status: inv.status,
+    currency: inv.currency,
+    payee: creditor,
+    debtor: { name: b.user?.name ?? t("invoice.guest"), email: b.user?.email, street: b.user?.street, zip: b.user?.zip, city: b.user?.city },
+    lines: [{
+      label: [t("invoice.bookingLine", { resource: b.resource.name }), personsSuffix(b, t)].filter(Boolean).join(" · "),
+      sublabel: [`${formatDate(b.startsAt, locale, { weekday: "long" })}, ${formatTimeRange(b.startsAt, b.endsAt)}`, formatDuration(b.durationMinutes, t), b.priceRuleLabel].filter(Boolean).join(" · "),
+      // Preis vor Rabatt (inkl. Preisregel): Position minus Rabatt ergibt immer den Rechnungsbetrag.
+      amountCents: inv.amountCents + b.discountCents,
+    }],
+    discount: b.discountCents > 0 ? { label: b.discountReason ?? t("invoice.discount"), amountCents: b.discountCents } : null,
+    totalCents: inv.amountCents,
+    note: settings?.invoiceNote ?? null,
+    reference,
+    qrSvg,
+    qrMessage,
+  };
 }

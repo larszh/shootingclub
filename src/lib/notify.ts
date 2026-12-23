@@ -44,6 +44,8 @@ export type NotifyInput = {
   urgency?: "very-low" | "low" | "normal" | "high";
   /** Gleicher Schlüssel → keine zweite E-Mail an denselben Empfänger. */
   dedupeKey?: string;
+  /** PDF-Anhang der E-Mail (siehe enqueueMail), z.B. «fee-invoice:<id>». */
+  attachRef?: string;
   /** false = kein Push (nur E-Mail). */
   push?: boolean;
   /**
@@ -170,6 +172,7 @@ export async function notify(n: NotifyInput): Promise<void> {
             text: mail.text,
             html: mail.html,
             dedupeKey: n.dedupeKey ? `${n.dedupeKey}:${r.id}`.slice(0, 191) : undefined,
+            attachRef: n.attachRef,
           });
         } catch (e) {
           console.error("notify: E-Mail konnte nicht eingereiht werden:", (e as Error).message);

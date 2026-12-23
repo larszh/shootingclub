@@ -74,15 +74,20 @@ export function AdminBookingForm({ members, resources, durationOptions, currency
 
   // Nur die Antwort der jeweils letzten Anfrage übernehmen (schnelles Blättern).
   const requestId = useRef(0);
-  const load = (next: typeof sel) => start(async () => {
+  const load = (next: typeof sel, forUser = userId) => start(async () => {
     const id = ++requestId.current;
-    const r = await fetchAdminSlotsAction(next.resourceId, next.date, next.duration, next.persons);
+    const r = await fetchAdminSlotsAction(next.resourceId, next.date, next.duration, next.persons, forUser);
     if (id !== requestId.current) return;
     setSlots(r.slots);
     setSlotError(r.error ?? null);
       setWindowInfo(r);
     setTime((t) => (t && r.slots.some((x) => x.time === t && x.available) ? t : null));
   });
+  // Preisregeln hängen vom Mitglied ab: Preise neu laden, die gewählte Zeit bleibt.
+  const pickMember = (id: string) => {
+    setUserId(id);
+    if (sel.resourceId) load(sel, id);
+  };
   const update = (patch: Partial<typeof sel>) => {
     const next = { ...sel, ...patch };
     if (patch.resourceId) {
@@ -99,7 +104,7 @@ export function AdminBookingForm({ members, resources, durationOptions, currency
     if (!sel.resourceId) return;
     let cancelled = false;
     const id = ++requestId.current;
-    fetchAdminSlotsAction(sel.resourceId, sel.date, sel.duration, sel.persons).then((r) => {
+    fetchAdminSlotsAction(sel.resourceId, sel.date, sel.duration, sel.persons, userId).then((r) => {
       if (cancelled || id !== requestId.current) return;
       setSlots(r.slots);
       setSlotError(r.error ?? null);
@@ -142,7 +147,7 @@ export function AdminBookingForm({ members, resources, durationOptions, currency
           <Card className="p-3 flex items-center gap-3">
             <Avatar name={member.name} src={member.avatarUrl} size={44} />
             <div className="min-w-0 flex-1"><div className="font-medium truncate">{member.name}</div><div className="text-xs text-ink-3 truncate">{member.email}{member.memberNumber ? ` · ${t("adm1.bk.form.memberNo", { n: member.memberNumber })}` : ""}</div></div>
-            <button type="button" onClick={() => setUserId("")} className="press h-11 rounded-control px-3 text-sm font-medium border border-line">{t("adm1.bk.form.change")}</button>
+            <button type="button" onClick={() => pickMember("")} className="press h-11 rounded-control px-3 text-sm font-medium border border-line">{t("adm1.bk.form.change")}</button>
           </Card>
         ) : (
           <Card className="p-3 space-y-2">
@@ -152,7 +157,7 @@ export function AdminBookingForm({ members, resources, durationOptions, currency
             </div>
             <div className="divide-y divide-line">
               {filtered.map((m) => (
-                <button key={m.userId} type="button" onClick={() => setUserId(m.userId)} className="press flex w-full items-center gap-3 py-2.5 text-left hover:bg-surface-2 rounded-control px-1">
+                <button key={m.userId} type="button" onClick={() => pickMember(m.userId)} className="press flex w-full items-center gap-3 py-2.5 text-left hover:bg-surface-2 rounded-control px-1">
                   <Avatar name={m.name} src={m.avatarUrl} size={36} tone="soft" />
                   <span className="min-w-0 flex-1"><span className="block font-medium truncate">{m.name}</span><span className="block text-xs text-ink-3 truncate">{m.email}</span></span>
                 </button>
@@ -257,6 +262,7 @@ export function AdminBookingForm({ members, resources, durationOptions, currency
               {selected?.discountReason && payment !== "FREE" ? <span className="ml-2 text-xs font-normal text-ok">{discountReasonLabel(selected.discountReason, t)}</span> : null}
             </span>
           </div>
+          {selected?.priceRuleLabel ? <div className="flex items-center justify-between gap-3 text-xs text-ink-3"><span>{t("bookings.rules.applied", { name: selected.priceRuleLabel })}</span>{selected.listPriceCents !== selected.basePriceCents ? <span className="shrink-0 tabular-nums">{t("bookings.rules.test.base")} {selected.listPriceCents ? formatMoney(selected.listPriceCents, currency) : t("bookings.free")}</span> : null}</div> : null}
           {selected?.unitLabel ? <div className="flex items-center justify-between gap-3 text-xs text-ink-3"><span>{personsText(selected.persons, t)}{selected.isFlatRate ? ` · ${t("bookings.wizard.flat")}` : ""}</span>{selected.detail ? <span className="tabular-nums">{selected.detail}</span> : null}</div> : null}
           <Field label={t("bookings.wizard.note")}><Input name="note" placeholder={t("adm1.bk.form.notePh")} maxLength={191} /></Field>
         </Card>

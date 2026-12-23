@@ -1,8 +1,15 @@
 // Gemeinsame Typen für Offline-Speicher, Synchronisierung und Offline-Ansichten.
 // Bewusst ohne Laufzeit-Abhängigkeiten, damit Server und Client sie importieren können.
+import type { Hits } from "@/modules/scores/hits";
 import type { Stage } from "@/modules/scores/types";
 
-export type ScoreResult = { stageIndex: number; shots: number[]; total: number };
+export type ScoreResult = {
+  stageIndex: number;
+  shots: number[];
+  /** Trefferlagen parallel zu shots (fehlt/null = keine bekannt) */
+  hits?: Hits | null;
+  total: number;
+};
 
 export type ScoreParticipant = {
   /** Teilnehmer-ID (Server) bzw. Index als String bei offline erstellten Durchgängen. */
@@ -64,6 +71,8 @@ export type SaveStageResultPayload = MatchRef & {
   participantKey: string;
   stageIndex: number;
   shots: number[];
+  /** Trefferlagen parallel zu shots; fehlt = keine Angabe (der Server behält gespeicherte Lagen unveränderter Schüsse) */
+  hits?: Hits;
   /** ms seit Epoch (Gerätezeit) – last-write-wins */
   clientUpdatedAt: number;
 };
@@ -166,6 +175,8 @@ export type MatchEntry = {
   tenantId: string;
   view: ScoreMatch;
   shots: Record<string, number[][]>;
+  /** Trefferlagen, gleich aufgebaut wie `shots` (fehlt bei Einträgen älterer Versionen) */
+  hits?: Record<string, Array<Hits | null>>;
   /** "participantKey|stageIndex" → Zeitstempel der lokalen, noch nicht bestätigten Änderung */
   dirty: Record<string, number>;
   /** "participantKey|stageIndex" → Serverzeit, zu der der lokale Stand bestätigt wurde */

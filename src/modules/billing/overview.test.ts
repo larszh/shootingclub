@@ -48,7 +48,7 @@ describe("Partner-Rechnungen unter «Zahlungen»", () => {
   });
 
   it("Zahlungsangaben aus dem Rechnungsprofil", () => {
-    expect(toPaymentPayee({ payeeName: null, payeeStreet: null, payeeZip: null, payeeCity: null, iban: "CH93", currency: "CHF", qrReady: false, qrIban: false }, "SV X"))
+    expect(toPaymentPayee({ payeeName: null, payeeStreet: null, payeeZip: null, payeeCity: null, iban: "CH93", currency: "CHF", qrReady: false, qrIban: false, attachInvoicePdf: true }, "SV X"))
       .toEqual({ iban: "CH93", payeeName: "SV X", qrIban: false });
   });
 });

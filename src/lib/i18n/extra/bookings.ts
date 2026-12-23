@@ -8,6 +8,7 @@
  * Platzhalter {name} usw. sind in allen drei Sprachen identisch.
  * Englisch (Welle E) steht weiter unten in der eigenen Tabelle `en` mit denselben Schlüsseln und Platzhaltern.
  */
+import priceRuleRows from "./bookings/price-rules";
 import seriesRows from "./bookings/series";
 
 type Row = readonly [de: string, fr: string, it: string];
@@ -705,8 +706,8 @@ const en: Record<string, string> = {
   "bookings.join.withdraw.done": "Request withdrawn.",
 };
 
-// Teil-Wörterbuch mit Englisch im selben Tupel (Serienbuchungen).
-for (const [key, [d, f, i, e]] of Object.entries(seriesRows)) {
+// Teil-Wörterbücher mit Englisch im selben Tupel (Serienbuchungen, Preisregeln).
+for (const [key, [d, f, i, e]] of Object.entries({ ...seriesRows, ...priceRuleRows })) {
   de[key] = d;
   fr[key] = frenchSpacing(f);
   it[key] = i;

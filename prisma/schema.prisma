@@ -151,6 +151,7 @@ model Tenant {
   liveBoards          LiveBoard[]
   federalYears        FederalYear[]
   accountingSettings  AccountingSettings?
+  bookingPriceRules   BookingPriceRule[]
   resourceShares      ResourceShare[]         @relation("ShareGuest")
   scoreImports        ScoreImport[]
   kioskProducts       KioskProduct[]
@@ -317,6 +318,7 @@ model MatchResult {
   id              String    @id @default(cuid())
   participantId   String
   stageIndex      Int
+  hitsJson        String?   @db.Text // Trefferbild: Array parallel zu shotsJson, je Schuss [x, y] oder null (1 = Rand der Wertungsfläche, x nach rechts, y nach oben)
   shotsJson       String    @db.Text // number[]
   total           Float     @default(0)
   clientUpdatedAt DateTime? // Zeitstempel vom Gerät (Offline-Sync, last-write-wins)
@@ -424,13 +426,14 @@ model Resource {
   sortOrder           Int      @default(0)
   createdAt           DateTime @default(now())
 
-  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant          Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   bookings        Booking[]
   blocks          ResourceBlock[]
   rangeDays       RangeDay[]
   shootingWindows ShootingWindow[]
   shootingQuotas  ShootingQuota[]
   shares          ResourceShare[]
+  priceRules      BookingPriceRule[]
   bookingSeries   BookingSeries[]
 
   @@index([tenantId])
@@ -468,6 +471,7 @@ model Booking {
   paymentStatus   String    @default("NOT_REQUIRED") // NOT_REQUIRED | UNPAID | PENDING | PAID | FAILED | REFUNDED
   basePriceCents  Int       @default(0)
   discountCents   Int       @default(0)
+  priceRuleLabel  String? // angewendete Preisregel (Name zum Zeitpunkt der Buchung)
   discountReason  String?
   totalCents      Int       @default(0)
   currency        String    @default("CHF")
@@ -589,6 +593,7 @@ model BillingProfile {
   payeeZip          String?
   payeeCity         String?
   iban              String?
+  attachInvoicePdf  Boolean  @default(true) // Rechnung als PDF an Rechnungs- und Mahnmails anhängen
   onlineFeeProvider String   @default("NONE") // NONE | STRIPE | WORLDLINE | SUMUP | PAYREXX – Online-Zahlung von Beiträgen
   currency          String   @default("CHF")
   updatedAt         DateTime @updatedAt
@@ -1019,6 +1024,7 @@ model MailMessage {
   replyTo   String?
   subject   String
   html      String    @db.MediumText
+  attachRef String? // Anhang, beim Versand erzeugt: "fee-invoice:<id>" | "booking-invoice:<id>" | "ammo-invoice:<id>"
   text      String    @db.MediumText
   status    String    @default("QUEUED") // QUEUED | SENDING | SENT | FAILED | SKIPPED
   attempts  Int       @default(0)
@@ -1900,4 +1906,28 @@ model AiCache {
   @@unique([feature, cacheKey])
   @@index([tenantId])
   @@index([expiresAt])
+}
+
+/// Preisregeln für Reservationen, z.B. «Junioren gratis» oder «Werktags bis 17 Uhr 50 %». Die erste passende Regel (sortOrder) gilt.
+model BookingPriceRule {
+  id         String   @id @default(cuid())
+  tenantId   String
+  resourceId String? // null = alle Ressourcen
+  name       String
+  audience   String   @default("ALL") // ALL | MEMBERS (eigene Mitglieder) | PARTNERS (über Partnerverein) | Mitgliederstatus: ACTIVE | PASSIVE | HONORARY | JUNIOR | SUPPORTER
+  weekdays   String? // ISO-Tage als CSV "1,2" (1 = Mo … 7 = So); null = alle
+  startTime  String? // "HH:mm" Schweizer Zeit; Beginn der Buchung ab …
+  endTime    String? // … bis vor (24:00 erlaubt)
+  kind       String   @default("PERCENT") // PERCENT (value = Prozent vom Grundpreis, 0 = gratis) | FIXED (value = Rappen pro Buchung)
+  value      Int
+  isActive   Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  resource Resource? @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, isActive])
+  @@index([resourceId])
 }

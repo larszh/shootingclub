@@ -10,6 +10,7 @@ import { FEE_INVOICE_STATUS } from "@/modules/billing/types";
 import { feeInvoiceTitle, isStandaloneFeeInvoice } from "@/modules/billing/fee-title";
 import { localizedFeeInvoiceTitle } from "../fee-title-i18n";
 import { CopyField } from "@/modules/billing/ui/copy-field";
+import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
 import { formatMoney } from "@/lib/money";
 import { formatDate, getRequestLocale, getT } from "@/lib/i18n";
 import { localizeMethods } from "@/modules/billing/ui/i18n";
@@ -78,7 +79,10 @@ export default async function BillingPage() {
                 {canPayFeeInvoiceOnline(i, onlineProvider) ? (
                   <LinkButton href={feeInvoicePayPath(i.id)} prefetch={false} className="w-full"><CreditCard className="h-4 w-4" aria-hidden /> {t("money.payOnline.button")}</LinkButton>
                 ) : null}
-                <LinkButton href={`/billing/invoices/${i.id}/print`} target="_blank" variant="secondary" className="w-full"><Printer className="h-4 w-4" /> {t("money.qr.open")}</LinkButton>
+                <div className="flex gap-2">
+                  <LinkButton href={`/billing/invoices/${i.id}/print`} target="_blank" variant="secondary" className="min-w-0 flex-1"><Printer className="h-4 w-4" /> {t("money.qr.open")}</LinkButton>
+                  <InvoicePdfLink kind="fee" id={i.id} number={i.number} className="text-sm" />
+                </div>
               </Card>
             ))}
           </div>
@@ -92,11 +96,14 @@ export default async function BillingPage() {
             {done.map((i) => {
               const st = statusOf(i.status);
               return (
-                <Link key={i.id} href={`/billing/invoices/${i.id}/print`} target="_blank" className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2 min-h-14">
-                  <FileText className="h-5 w-5 text-ink-2" />
-                  <div className="min-w-0 flex-1"><div className="font-medium">{titleOf(i)}</div><div className="text-xs text-ink-3">{i.number}{isStandaloneFeeInvoice(i) ? "" : ` · ${i.categoryName}`}{i.paidAt ? ` · ${t("money.due.paidOn", { date: day(i.paidAt) })}` : ""}</div></div>
-                  <div className="text-right"><div className="font-semibold tabular-nums">{formatMoney(i.amountCents, i.currency)}</div><Badge tone={st.tone}>{st.label}</Badge></div>
-                </Link>
+                <div key={i.id} className="flex items-center gap-2 pr-3">
+                  <Link href={`/billing/invoices/${i.id}/print`} target="_blank" className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 hover:bg-surface-2 min-h-14">
+                    <FileText className="h-5 w-5 text-ink-2" />
+                    <div className="min-w-0 flex-1"><div className="font-medium">{titleOf(i)}</div><div className="text-xs text-ink-3">{i.number}{isStandaloneFeeInvoice(i) ? "" : ` · ${i.categoryName}`}{i.paidAt ? ` · ${t("money.due.paidOn", { date: day(i.paidAt) })}` : ""}</div></div>
+                    <div className="text-right"><div className="font-semibold tabular-nums">{formatMoney(i.amountCents, i.currency)}</div><Badge tone={st.tone}>{st.label}</Badge></div>
+                  </Link>
+                  <InvoicePdfLink kind="fee" id={i.id} number={i.number} />
+                </div>
               );
             })}
           </Card>

@@ -13,6 +13,7 @@ import type { MatchView } from "./queries";
 import { participantTotals, totalsChanged } from "./totals";
 import { clampClientTime } from "./sync-time";
 import { evaluatePass, type PassRule } from "./official";
+import { carryHits, fitHits, hitsToJson, isHit, parseHits, supportsHits, type Hits } from "./hits";
 
 /**
  * Server-Logik für Durchgänge, gemeinsam genutzt von den Server Actions und der
@@ -53,14 +54,22 @@ const matchRefSchema = z
 
 const timestampSchema = z.union([z.number(), z.string(), z.date()]).optional();
 
+const MAX_ENTRIES = 200 + MAX_STAGE_PENALTIES;
+
+/** Trefferlagen parallel zu den Schüssen: gleiche Länge, je [x, y] im erlaubten Bereich oder null. Fehlt = keine Angabe. */
+const hitsSchema = z.array(z.unknown().refine((h) => h === null || isHit(h), "Ungültige Eingabe")).max(MAX_ENTRIES);
+
 export const saveStageResultInputSchema = z.intersection(
   matchRefSchema,
-  z.object({
-    participantKey: z.union([z.string().trim().min(1).max(64), z.number().int().min(0).max(100)]).transform(String),
-    stageIndex: z.number().int().min(0).max(100),
-    shots: z.array(z.number()).max(200 + MAX_STAGE_PENALTIES),
-    clientUpdatedAt: timestampSchema,
-  }),
+  z
+    .object({
+      participantKey: z.union([z.string().trim().min(1).max(64), z.number().int().min(0).max(100)]).transform(String),
+      stageIndex: z.number().int().min(0).max(100),
+      shots: z.array(z.number()).max(MAX_ENTRIES),
+      hits: hitsSchema.nullish(),
+      clientUpdatedAt: timestampSchema,
+    })
+    .refine((v) => !v.hits || v.hits.length === v.shots.length, "Ungültige Eingabe"),
 );
 export type SaveStageResultInput = z.input<typeof saveStageResultInputSchema>;
 
@@ -284,6 +293,7 @@ function parseStoredShots(json: string): number[] | undefined {
 export async function saveStageResultCore(
   actor: ScoreActor,
   raw: SaveStageResultInput,
+  attempt = 0,
 ): Promise<{ ok: true; total: number; ignored: boolean; matchId: string } | CoreFail> {
   const parsed = saveStageResultInputSchema.safeParse(raw);
   if (!parsed.success) return coreFail(parsed.error.issues[0]?.message ?? "Ungültige Eingabe", "invalid");
@@ -330,23 +340,25 @@ export async function saveStageResultCore(
   const total = stageTotal(shots);
   const clientUpdatedAt = clampClientTime(input.clientUpdatedAt);
   const shotsJson = JSON.stringify(shots);
+  // Trefferlage: mitgeschickte Lagen gelten (nur Ringwertung). Ohne Angabe (ältere App, Eingabe ohne
+  // Scheibe) behalten unveränderte Schüsse ihre gespeicherte Lage. Wurden Einträge verworfen, passen
+  // die Listen nicht mehr zusammen, dann gilt ebenfalls der gespeicherte Stand.
+  const sentHits = supportsHits(mode) && input.hits && shots.length === input.shots.length ? (input.hits as Hits) : null;
+  const hitsJson = hitsToJson(sentHits ? fitHits(sentHits, shots.length) : existing && stored ? carryHits(stored, parseHits(existing.hitsJson, stored.length), shots) : null);
 
   let ignored = false;
   if (!existing) {
     try {
-      await db.matchResult.create({ data: { participantId: participant.id, stageIndex: input.stageIndex, shotsJson, total, clientUpdatedAt } });
+      await db.matchResult.create({ data: { participantId: participant.id, stageIndex: input.stageIndex, shotsJson, hitsJson, total, clientUpdatedAt } });
     } catch (e) {
-      if (!isUniqueViolation(e)) throw e;
-      const res = await db.matchResult.updateMany({
-        where: { participantId: participant.id, stageIndex: input.stageIndex, OR: [{ clientUpdatedAt: null }, { clientUpdatedAt: { lte: clientUpdatedAt } }] },
-        data: { shotsJson, total, clientUpdatedAt },
-      });
-      ignored = res.count === 0;
+      // Gleichzeitig angelegt: gegen den nun gespeicherten Stand erneut entscheiden (Zeitstempel, Trefferlage)
+      if (!isUniqueViolation(e) || attempt > 0) throw e;
+      return saveStageResultCore(actor, { ...raw, clientUpdatedAt }, attempt + 1);
     }
   } else {
     const res = await db.matchResult.updateMany({
       where: { id: existing.id, OR: [{ clientUpdatedAt: null }, { clientUpdatedAt: { lte: clientUpdatedAt } }] },
-      data: { shotsJson, total, clientUpdatedAt },
+      data: { shotsJson, hitsJson, total, clientUpdatedAt },
     });
     ignored = res.count === 0;
   }

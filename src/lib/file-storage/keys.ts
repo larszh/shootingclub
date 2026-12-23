@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { StorageError } from "./types";
+import { storageError } from "./errors";
 
 /** Dateiname für Speicher-Schlüssel: nur ASCII-Buchstaben, Ziffern, Punkt, Bindestrich, Unterstrich. */
 export function sanitiseKeyName(name: string) {
@@ -15,7 +15,7 @@ export function sanitiseKeyName(name: string) {
 }
 
 export function tenantKeyPrefix(tenantId: string) {
-  if (!/^[A-Za-z0-9_-]+$/.test(tenantId)) throw new StorageError("Ungültige Vereins-ID", "INVALID");
+  if (!/^[A-Za-z0-9_-]+$/.test(tenantId)) throw storageError("badTenant", "INVALID");
   return `tenant-files/${tenantId}/`;
 }
 
@@ -35,10 +35,10 @@ export function buildTestKey(tenantId: string) {
  */
 export function assertTenantKey(tenantId: string, key: string) {
   const prefix = tenantKeyPrefix(tenantId);
-  if (!key.startsWith(prefix)) throw new StorageError("Ungültiger Speicherpfad", "INVALID");
+  if (!key.startsWith(prefix)) throw storageError("badPath", "INVALID");
   const segments = key.split("/");
   if (segments.some((s) => s === "" || s === "." || s === ".." || s.includes("\\") || s.includes("\0"))) {
-    throw new StorageError("Ungültiger Speicherpfad", "INVALID");
+    throw storageError("badPath", "INVALID");
   }
-  if (!/^[A-Za-z0-9._\-/]+$/.test(key)) throw new StorageError("Ungültiger Speicherpfad", "INVALID");
+  if (!/^[A-Za-z0-9._\-/]+$/.test(key)) throw storageError("badPath", "INVALID");
 }

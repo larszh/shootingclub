@@ -17,6 +17,7 @@ import { dueDateInDays } from "./dates";
 import { backfillHouseholdInvoiceMembers, feeInvoicesToCreate, householdInvoiceCovering, householdMemberAuditRows, householdMemberRows, type FeeSnapshot } from "./fee-run";
 import { audit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
+import { invoiceAttachRef } from "@/lib/pdf/attachment";
 import { formatDate, formatMoneyLocale, getT } from "@/lib/i18n/core";
 import { getRequestLocale, getTenantLocale } from "@/lib/i18n";
 import { recordAccountingEvent } from "@/modules/accounting/events";
@@ -58,6 +59,7 @@ async function notifyFeeInvoices(rows: InvoiceNoticeRow[], kind: "issued" | "rem
         vars,
         localeVars,
       },
+      attachRef: invoiceAttachRef("fee", inv.id),
       dedupeKey: kind === "issued" ? `fee-invoice:${inv.id}` : `fee-reminder:${inv.id}:${today}`,
     });
   }
@@ -83,7 +85,12 @@ export async function saveBillingProfileAction(_prev: ActionResult | null, formD
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Ungültige Eingabe");
   const p = parsed.data;
   if (p.iban && !isValidIban(p.iban)) return fail("Die IBAN ist ungültig (Prüfziffer stimmt nicht).");
-  const data = { payeeName: p.payeeName ?? null, payeeStreet: p.payeeStreet ?? null, payeeZip: p.payeeZip ?? null, payeeCity: p.payeeCity ?? null, iban: p.iban ?? null, currency: p.currency };
+  // Schalter überträgt «on»/«off»; fehlt das Feld (Formular einer älteren Version), bleibt die Einstellung.
+  const attach = formData.get("attachInvoicePdf");
+  const data = {
+    payeeName: p.payeeName ?? null, payeeStreet: p.payeeStreet ?? null, payeeZip: p.payeeZip ?? null, payeeCity: p.payeeCity ?? null, iban: p.iban ?? null, currency: p.currency,
+    ...(attach === "on" || attach === "off" ? { attachInvoicePdf: attach === "on" } : {}),
+  };
   await db.billingProfile.upsert({ where: { tenantId: ctx.tenant.id }, create: { tenantId: ctx.tenant.id, ...data }, update: data });
   revalidate();
   return ok(undefined, p.iban && isQrIban(p.iban)

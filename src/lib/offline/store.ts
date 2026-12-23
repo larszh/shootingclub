@@ -1,6 +1,7 @@
 // Lokale Daten: Sitzung, Snapshot, Durchgänge und Outbox (alles in IndexedDB).
 import { STORES, idbClear, idbGet, idbGetAll, idbPut, promisify, uuid, withTx } from "./idb";
 import { emitSyncEvent } from "./events";
+import { carryHits, fitHits, type Hits } from "@/modules/scores/hits";
 import {
   cellKey,
   type CreateMatchPayload,
@@ -73,22 +74,55 @@ export function shotsFromView(view: ScoreMatch): Record<string, number[][]> {
   );
 }
 
+/** Trefferlagen der Ansicht, gleich aufgebaut wie shotsFromView (null = keine Lage bekannt). */
+export function hitsFromView(view: ScoreMatch): Record<string, Array<Hits | null>> {
+  return Object.fromEntries(
+    view.participants.map((p) => [p.id, view.program.stages.map((_, i) => p.results.find((r) => r.stageIndex === i)?.hits ?? null)]),
+  );
+}
+
+/** Zellen, bei denen der lokale Stand vor der Serveransicht gilt. */
+function localCells(entry: Pick<MatchEntry, "dirty" | "synced">, viewGeneratedAt?: string): Array<{ pk: string; si: number }> {
+  const viewTime = viewGeneratedAt ? Date.parse(viewGeneratedAt) : Number.POSITIVE_INFINITY;
+  const keys = new Set(Object.keys(entry.dirty));
+  for (const [ck, t] of Object.entries(entry.synced ?? {})) if (t > viewTime) keys.add(ck);
+  return [...keys].map((ck) => {
+    const sep = ck.lastIndexOf("|");
+    return { pk: ck.slice(0, sep), si: Number(ck.slice(sep + 1)) };
+  });
+}
+
 /**
  * Serverstand mit lokalen Ständen überlagern: noch nicht bestätigte Änderungen und bestätigte
  * Änderungen, die neuer sind als die Serveransicht (z.B. Seite stammt aus dem Offline-Cache).
  */
 export function overlayDirty(base: Record<string, number[][]>, entry: Pick<MatchEntry, "shots" | "dirty" | "synced">, viewGeneratedAt?: string): Record<string, number[][]> {
   const out: Record<string, number[][]> = Object.fromEntries(Object.entries(base).map(([k, v]) => [k, v.map((a) => [...a])]));
-  const viewTime = viewGeneratedAt ? Date.parse(viewGeneratedAt) : Number.POSITIVE_INFINITY;
-  const keys = new Set(Object.keys(entry.dirty));
-  for (const [ck, t] of Object.entries(entry.synced ?? {})) if (t > viewTime) keys.add(ck);
-  for (const ck of keys) {
-    const sep = ck.lastIndexOf("|");
-    const pk = ck.slice(0, sep);
-    const si = Number(ck.slice(sep + 1));
+  for (const { pk, si } of localCells(entry, viewGeneratedAt)) {
     const local = entry.shots[pk]?.[si];
     if (!out[pk] || !local) continue;
     out[pk]![si] = [...local];
+  }
+  return out;
+}
+
+/**
+ * Trefferlagen passend zu overlayDirty: wo die lokalen Schüsse gelten, gelten auch die lokalen Lagen.
+ * Kennt das Gerät dort keine (z.B. Eintrag einer älteren Version), behalten unveränderte Schüsse die
+ * Lage der Serveransicht. Damit laufen Schüsse und Lagen immer parallel.
+ */
+export function overlayHits(
+  base: Record<string, Array<Hits | null>>,
+  baseShots: Record<string, number[][]>,
+  entry: Pick<MatchEntry, "shots" | "hits" | "dirty" | "synced">,
+  viewGeneratedAt?: string,
+): Record<string, Array<Hits | null>> {
+  const out: Record<string, Array<Hits | null>> = Object.fromEntries(Object.entries(base).map(([k, v]) => [k, [...v]]));
+  for (const { pk, si } of localCells(entry, viewGeneratedAt)) {
+    const local = entry.shots[pk]?.[si];
+    if (!out[pk] || !local) continue;
+    const known = entry.hits?.[pk]?.[si];
+    out[pk]![si] = known ? fitHits(known, local.length) : carryHits(baseShots[pk]?.[si] ?? [], out[pk]![si], local);
   }
   return out;
 }
@@ -131,6 +165,7 @@ export async function upsertServerView(view: ScoreMatch, tenantId: string, userI
       tenantId,
       view,
       shots: own ? overlayDirty(base, own, view.generatedAt) : base,
+      hits: own ? overlayHits(hitsFromView(view), base, own, view.generatedAt) : hitsFromView(view),
       dirty,
       synced,
       status: existing?.statusDirty && existing.userId === userId ? existing.status : view.status,
@@ -151,7 +186,7 @@ export async function createOfflineMatch(view: ScoreMatch, payload: CreateMatchP
   const key = `c:${payload.clientId}`;
   const now = Date.now();
   await withTx([STORES.matches, STORES.outbox], "readwrite", async (tx) => {
-    const entry: MatchEntry = { key, userId, tenantId, view, shots: emptyShots(view), dirty: {}, status: "OPEN", statusDirty: null, updatedAt: now };
+    const entry: MatchEntry = { key, userId, tenantId, view, shots: emptyShots(view), hits: {}, dirty: {}, status: "OPEN", statusDirty: null, updatedAt: now };
     await promisify(tx.objectStore(STORES.matches).put(entry));
     const op: OutboxOp = {
       key: `cm|${payload.clientId}`,
@@ -186,14 +221,15 @@ async function resolveTarget(store: IDBObjectStore, key: string, participantKey:
 type RecordContext = { storageKey: string; view: ScoreMatch; tenantId: string; userId: string };
 
 function baseEntry(ctx: RecordContext, key: string): MatchEntry {
-  return { key, userId: ctx.userId, tenantId: ctx.tenantId, view: ctx.view, shots: shotsFromView(ctx.view), dirty: {}, status: ctx.view.status, statusDirty: null, updatedAt: Date.now() };
+  return { key, userId: ctx.userId, tenantId: ctx.tenantId, view: ctx.view, shots: shotsFromView(ctx.view), hits: hitsFromView(ctx.view), dirty: {}, status: ctx.view.status, statusDirty: null, updatedAt: Date.now() };
 }
 
 /**
  * Schüsse einer Serie lokal speichern (sofort dauerhaft) und die Übertragung einreihen.
- * Beides in einer Transaktion, damit kein Schuss verloren geht.
+ * Beides in einer Transaktion, damit kein Schuss verloren geht. `hits` (parallel zu shots) nur
+ * angeben, wenn zu dieser Serie Trefferlagen bekannt sind; sonst bleibt die Angabe weg.
  */
-export async function recordShots(ctx: RecordContext, participantKey: string, stageIndex: number, shots: number[], ts: number) {
+export async function recordShots(ctx: RecordContext, participantKey: string, stageIndex: number, shots: number[], ts: number, hits: Hits | null = null) {
   await withTx([STORES.matches, STORES.outbox], "readwrite", async (tx) => {
     const matches = tx.objectStore(STORES.matches);
     const target = await resolveTarget(matches, ctx.storageKey, participantKey);
@@ -201,6 +237,9 @@ export async function recordShots(ctx: RecordContext, participantKey: string, st
     const entry = target.entry ?? baseEntry(ctx, target.key);
     const pk = target.participantKey;
     const rows = entry.shots[pk] ?? ctx.view.program.stages.map(() => [] as number[]);
+    const hitRows = entry.hits?.[pk] ?? ctx.view.program.stages.map(() => null);
+    hitRows[stageIndex] = hits ? [...hits] : carryHits(rows[stageIndex] ?? [], hitRows[stageIndex], shots);
+    entry.hits = { ...entry.hits, [pk]: hitRows };
     rows[stageIndex] = [...shots];
     entry.shots[pk] = rows;
     entry.dirty[cellKey(pk, stageIndex)] = ts;
@@ -214,7 +253,7 @@ export async function recordShots(ctx: RecordContext, participantKey: string, st
       type: "saveStageResult",
       tenantId: entry.tenantId,
       userId: entry.userId,
-      payload: { ...ref, participantKey: pk, stageIndex, shots: [...shots], clientUpdatedAt: ts },
+      payload: { ...ref, participantKey: pk, stageIndex, shots: [...shots], ...(hits ? { hits: [...hits] } : {}), clientUpdatedAt: ts },
       createdAt: ts,
       attempts: 0,
       nextAttemptAt: 0,
@@ -389,11 +428,16 @@ export async function applyMapping(mapping: SyncMapping) {
         .map((p, i) => ({ ...p, id: participantIds[i] ?? "" }))
         .filter((p) => p.id !== ""),
     };
-    const shots: Record<string, number[][]> = {};
-    for (const [k, v] of Object.entries(c.shots)) {
-      const id = remap(k);
-      if (id) shots[id] = v;
-    }
+    const remapRows = <T,>(rec: Record<string, T>): Record<string, T> => {
+      const out: Record<string, T> = {};
+      for (const [k, v] of Object.entries(rec)) {
+        const id = remap(k);
+        if (id) out[id] = v;
+      }
+      return out;
+    };
+    const shots = remapRows(c.shots);
+    const hits = remapRows(c.hits ?? {});
     const remapCells = (rec: Record<string, number>) => {
       const out: Record<string, number> = {};
       for (const [ck, ts] of Object.entries(rec)) {
@@ -412,6 +456,8 @@ export async function applyMapping(mapping: SyncMapping) {
       tenantId: c.tenantId,
       view,
       shots: existing ? { ...existing.shots, ...shots } : shots,
+      // Zu übernommenen Schüssen gehören nur deren eigene Lagen
+      hits: existing ? { ...existing.hits, ...Object.fromEntries(Object.keys(shots).map((id) => [id, hits[id] ?? []])) } : hits,
       dirty: existing ? { ...existing.dirty, ...dirty } : dirty,
       synced: existing ? { ...(existing.synced ?? {}), ...synced } : synced,
       status: c.status,
@@ -419,7 +465,7 @@ export async function applyMapping(mapping: SyncMapping) {
       updatedAt: Date.now(),
     };
     await promisify(store.put(s));
-    await promisify(store.put({ ...c, serverId: matchId, participantMap: participantIds, shots: {}, dirty: {}, synced: {}, updatedAt: Date.now() }));
+    await promisify(store.put({ ...c, serverId: matchId, participantMap: participantIds, shots: {}, hits: {}, dirty: {}, synced: {}, updatedAt: Date.now() }));
     return true;
   });
   if (changed) emitSyncEvent({ type: "mapped", clientId: matchClientId, matchId, participantIds });

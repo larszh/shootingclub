@@ -11,6 +11,7 @@ import { providerLabel, providerMethods } from "@/lib/payments/catalog";
 import { canPayFeeInvoiceOnline } from "@/lib/payments/logic";
 import { getOnlineFeeProviderKey } from "@/modules/billing/payments";
 import { localizedFeeInvoiceTitle } from "../../../fee-title-i18n";
+import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
 import { PayFeeInvoiceButton } from "./pay-button";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -35,7 +36,7 @@ export default async function PayFeeInvoicePage({ params }: { params: Promise<{ 
       <div>
         <PageHeader title={t("money.pay.notPossible")} back={back} />
         <Alert>{inv.status !== "OPEN" ? t("money.pay.notOpen") : t("money.pay.notOffered")}</Alert>
-        <div className="mt-4"><LinkButton href={`/billing/invoices/${id}/print`} target="_blank" variant="secondary">{t("money.qr.open")}</LinkButton></div>
+        <div className="mt-4 flex gap-2"><LinkButton href={`/billing/invoices/${id}/print`} target="_blank" variant="secondary">{t("money.qr.open")}</LinkButton><InvoicePdfLink kind="fee" id={id} number={inv.number} className="text-sm" /></div>
       </div>
     );
   }

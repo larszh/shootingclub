@@ -3,6 +3,8 @@
  * Ohne DB und ohne "server-only" – nutzbar in Routen, Admin-UI (Client) und Tests.
  */
 
+import { isLocale, type Locale } from "@/lib/i18n/locales";
+
 export const WIDGET_KEYS = ["calendar", "ranking", "championship", "times"] as const;
 export type WidgetKey = (typeof WIDGET_KEYS)[number];
 
@@ -33,6 +35,12 @@ export type EmbedTheme = "auto" | "light" | "dark";
 
 export function parseTheme(v: string | null | undefined): EmbedTheme {
   return v === "light" || v === "dark" ? v : "auto";
+}
+
+/** Sprache aus «?lang=» (auch «fr-CH»); null = nicht angegeben oder unbekannt → Sprache des Vereins. */
+export function parseLang(v: string | null | undefined): Locale | null {
+  const base = (v ?? "").trim().toLowerCase().split(/[-_]/)[0];
+  return isLocale(base) ? base : null;
 }
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,64}$/;

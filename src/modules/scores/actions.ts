@@ -7,7 +7,8 @@ import { db } from "@/lib/db";
 import { requireModule, requirePermission, requireSuperAdmin } from "@/lib/tenant";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { programInputSchema, type ProgramInput } from "./types";
-import { createMatchCore, saveStageResultCore, setMatchStatusCore } from "./sync";
+import type { Hits } from "./hits";
+import { createMatchCore, saveStageResultCore, setMatchStatusCore, type SaveStageResultInput } from "./sync";
 import { passRuleChanged, recomputeProgramPasses } from "./pass-recompute";
 
 function emptyToNull(v: FormDataEntryValue | null) {
@@ -183,11 +184,11 @@ async function loadEditableMatch(matchId: string) {
  * Serie speichern. `clientUpdatedAt` (ms, Gerätezeit) aktiviert last-write-wins: ältere
  * Änderungen als die gespeicherte werden ignoriert. Gemeinsame Logik mit der Offline-Synchronisierung.
  */
-export async function saveStageResultAction(input: { matchId: string; participantId: string; stageIndex: number; shots: number[]; clientUpdatedAt?: number }): Promise<ActionResult<{ total: number }>> {
+export async function saveStageResultAction(input: { matchId: string; participantId: string; stageIndex: number; shots: number[]; /** Trefferlagen parallel zu shots; fehlt = keine Angabe */ hits?: Hits | null; clientUpdatedAt?: number }): Promise<ActionResult<{ total: number }>> {
   const ctx = await requireModule("scores");
   const res = await saveStageResultCore(
     { userId: ctx.user.id, tenantId: ctx.tenant.id, can: ctx.can },
-    { matchId: input.matchId, participantKey: input.participantId, stageIndex: input.stageIndex, shots: input.shots, clientUpdatedAt: input.clientUpdatedAt },
+    { matchId: input.matchId, participantKey: input.participantId, stageIndex: input.stageIndex, shots: input.shots, hits: input.hits as SaveStageResultInput["hits"], clientUpdatedAt: input.clientUpdatedAt },
   );
   if (!res.ok) return fail(res.error);
   return ok({ total: res.total });

@@ -3,6 +3,7 @@
  * Alles wird escapt (escapeHtml). Farben: Standard-Tokens hell/dunkel plus Vereinsfarbe.
  */
 import { brandColors, DEFAULT_ACCENT } from "@/lib/brand";
+import { DEFAULT_LOCALE, INTL_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { CHILD_RESIZE_SCRIPT, type EmbedTheme } from "./logic";
 
 export function escapeHtml(v: string | number | null | undefined) {
@@ -75,6 +76,8 @@ export type ShellInput = {
   body: string;
   footerNote?: string | null;
   appUrl: string;
+  /** Sprache des Widgets (Standard Deutsch) */
+  locale?: Locale;
 };
 
 /** Vollständiges HTML-Dokument eines Widgets. */
@@ -82,7 +85,7 @@ export function renderShell(s: ShellInput) {
   const logo = s.logoUrl ? `<img src="${escapeHtml(s.logoUrl)}" alt="" width="32" height="32">` : "";
   const sub = s.subtitle ? `<p>${escapeHtml(s.subtitle)}</p>` : "";
   return `<!doctype html>
-<html lang="de-CH"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<html lang="${INTL_LOCALE[s.locale ?? DEFAULT_LOCALE]}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <title>${escapeHtml(`${s.title} · ${s.clubName}`)}</title>
 <style>${themeCss(s.theme, s.brandColor)}
 ${BASE_CSS}</style></head>
@@ -97,8 +100,8 @@ export function renderEmpty(text: string) {
 }
 
 /** Seite für ungültige Links/ausgeschaltete Widgets (ohne Vereinsdaten). */
-export function renderMessagePage(title: string, text: string, theme: EmbedTheme, appUrl: string) {
-  return renderShell({ title, clubName: "Standchef", theme, brandColor: null, body: renderEmpty(text), appUrl, footerNote: " " });
+export function renderMessagePage(title: string, text: string, theme: EmbedTheme, appUrl: string, locale: Locale = DEFAULT_LOCALE) {
+  return renderShell({ locale, title, clubName: "Standchef", theme, brandColor: null, body: renderEmpty(text), appUrl, footerNote: " " });
 }
 
 // ---------------------------------------------------------------------------
@@ -107,15 +110,15 @@ export function renderMessagePage(title: string, text: string, theme: EmbedTheme
 
 export type CalendarItem = { day: string; month: string; weekday: string; dateLabel: string; timeLabel: string; title: string; kindLabel: string; location: string | null; cancelled: boolean };
 
-export function renderCalendarBody(items: CalendarItem[], opts: { icalUrl: string | null; emptyText: string }) {
+export function renderCalendarBody(items: CalendarItem[], opts: { icalUrl: string | null; emptyText: string; cancelledText: string; subscribeText: string }) {
   const list = items.length
     ? `<ul class="list">${items
         .map(
-          (e) => `<li class="${e.cancelled ? "cx" : ""}"><div class="date" aria-hidden="true"><b>${escapeHtml(e.day)}</b><span>${escapeHtml(e.month)}</span></div><div class="main"><div class="t">${escapeHtml(e.title)}</div><div class="m"><span class="chip">${escapeHtml(e.cancelled ? "Abgesagt" : e.kindLabel)}</span>${escapeHtml(`${e.weekday} ${e.dateLabel}${e.timeLabel ? ` · ${e.timeLabel}` : ""}`)}${e.location ? ` · ${escapeHtml(e.location)}` : ""}</div></div></li>`,
+          (e) => `<li class="${e.cancelled ? "cx" : ""}"><div class="date" aria-hidden="true"><b>${escapeHtml(e.day)}</b><span>${escapeHtml(e.month)}</span></div><div class="main"><div class="t">${escapeHtml(e.title)}</div><div class="m"><span class="chip">${escapeHtml(e.cancelled ? opts.cancelledText : e.kindLabel)}</span>${escapeHtml(`${e.weekday} ${e.dateLabel}${e.timeLabel ? ` · ${e.timeLabel}` : ""}`)}${e.location ? ` · ${escapeHtml(e.location)}` : ""}</div></div></li>`,
         )
         .join("")}</ul>`
     : renderEmpty(opts.emptyText);
-  const ical = opts.icalUrl ? `<a class="btn" href="${safeHref(opts.icalUrl)}" target="_blank" rel="noopener noreferrer">In Kalender übernehmen</a>` : "";
+  const ical = opts.icalUrl ? `<a class="btn" href="${safeHref(opts.icalUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(opts.subscribeText)}</a>` : "";
   return list + ical;
 }
 
@@ -133,10 +136,10 @@ export function renderRankingBody(rows: RankRow[], opts: { emptyText: string; no
 
 export type TimesGroup = { name: string; days: Array<{ label: string; ranges: string | null }> };
 
-export function renderTimesBody(groups: TimesGroup[], opts: { emptyText: string; note?: string | null }) {
+export function renderTimesBody(groups: TimesGroup[], opts: { emptyText: string; closedText: string; note?: string | null }) {
   if (!groups.length) return renderEmpty(opts.emptyText);
   const html = groups
-    .map((g) => `${groups.length > 1 || g.name ? `<h2>${escapeHtml(g.name)}</h2>` : ""}<div class="grid">${g.days.map((d) => `<span class="d">${escapeHtml(d.label)}</span><span class="r${d.ranges ? "" : " no"}">${escapeHtml(d.ranges ?? "kein Schiessbetrieb")}</span>`).join("")}</div>`)
+    .map((g) => `${groups.length > 1 || g.name ? `<h2>${escapeHtml(g.name)}</h2>` : ""}<div class="grid">${g.days.map((d) => `<span class="d">${escapeHtml(d.label)}</span><span class="r${d.ranges ? "" : " no"}">${escapeHtml(d.ranges ?? opts.closedText)}</span>`).join("")}</div>`)
     .join("");
   return html + (opts.note ? `<p class="note">${escapeHtml(opts.note)}</p>` : "");
 }

@@ -8,6 +8,9 @@ import { ensureReference } from "./reference";
 import { feeInvoiceTitle, isStandaloneFeeInvoice } from "./fee-title";
 import type { InvoiceDocumentProps } from "@/components/invoice-document";
 
+/** Druckdaten einer Rechnung, mit der Mitteilung für den QR-Zahlteil (für das PDF, siehe lib/pdf). */
+export type InvoiceDocumentData = InvoiceDocumentProps & { qrMessage: string };
+
 type Inv = {
   id: string; tenantId: string; reference: string | null;
   number: string; issuedAt: Date; dueAt: Date; status: string; currency: string; amountCents: number; year: number;
@@ -30,7 +33,7 @@ export function splitMemberAddress(memberAddress: string | null) {
  * Baut die Druckdaten einer Beitragsrechnung (optional als Zahlungserinnerung).
  * Bei QR-IBAN erhält eine offene Rechnung ohne Referenz jetzt eine (wird gespeichert).
  */
-export async function buildFeeInvoiceDocument(inv: Inv, tenantId: string, tenantName: string, opts?: { reminder?: boolean; profile?: BillingProfileView; locale?: string }): Promise<InvoiceDocumentProps> {
+export async function buildFeeInvoiceDocument(inv: Inv, tenantId: string, tenantName: string, opts?: { reminder?: boolean; profile?: BillingProfileView; locale?: string }): Promise<InvoiceDocumentData> {
   const profile = opts?.profile ?? (await getBillingProfile(tenantId, tenantName));
   // Rechnungen erscheinen in der Vereinssprache (Tenant.defaultLocale).
   const locale = opts?.locale ?? (await getTenantLocale(tenantId));
@@ -69,5 +72,6 @@ export async function buildFeeInvoiceDocument(inv: Inv, tenantId: string, tenant
     note: inv.run?.note ?? null,
     reference: profile.qrIban ? reference : null,
     qrSvg: qr,
+    qrMessage: purpose,
   };
 }

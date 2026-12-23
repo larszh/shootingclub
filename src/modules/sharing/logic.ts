@@ -23,7 +23,7 @@ export function clampFactor(percent: number) {
   return Math.min(PRICE_FACTOR_MAX, Math.max(PRICE_FACTOR_MIN, Math.round(percent)));
 }
 
-type QuoteLike = { basePriceCents: number; discountCents: number; discountReason: string | null; totalCents: number; detail?: string | null };
+type QuoteLike = { basePriceCents: number; discountCents: number; discountReason: string | null; totalCents: number; detail?: string | null; listPriceCents?: number };
 
 /**
  * Preis des Eigentümers mit dem Faktor des Partnervereins. Grundpreis und Rabatt werden einzeln
@@ -35,7 +35,10 @@ export function applyPriceFactor<T extends QuoteLike>(quote: T, percent: number,
   if (p === 100) return quote;
   const base = applyPriceFactorCents(quote.basePriceCents, p);
   const discount = Math.min(base, applyPriceFactorCents(quote.discountCents, p));
-  return { ...quote, basePriceCents: base, discountCents: discount, totalCents: Math.max(0, base - discount), detail: partnerRateLabel(p, t) };
+  return {
+    ...quote, basePriceCents: base, discountCents: discount, totalCents: Math.max(0, base - discount), detail: partnerRateLabel(p, t),
+    ...(quote.listPriceCents === undefined ? {} : { listPriceCents: applyPriceFactorCents(quote.listPriceCents, p) }),
+  };
 }
 
 export function partnerRateLabel(percent: number, t: TFunction = DE) {
