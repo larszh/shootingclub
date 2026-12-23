@@ -71,7 +71,9 @@ export async function invoiceForMail(attachRef: string, mailTenantId: string | n
     const inv = await db.feeInvoice.findUnique({ where: { id: ref.id }, include: { run: true, tenant: { select: { name: true } } } });
     if (!inv) throw new Error("Rechnung nicht gefunden");
     if (!shouldAttachInvoice({ enabled: await attachEnabled(inv.tenantId), tenantIds: [inv.tenantId], mailTenantId, invoiceStatus: inv.status })) return null;
-    return buildFeeInvoiceDocument({ ...inv, membership: await memberNumberOf(inv.membershipId) }, inv.tenantId, inv.tenant.name);
+    // Mahnung nur, solange offen. Die neue Frist zählt ab dem Mahndatum, auch wenn die Mail später rausgeht.
+    const reminder = !!ref.reminder && inv.status === "OPEN";
+    return buildFeeInvoiceDocument({ ...inv, membership: await memberNumberOf(inv.membershipId) }, inv.tenantId, inv.tenant.name, { reminder, remindedAt: inv.remindedAt ?? undefined });
   }
   if (ref.kind === "booking") {
     const b = await db.booking.findUnique({ where: { id: ref.id }, include: bookingInvoiceInclude });

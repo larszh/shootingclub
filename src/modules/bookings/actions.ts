@@ -502,6 +502,7 @@ const adminBookingSchema = z.object({
   persons: z.coerce.number().int().min(1).max(PERSONS_LIMIT).default(1),
   payment: z.enum(["INVOICE", "CASH", "FREE"]),
   note: z.string().trim().max(191).optional(),
+  expectedTotalCents: expectedTotalSchema,
 });
 
 /**
@@ -520,9 +521,10 @@ export async function adminCreateBookingAction(_prev: ActionResult | null, formD
     persons: formData.get("persons") || undefined,
     payment: formData.get("payment") || "INVOICE",
     note: formData.get("note") || undefined,
+    expectedTotalCents: formData.get("expectedTotalCents") || undefined,
   });
   if (!parsed.success) return lfail("Bitte Mitglied, Ressource, Datum, Zeit, Dauer und Anzahl Personen wählen.");
-  const { userId, resourceId, date, time, durationMinutes, persons, payment, note } = parsed.data;
+  const { userId, resourceId, date, time, durationMinutes, persons, payment, note, expectedTotalCents } = parsed.data;
 
   const membership = await db.membership.findFirst({ where: { userId, tenantId: ctx.tenant.id, status: accessStatusWhere(), user: { deletedAt: null } }, select: { id: true } });
   if (!membership) return lfail("Mitglied nicht gefunden oder ausgetreten.");
@@ -555,6 +557,9 @@ export async function adminCreateBookingAction(_prev: ActionResult | null, formD
     // Massgebend für die Preisregeln ist der Status des Mitglieds, nicht derjenige der Verwaltung.
     const [rules, booker] = await Promise.all([loadActivePriceRules(ctx.tenant.id, client), memberBooker(ctx.tenant.id, userId, client)]);
     const quote = quoteWithRules(option, { resourceId, startsAt: slot.startsAt, persons: plan.persons, booker }, settings, rules, now);
+    if (payment !== "FREE" && priceIncreased(expectedTotalCents, quote.totalCents)) {
+      return { error: getT(await getRequestLocale())("bookings.rules.changed", { price: formatMoney(quote.totalCents, settings.currency) }) };
+    }
     let pricing: { basePriceCents: number; discountCents: number; discountReason: string | null; totalCents: number } = quote;
     let paymentMethod = "NONE";
     let paymentStatus = "NOT_REQUIRED";

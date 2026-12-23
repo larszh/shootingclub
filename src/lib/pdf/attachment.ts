@@ -37,7 +37,14 @@ export function invoiceAttachRef(kind: InvoiceKind, id: string): string {
   return `${kind}-invoice:${id}`;
 }
 
-export function parseAttachRef(ref: string | null | undefined): { kind: InvoiceKind; id: string } | null {
+/** Beitragsrechnung als Zahlungserinnerung anhängen. */
+export function feeReminderAttachRef(id: string): string {
+  return `fee-reminder:${id}`;
+}
+
+export function parseAttachRef(ref: string | null | undefined): { kind: InvoiceKind; id: string; reminder?: true } | null {
+  const r = /^fee-reminder:(.+)$/.exec(ref ?? "");
+  if (r) return isInvoiceId(r[1]) ? { kind: "fee", id: r[1], reminder: true } : null;
   const m = /^([a-z]+)-invoice:(.+)$/.exec(ref ?? "");
   return m && isInvoiceKind(m[1]) && isInvoiceId(m[2]) ? { kind: m[1], id: m[2] } : null;
 }

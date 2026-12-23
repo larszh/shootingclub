@@ -1024,7 +1024,7 @@ model MailMessage {
   replyTo   String?
   subject   String
   html      String    @db.MediumText
-  attachRef String? // Anhang, beim Versand erzeugt: "fee-invoice:<id>" | "booking-invoice:<id>" | "ammo-invoice:<id>"
+  attachRef String? // Anhang, beim Versand erzeugt: "fee-invoice:<id>" | "fee-reminder:<id>" | "booking-invoice:<id>" | "ammo-invoice:<id>"
   text      String    @db.MediumText
   status    String    @default("QUEUED") // QUEUED | SENDING | SENT | FAILED | SKIPPED
   attempts  Int       @default(0)

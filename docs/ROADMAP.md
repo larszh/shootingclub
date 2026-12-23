@@ -98,7 +98,6 @@ Details im README.
 - **E2E-Tests** mit Playwright (`docs/TESTING.md`), eigener GitHub-Workflow.
 - **Offen aus Welle F**:
   - Der vorgeschlagene Schusswert rechnet mit gleich breiten Ringen und dem Schussmittelpunkt (ohne Kaliber); angekratzte Ringe von Hand korrigieren.
-  - Mahnungen hängen die normale Rechnung an, keine eigene Mahnversion.
   - Noch Deutsch: Fehlertexte beim CSV-Import der Kursteilnehmenden, Antworten von `/api/documents`, gespeicherte Protokolltexte.
 
 ## Nächste Wellen

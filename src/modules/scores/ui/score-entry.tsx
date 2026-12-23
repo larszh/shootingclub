@@ -93,6 +93,7 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
   /** Schuss, dessen Wert gerade korrigiert wird (nur Ringwertung) */
   const [edit, setEdit] = useState<{ cell: string; index: number } | null>(null);
   const entryMode = useEntryMode();
+  const entryArea = useRef<HTMLDivElement>(null);
   /** Lokaler Stand ist geladen: erst danach fremde Änderungen übernehmen */
   const [ready, setReady] = useState(false);
   const [pending, start] = useTransition();
@@ -680,14 +681,19 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
               <Button type="button" variant="ghost" size="sm" className="h-11 shrink-0" onClick={() => { setDecimalBuffer(""); setEdit(null); }}>{t("shooting.hits.cancel")}</Button>
             </div>
           ) : ringMode ? (
-            <Segmented label={t("shooting.hits.modeLabel")} className="mb-3 [&_button]:h-11" value={entryMode} onChange={(m) => { setDecimalBuffer(""); setEntryMode(m); }}
+            <Segmented label={t("shooting.hits.modeLabel")} className="mb-3 [&_button]:h-11" value={entryMode} onChange={(m) => {
+              setDecimalBuffer("");
+              setEntryMode(m);
+              // Auf dem Handy läge die Scheibe sonst unter der Navigation.
+              if (m === "target") requestAnimationFrame(() => entryArea.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
+            }}
               options={[
                 { value: "keypad", label: t("shooting.hits.modeKeypad"), icon: <Grid3x3 className="h-4 w-4" aria-hidden /> },
                 { value: "target", label: t("shooting.hits.modeTarget"), icon: <Crosshair className="h-4 w-4" aria-hidden /> },
               ]} />
           ) : null}
           {showTarget ? (
-            <div className="space-y-3">
+            <div ref={entryArea} className="space-y-3">
               <TargetEntry key={activeCell} maxPerShot={stage.maxPerShot} decimal={decimal} hits={entry.hits ?? NO_HITS} full={currentFired.length >= stage.shots} locale={locale}
                 onPlace={(value, hit) => { tap(); addShot(value, hit); }} />
               <Key onClick={undo} disabled={current.length === 0} variant="secondary" className="w-full"><Delete className="h-5 w-5" /> {t("shooting.entry.undo")}</Key>

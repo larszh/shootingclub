@@ -17,7 +17,7 @@ import { dueDateInDays } from "./dates";
 import { backfillHouseholdInvoiceMembers, feeInvoicesToCreate, householdInvoiceCovering, householdMemberAuditRows, householdMemberRows, type FeeSnapshot } from "./fee-run";
 import { audit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
-import { invoiceAttachRef } from "@/lib/pdf/attachment";
+import { feeReminderAttachRef, invoiceAttachRef } from "@/lib/pdf/attachment";
 import { formatDate, formatMoneyLocale, getT } from "@/lib/i18n/core";
 import { getRequestLocale, getTenantLocale } from "@/lib/i18n";
 import { recordAccountingEvent } from "@/modules/accounting/events";
@@ -59,7 +59,7 @@ async function notifyFeeInvoices(rows: InvoiceNoticeRow[], kind: "issued" | "rem
         vars,
         localeVars,
       },
-      attachRef: invoiceAttachRef("fee", inv.id),
+      attachRef: kind === "issued" ? invoiceAttachRef("fee", inv.id) : feeReminderAttachRef(inv.id),
       dedupeKey: kind === "issued" ? `fee-invoice:${inv.id}` : `fee-reminder:${inv.id}:${today}`,
     });
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import dict from "@/lib/i18n/extra/invoice-pdf";
 import { formatMoneyLocale } from "@/lib/i18n/core";
-import { invoiceAttachRef, invoiceFromPrintHref, invoicePdfFilename, invoicePdfPath, isInvoiceId, isInvoiceKind, parseAttachRef, shouldAttachInvoice } from "./attachment";
+import { feeReminderAttachRef, invoiceAttachRef, invoiceFromPrintHref, invoicePdfFilename, invoicePdfPath, isInvoiceId, isInvoiceKind, parseAttachRef, shouldAttachInvoice } from "./attachment";
 import { toWinAnsi, toWinAnsiLine } from "./sanitize";
 
 describe("toWinAnsi", () => {
@@ -48,7 +48,8 @@ describe("file name, path and attachRef", () => {
   it("round-trips the reference and rejects anything else", () => {
     for (const kind of ["fee", "booking", "ammo"] as const) expect(parseAttachRef(invoiceAttachRef(kind, "cmx123"))).toEqual({ kind, id: "cmx123" });
     expect(invoiceAttachRef("booking", "b1")).toBe("booking-invoice:b1");
-    for (const bad of [null, undefined, "", "fee-invoice:", "file-invoice:x", "fee-invoice:../x", "fee-invoice:a b", "fee:x"]) expect(parseAttachRef(bad)).toBeNull();
+    expect(parseAttachRef(feeReminderAttachRef("cmx123"))).toEqual({ kind: "fee", id: "cmx123", reminder: true });
+    for (const bad of [null, undefined, "", "fee-reminder:../x", "fee-invoice:", "file-invoice:x", "fee-invoice:../x", "fee-invoice:a b", "fee:x"]) expect(parseAttachRef(bad)).toBeNull();
     expect(isInvoiceKind("fee")).toBe(true);
     expect(isInvoiceKind("constructor")).toBe(false);
     expect(isInvoiceId("a/b")).toBe(false);

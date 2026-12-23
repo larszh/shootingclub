@@ -33,7 +33,7 @@ export function splitMemberAddress(memberAddress: string | null) {
  * Baut die Druckdaten einer Beitragsrechnung (optional als Zahlungserinnerung).
  * Bei QR-IBAN erhält eine offene Rechnung ohne Referenz jetzt eine (wird gespeichert).
  */
-export async function buildFeeInvoiceDocument(inv: Inv, tenantId: string, tenantName: string, opts?: { reminder?: boolean; profile?: BillingProfileView; locale?: string }): Promise<InvoiceDocumentData> {
+export async function buildFeeInvoiceDocument(inv: Inv, tenantId: string, tenantName: string, opts?: { reminder?: boolean; /** Beginn der neuen Frist, sonst heute */ remindedAt?: Date; profile?: BillingProfileView; locale?: string }): Promise<InvoiceDocumentData> {
   const profile = opts?.profile ?? (await getBillingProfile(tenantId, tenantName));
   // Rechnungen erscheinen in der Vereinssprache (Tenant.defaultLocale).
   const locale = opts?.locale ?? (await getTenantLocale(tenantId));
@@ -61,7 +61,7 @@ export async function buildFeeInvoiceDocument(inv: Inv, tenantId: string, tenant
     title,
     number: inv.number,
     issuedAt: inv.issuedAt,
-    dueAt: opts?.reminder ? dueDateInDays(14) : inv.dueAt,
+    dueAt: opts?.reminder ? dueDateInDays(14, opts.remindedAt) : inv.dueAt,
     status: inv.status,
     currency: inv.currency,
     payee: creditor,

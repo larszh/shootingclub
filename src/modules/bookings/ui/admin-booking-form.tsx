@@ -13,6 +13,7 @@ import { PersonsStepper } from "./persons-stepper";
 import { Avatar } from "@/components/avatar";
 import { Alert, Card, Field, Input } from "@/components/ui";
 import { SubmitButton, Spinner } from "@/components/ui/form";
+import type { ActionResult } from "@/lib/action-result";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +51,6 @@ export function AdminBookingForm({ members, resources, durationOptions, currency
 }) {
   const t = useT();
   const locale = useLocale();
-  const [state, action] = useActionState(adminCreateBookingAction, null);
   const optionsFor = (rid: string) => resources.find((r) => r.id === rid)?.durationOptions ?? durationOptions;
   const maxFor = (rid: string) => {
     const r = resources.find((x) => x.id === rid);
@@ -80,9 +80,15 @@ export function AdminBookingForm({ members, resources, durationOptions, currency
     if (id !== requestId.current) return;
     setSlots(r.slots);
     setSlotError(r.error ?? null);
-      setWindowInfo(r);
+    setWindowInfo(r);
     setTime((t) => (t && r.slots.some((x) => x.time === t && x.available) ? t : null));
   });
+  const [state, action] = useActionState(async (prev: ActionResult | null, formData: FormData) => {
+    const r = await adminCreateBookingAction(prev, formData);
+    // Abgelehnt (belegt, Preis geändert …): Zeiten und Preise auf den neuesten Stand bringen.
+    if (r && !r.ok) load(sel);
+    return r;
+  }, null);
   // Preisregeln hängen vom Mitglied ab: Preise neu laden, die gewählte Zeit bleibt.
   const pickMember = (id: string) => {
     setUserId(id);
@@ -140,6 +146,7 @@ export function AdminBookingForm({ members, resources, durationOptions, currency
       <input type="hidden" name="durationMinutes" value={sel.duration} />
       <input type="hidden" name="persons" value={sel.persons} />
       <input type="hidden" name="payment" value={payment} />
+      {selected ? <input type="hidden" name="expectedTotalCents" value={selected.totalCents} /> : null}
 
       <section className="animate-rise">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-3 mb-2">{t("adm1.bk.form.stepWho")}</h2>

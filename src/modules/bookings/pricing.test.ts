@@ -66,7 +66,7 @@ describe("quotePrice", () => {
     expect(quotePrice(option, inHours(-1), settings, 2, now).discountCents).toBe(0);
   });
 
-  it("rundet Rabatte auf Rappen und gibt nie einen negativen Betrag", () => {
+  it("rundet Rabatte auf 5 Rappen und gibt nie einen negativen Betrag", () => {
     const q = quotePrice({ minutes: 30, priceCents: 999 }, inHours(1), { lastMinuteDiscountPercent: 33, lastMinuteWindowHours: 2 }, 1, now);
     expect(q.discountCents).toBe(330);
     expect(q.totalCents).toBe(669);

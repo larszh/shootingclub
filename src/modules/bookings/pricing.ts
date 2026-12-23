@@ -1,6 +1,6 @@
 import { formatNumberL, type TFunction } from "@/lib/i18n/core";
 import type { DurationOption } from "./types";
-import { applyPriceRuleCents, findPriceRule, type Booker, type PriceRule, type RuleEffect } from "./price-rules";
+import { applyPriceRuleCents, findPriceRule, roundTo5, type Booker, type PriceRule, type RuleEffect } from "./price-rules";
 
 export type PricingSettings = { lastMinuteDiscountPercent: number; lastMinuteWindowHours: number; personPricing?: boolean };
 
@@ -71,7 +71,7 @@ export function quotePrice(option: DurationOption, startsAt: Date, settings: Pri
     const hoursAhead = (startsAt.getTime() - now.getTime()) / 3_600_000;
     // Nur für kommende Termine: rückwirkend erfasste Buchungen (Verwaltung) sind nicht «spontan».
     if (hoursAhead >= 0 && hoursAhead <= settings.lastMinuteWindowHours) {
-      discount = Math.round((base * settings.lastMinuteDiscountPercent) / 100);
+      discount = Math.min(base, roundTo5((base * settings.lastMinuteDiscountPercent) / 100));
       reason = `Spontan-Rabatt ${settings.lastMinuteDiscountPercent}%`;
     }
   }

@@ -70,9 +70,14 @@ export function findPriceRule<T extends PriceRule>(rules: readonly T[], ctx: Pri
   return [...rules].sort((a, b) => a.sortOrder - b.sortOrder).find((r) => ruleMatches(r, ctx)) ?? null;
 }
 
-/** Grundpreis nach der Regel, in ganzen Rappen und nie negativ. */
+/** Auf 5 Rappen runden (kleinste Münze, sonst nicht bar zahlbar). */
+export function roundTo5(cents: number) {
+  return Math.round(cents / 5) * 5;
+}
+
+/** Grundpreis nach der Regel, Prozente auf 5 Rappen gerundet, nie negativ. */
 export function applyPriceRuleCents(baseCents: number, rule: RuleEffect): number {
-  const cents = rule.kind === "FIXED" ? rule.value : Math.round((baseCents * rule.value) / 100);
+  const cents = rule.kind === "FIXED" ? rule.value : roundTo5((baseCents * rule.value) / 100);
   return Number.isFinite(cents) ? Math.max(0, Math.round(cents)) : Math.max(0, baseCents);
 }
 
