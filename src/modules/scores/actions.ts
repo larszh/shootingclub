@@ -8,6 +8,7 @@ import { requireModule, requirePermission, requireSuperAdmin } from "@/lib/tenan
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { programInputSchema, type ProgramInput } from "./types";
 import type { Hits } from "./hits";
+import type { StoredStage } from "./save-decision";
 import { createMatchCore, saveStageResultCore, setMatchStatusCore, type SaveStageResultInput } from "./sync";
 import { passRuleChanged, recomputeProgramPasses } from "./pass-recompute";
 
@@ -180,18 +181,23 @@ async function loadEditableMatch(matchId: string) {
   return { ok: true as const, ctx, match: m, isCreator };
 }
 
+export type SaveStageResultResponse =
+  | { ok: true; data: { total: number; /** Vom Server nicht übernommen (neuerer Stand gespeichert) */ ignored: boolean; current: StoredStage } }
+  | { ok: false; error: string; code: string; /** Bei Konflikt: gespeicherter Stand */ current?: StoredStage };
+
 /**
- * Serie speichern. `clientUpdatedAt` (ms, Gerätezeit) aktiviert last-write-wins: ältere
- * Änderungen als die gespeicherte werden ignoriert. Gemeinsame Logik mit der Offline-Synchronisierung.
+ * Serie speichern. `base` = Serverstand, auf dem die Eingabe aufbaut: hat jemand anders die Serie
+ * inzwischen geändert, wird nichts überschrieben, sondern der gespeicherte Stand gemeldet (code
+ * «conflict»). Gemeinsame Logik mit der Offline-Synchronisierung.
  */
-export async function saveStageResultAction(input: { matchId: string; participantId: string; stageIndex: number; shots: number[]; /** Trefferlagen parallel zu shots; fehlt = keine Angabe */ hits?: Hits | null; clientUpdatedAt?: number }): Promise<ActionResult<{ total: number }>> {
+export async function saveStageResultAction(input: { matchId: string; participantId: string; stageIndex: number; shots: number[]; /** Trefferlagen parallel zu shots; fehlt = keine Angabe */ hits?: Hits | null; base?: number[]; sent?: number[][]; clientUpdatedAt?: number }): Promise<SaveStageResultResponse> {
   const ctx = await requireModule("scores");
   const res = await saveStageResultCore(
     { userId: ctx.user.id, tenantId: ctx.tenant.id, can: ctx.can },
-    { matchId: input.matchId, participantKey: input.participantId, stageIndex: input.stageIndex, shots: input.shots, hits: input.hits as SaveStageResultInput["hits"], clientUpdatedAt: input.clientUpdatedAt },
+    { matchId: input.matchId, participantKey: input.participantId, stageIndex: input.stageIndex, shots: input.shots, hits: input.hits as SaveStageResultInput["hits"], base: input.base, sent: input.sent, clientUpdatedAt: input.clientUpdatedAt },
   );
-  if (!res.ok) return fail(res.error);
-  return ok({ total: res.total });
+  if (!res.ok) return { ok: false, error: res.error, code: res.code, current: res.current };
+  return { ok: true, data: { total: res.total, ignored: res.ignored, current: res.current } };
 }
 
 /** Status setzen, mit derselben last-write-wins-Logik wie die Offline-Synchronisierung (ohne Gerätezeit: jetzt). */

@@ -21,6 +21,23 @@ const rows: Record<string, Row> = {
   "shooting.hits.cancel": ["Abbrechen", "Annuler", "Annulla", "Cancel"],
   "shooting.hits.live": ["Neue Resultate der anderen erscheinen automatisch.", "Les nouveaux résultats des autres s’affichent automatiquement.", "I nuovi risultati degli altri appaiono automaticamente.", "New results from the others appear automatically."],
 
+  "shooting.hits.editChanged": ["Diese Serie wurde gerade geändert. Bitte den Schuss nochmals antippen.", "Cette série vient d’être modifiée. Touche à nouveau le coup à corriger.", "Questa serie è appena stata modificata. Tocca di nuovo il colpo da correggere.", "This series has just been changed. Please tap the shot again."],
+  "shooting.hits.ok": ["Verstanden", "Compris", "Capito", "Got it"],
+
+  // Konflikt: dieselbe Serie auf zwei Geräten geändert
+  "shooting.conflict.title": ["Auf einem anderen Gerät wurde diese Serie geändert.", "Cette série a été modifiée sur un autre appareil.", "Questa serie è stata modificata su un altro dispositivo.", "This series was changed on another device."],
+  "shooting.conflict.stored": ["Gespeicherter Stand", "État enregistré", "Stato salvato", "Saved version"],
+  "shooting.conflict.mine": ["Deine Eingabe (noch nicht gespeichert)", "Ta saisie (pas encore enregistrée)", "Il tuo inserimento (non ancora salvato)", "Your entry (not saved yet)"],
+  "shooting.conflict.total": ["Total {total}", "Total {total}", "Totale {total}", "{total} in total"],
+  "shooting.conflict.empty": ["keine Schüsse", "aucun coup", "nessun colpo", "no shots"],
+  "shooting.conflict.positions.one": ["{n} mit Lage", "{n} avec position", "{n} con posizione", "{n} with position"],
+  "shooting.conflict.positions.other": ["{n} mit Lage", "{n} avec position", "{n} con posizione", "{n} with position"],
+  "shooting.conflict.hint": ["Es gilt nur einer der beiden Stände. Fehlende Schüsse danach von Hand ergänzen.", "Un seul des deux états est retenu. Ajoute ensuite les coups manquants à la main.", "Vale solo uno dei due stati. Aggiungi poi a mano i colpi mancanti.", "Only one of the two versions is kept. Add missing shots by hand afterwards."],
+  "shooting.conflict.useStored": ["Gespeicherten Stand übernehmen", "Reprendre l’état enregistré", "Riprendi lo stato salvato", "Use the saved version"],
+  "shooting.conflict.useMine": ["Meine Eingabe übernehmen", "Reprendre ma saisie", "Riprendi il mio inserimento", "Use my entry"],
+  "shooting.conflict.jump": ["Entscheidung nötig: {name}, {stage}", "Décision nécessaire : {name}, {stage}", "Decisione necessaria: {name}, {stage}", "Decision needed: {name}, {stage}"],
+  "shooting.err.stageConflict": ["Auf einem anderen Gerät wurde diese Serie geändert.", "Cette série a été modifiée sur un autre appareil.", "Questa serie è stata modificata su un altro dispositivo.", "This series was changed on another device."],
+
   // Auswertung
   "shooting.hits.title": ["Trefferbild", "Groupement", "Rosata", "Shot pattern"],
   "shooting.hits.titleOf": ["Trefferbild · {name}", "Groupement · {name}", "Rosata · {name}", "Shot pattern · {name}"],

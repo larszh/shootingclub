@@ -1,14 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = { id: string; shotsJson: string; hitsJson: string | null; total: number; clientUpdatedAt: Date | null };
-const state = vi.hoisted(() => ({ row: null as unknown, mode: "RINGS_INT", raceRow: null as unknown }));
+const state = vi.hoisted(() => ({ row: null as unknown, mode: "RINGS_INT", locked: false }));
 
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("@/lib/audit", () => ({ audit: async () => undefined }));
 vi.mock("@/lib/db", () => {
   const row = () => state.row as Row | null;
-  return {
-    db: {
+  const db = {
+      $transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
+        state.locked = true;
+        try {
+          return await fn(db);
+        } finally {
+          state.locked = false;
+        }
+      },
+      $queryRaw: async (_: unknown, id: string) => [{ isOfficial: id === "p2" ? 1 : 0 }],
       match: {
         findUnique: async () => ({
           id: "m1", tenantId: "t1", status: "OPEN", createdById: "u1",
@@ -16,29 +24,28 @@ vi.mock("@/lib/db", () => {
           program: { scoringMode: state.mode, officialKind: null, stagesJson: JSON.stringify([{ name: "S", distanceM: 10, shots: 5, maxPerShot: 10 }]) },
         }),
       },
+      tenantModule: { findFirst: async () => null },
       matchParticipant: { findMany: async () => [] },
       matchResult: {
-        findUnique: async () => row(),
+        // Lesen und Schreiben nur unter der Zeilensperre
+        findUnique: async () => {
+          expect(state.locked).toBe(true);
+          return row();
+        },
         create: async ({ data }: { data: Row }) => {
-          if (state.raceRow) {
-            state.row = state.raceRow;
-            state.raceRow = null;
-            throw Object.assign(new Error("unique"), { code: "P2002" });
-          }
+          expect(state.locked).toBe(true);
           state.row = { ...data, id: "r1" };
         },
-        updateMany: async ({ where, data }: { where: { OR: [unknown, { clientUpdatedAt: { lte: Date } }] }; data: Partial<Row> }) => {
-          const cur = row()!;
-          if (cur.clientUpdatedAt && cur.clientUpdatedAt > where.OR[1].clientUpdatedAt.lte) return { count: 0 };
-          state.row = { ...cur, ...data };
-          return { count: 1 };
+        update: async ({ data }: { data: Partial<Row> }) => {
+          expect(state.locked).toBe(true);
+          state.row = { ...row()!, ...data };
         },
       },
-    },
   };
+  return { db };
 });
 
-import { saveStageResultCore, type SaveStageResultInput } from "./sync";
+import { processSyncOps, saveStageResultCore, type SaveStageResultInput } from "./sync";
 
 const actor = { userId: "u1", tenantId: "t1", can: () => false };
 const T = Date.UTC(2026, 11, 1);
@@ -52,7 +59,6 @@ const stored = () => {
 describe("saveStageResultCore: Trefferlage", () => {
   beforeEach(() => {
     state.row = null;
-    state.raceRow = null;
     state.mode = "RINGS_INT";
   });
 
@@ -92,16 +98,67 @@ describe("saveStageResultCore: Trefferlage", () => {
     expect(stored()).toEqual({ shots: [10], hits: [[0, 0]] });
   });
 
-  it("gleichzeitig angelegt: der gespeicherte Stand zählt mit", async () => {
-    state.raceRow = { id: "r9", shotsJson: "[10]", hitsJson: "[[0,0]]", total: 10, clientUpdatedAt: new Date(T - 5) };
-    expect((await save({ shots: [10, 9] })).ok).toBe(true);
-    expect(stored()).toEqual({ shots: [10, 9], hits: [[0, 0], null] });
-  });
-
   it("keine Lage bei Treffer/Fehler; amtlich bestätigte Resultate bleiben gesperrt", async () => {
     state.mode = "HITS";
     await save({ shots: [1], hits: [[0, 0]] });
     expect(stored().hits).toBeNull();
     expect(await save({ participantKey: "p2", shots: [1], hits: [[0, 0]] })).toMatchObject({ ok: false, code: "official_locked" });
+  });
+});
+
+describe("saveStageResultCore: gleiche Serie auf zwei Geräten", () => {
+  beforeEach(() => {
+    state.row = null;
+    state.mode = "RINGS_INT";
+  });
+
+  it("veralteter Ausgangsstand: nichts überschrieben, gespeicherter Stand geht zurück", async () => {
+    await save({ shots: [9, 8, 7], base: [] });
+    const r = await save({ shots: [10], base: [], hits: [[0, 0]] }, T + 60_000);
+    expect(r).toMatchObject({ ok: false, code: "conflict", retry: false, current: { shots: [9, 8, 7], hits: null } });
+    expect(stored().shots).toEqual([9, 8, 7]);
+  });
+
+  it("passender Ausgangsstand: gespeichert, auch wenn die Uhr des Geräts nachgeht", async () => {
+    await save({ shots: [9, 8, 7], base: [] }, T + 180_000);
+    expect(await save({ shots: [9, 8, 7, 5], base: [9, 8, 7] }, T)).toMatchObject({ ok: true, ignored: false, total: 29 });
+    expect(stored().shots).toEqual([9, 8, 7, 5]);
+    // Zeitstempel geht nie zurück
+    expect((state.row as Row).clientUpdatedAt).toEqual(new Date(T + 180_000));
+  });
+
+  it("Wiederholung nach verlorener Antwort ist in Ordnung, auch mit weiterem Schuss", async () => {
+    await save({ shots: [9], base: [] });
+    expect(await save({ shots: [9], base: [] })).toMatchObject({ ok: true, ignored: false });
+    expect(await save({ shots: [9, 8], base: [], sent: [[9]] })).toMatchObject({ ok: true });
+    expect(stored().shots).toEqual([9, 8]);
+  });
+
+  it("Entscheid «meine Eingabe» fängt eine dritte Änderung ab", async () => {
+    await save({ shots: [9, 8, 7], base: [] });
+    await save({ shots: [9, 8, 7, 6], base: [9, 8, 7] });
+    expect(await save({ shots: [10], base: [9, 8, 7] })).toMatchObject({ ok: false, code: "conflict", current: { shots: [9, 8, 7, 6] } });
+    expect(await save({ shots: [10], base: [9, 8, 7, 6] })).toMatchObject({ ok: true });
+    expect(stored().shots).toEqual([10]);
+  });
+
+  it("ohne Ausgangsstand wie bisher; Übergangenes meldet den gespeicherten Stand", async () => {
+    await save({ shots: [9, 8, 7] }, T + 10);
+    expect(await save({ shots: [10] }, T + 20)).toMatchObject({ ok: true, ignored: false });
+    expect(await save({ shots: [5] }, T)).toMatchObject({ ok: true, ignored: true, current: { shots: [10] } });
+  });
+});
+
+describe("processSyncOps: Abschluss wartet auf den Entscheid", () => {
+  it("Konflikt und Abschluss im selben Paket: Durchgang bleibt offen", async () => {
+    state.row = { id: "r1", shotsJson: "[9]", hitsJson: null, total: 9, clientUpdatedAt: new Date(T) };
+    const user = { id: "u1", isSuperAdmin: false, memberships: [{ tenantId: "t1", role: "MEMBER" }] } as never;
+    const op = { tenantId: "t1", userId: "u1" };
+    const res = await processSyncOps(user, [
+      { ...op, id: "a", type: "saveStageResult", payload: { matchId: "m1", participantKey: "p1", stageIndex: 0, shots: [10], base: [], clientUpdatedAt: T } },
+      { ...op, id: "b", type: "setMatchStatus", payload: { matchId: "m1", status: "FINISHED", clientUpdatedAt: T } },
+    ]);
+    expect(res[0]).toMatchObject({ ok: false, code: "conflict", retry: false, current: { shots: [9] } });
+    expect(res[1]).toMatchObject({ ok: false, code: "pending_conflict", retry: true });
   });
 });

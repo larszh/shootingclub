@@ -119,6 +119,7 @@ const SCORE_ERRORS: Record<string, string> = {
   "Gehört zu einem anderen Konto": "otherAccount",
   "Serverfehler, wird erneut versucht": "server",
   "Client-ID fehlt": "clientIdMissing",
+  "Auf einem anderen Gerät wurde diese Serie geändert.": "stageConflict",
   "Der Durchgang enthält amtlich bestätigte Resultate. Bitte zuerst die Bestätigungen aufheben (Schützenmeister).": "deleteOfficial",
 };
 

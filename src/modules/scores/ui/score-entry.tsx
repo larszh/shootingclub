@@ -13,18 +13,24 @@ import { Segmented } from "@/components/ui/controls";
 import { Avatar } from "@/components/avatar";
 import { cn, formatScore } from "@/lib/utils";
 import { useSyncEvents, useSyncStatus } from "@/lib/offline/hooks";
-import { requestFlush } from "@/lib/offline/outbox";
-import { discardMatch, getMatchEntry, hitsFromView, recordShots, recordStatus, shotsFromView, upsertServerView } from "@/lib/offline/store";
+import { flushOutbox, requestFlush } from "@/lib/offline/outbox";
+import { ignoredConflict, nextPending, rebasePending, type SeriesPending } from "@/lib/offline/series-op";
+import { sameShots, sameStage, type StoredStage } from "@/modules/scores/save-decision";
+import { discardMatch, getMatchEntry, hitsFromView, listCellOps, recordShots, recordStatus, resolveConflict, shotsFromView, upsertServerView } from "@/lib/offline/store";
 import { cellKey, type ScoreMatch, type SyncEvent } from "@/lib/offline/types";
 import { StageTimer } from "./stage-timer";
 import { formatZonePoints } from "./zone-legend";
 import { HitPatternCard } from "./hit-pattern";
+import { StageConflictCard } from "./stage-conflict";
 import { TargetEntry } from "./target-entry";
 import { setEntryMode, useEntryMode } from "./entry-mode";
 import { getT, type Locale } from "@/lib/i18n/core";
 import { positionText, scoreErrorText, tCount } from "./labels";
 
 type CellState = Record<string, number>;
+/** opKey null = Direkt-Speicherung ohne IndexedDB */
+type CellConflict = { opKey: string | null; stored: StoredStage; mine: StoredStage };
+type DirectItem = SeriesPending & { participantId: string; stageIndex: number; hits: Hits | null; ts: number };
 
 function omit<T extends Record<string, unknown>>(obj: T, key: string): T {
   if (!(key in obj)) return obj;
@@ -91,7 +97,9 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
   const [notice, setNotice] = useState<string | null>(null);
   const [decimalBuffer, setDecimalBuffer] = useState("");
   /** Schuss, dessen Wert gerade korrigiert wird (nur Ringwertung) */
-  const [edit, setEdit] = useState<{ cell: string; index: number } | null>(null);
+  const [edit, setEdit] = useState<{ cell: string; index: number; /** Serie beim Öffnen: ändert sie sich, gilt die Auswahl nicht mehr */ shots: number[] } | null>(null);
+  /** Serien, die auf einem anderen Gerät geändert wurden: gespeicherter Stand und eigene Eingabe */
+  const [conflicts, setConflicts] = useState<Record<string, CellConflict>>({});
   const entryMode = useEntryMode();
   const entryArea = useRef<HTMLDivElement>(null);
   /** Lokaler Stand ist geladen: erst danach fremde Änderungen übernehmen */
@@ -122,7 +130,8 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
   );
   const directTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   /** Fallback ohne IndexedDB: noch nicht bestätigte Direkt-Speicherungen pro Zelle */
-  const directPending = useRef<Record<string, { participantId: string; stageIndex: number; list: number[]; hits: Hits | null; ts: number }>>({});
+  const directPending = useRef<Record<string, DirectItem>>({});
+  const directConflicts = useRef<Record<string, DirectItem>>({});
   const statusListener = useRef(onStatusChange);
   useEffect(() => {
     statusListener.current = onStatusChange;
@@ -150,7 +159,11 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
   const currentPenalties = current.filter((v) => stagePenalties.has(v));
   const ringMode = supportsHits(mode);
   const entry: StageEntry = { shots: current, hits: (cells.hits[activeP]?.[activeS] ?? null) as StageEntry["hits"] };
-  const editIndex = edit && edit.cell === cellKey(activeP, activeS) && edit.index < current.length ? edit.index : null;
+  const editHere = edit?.cell === cellKey(activeP, activeS) ? edit : null;
+  /** Serie wurde während der Korrektur von aussen geändert: die Nummer könnte jetzt ein anderer Schuss sein */
+  const editChanged = !!editHere && !sameShots(editHere.shots, current);
+  const editIndex = editHere && !editChanged ? editHere.index : null;
+  const conflict = conflicts[cellKey(activeP, activeS)];
   /** Abgegebene Schüsse (ohne Strafen) einer Serie eines Teilnehmers */
   const firedIn = (pid: string, i: number) => firedShots(stages[i]!, shots[pid]?.[i] ?? [], mode);
   const participant = match.participants.find((p) => p.id === activeP)!;
@@ -158,12 +171,41 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
   const locked = !!lockedParticipantIds?.includes(activeP);
   const ctx = useMemo(() => ({ storageKey, view: match, tenantId, userId }), [storageKey, match, tenantId, userId]);
 
+  /** Eine Serie auf einen Stand setzen, der nicht aus dieser Eingabe kommt */
+  const putCell = useCallback(
+    (pid: string, sIdx: number, stage: StoredStage) =>
+      setCells((c) => {
+        if (!c.shots[pid] || sameStage({ shots: c.shots[pid]![sIdx] ?? [], hits: c.hits[pid]?.[sIdx] ?? null }, stage)) return c;
+        return {
+          shots: { ...c.shots, [pid]: stages.map((_, i) => (i === sIdx ? stage.shots : (c.shots[pid]?.[i] ?? []))) },
+          hits: { ...c.hits, [pid]: stages.map((_, i) => (i === sIdx ? stage.hits : (c.hits[pid]?.[i] ?? null))) },
+        };
+      }),
+    [stages],
+  );
+  /** Serverstand übernehmen: alle Spuren der eigenen Eingabe entfernen, damit sie nie mehr mitgeschickt wird */
+  const takeServer = useCallback(
+    (pid: string, sIdx: number, stage: StoredStage) => {
+      const ck = cellKey(pid, sIdx);
+      touched.current.delete(ck);
+      lastChange.current[ck] = Date.now();
+      liveVersion.current = null;
+      updateDirty(omit(dirtyRef.current, ck));
+      setFailed((f) => omit(f, ck));
+      setConflicts((c) => omit(c, ck));
+      putCell(pid, sIdx, stage);
+      if (isServerMatch && navigator.onLine) router.refresh();
+    },
+    [isServerMatch, putCell, router, updateDirty],
+  );
+
   // Lokalen Stand laden (z.B. Seite aus dem Offline-Cache oder ungesicherte Eingaben nach Neuladen)
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const entry = isServerMatch && persistView ? await upsertServerView(match, tenantId, userId) : await getMatchEntry(storageKey);
+        const cellOps = await listCellOps(storageKey);
         if (cancelled || !entry || entry.serverId) return;
         setCells((prev) => {
           const next: LiveCells = { shots: {}, hits: {} };
@@ -176,6 +218,21 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
           return next;
         });
         updateDirty({ ...entry.dirty, ...dirtyRef.current });
+        // Abgelehnte und wartende Eingaben aus der Outbox wieder zeigen (sonst scheinbar endloses Speichern)
+        for (const op of cellOps) {
+          const ck = cellKey(op.participantKey, op.stageIndex);
+          if ((dirtyRef.current[ck] ?? 0) > op.ts) continue;
+          const mine: StoredStage = { shots: op.shots, hits: op.hits };
+          updateDirty({ ...dirtyRef.current, [ck]: op.ts });
+          putCell(op.participantKey, op.stageIndex, mine);
+          if (op.conflict) {
+            const stored = op.conflict;
+            setConflicts((c) => ({ ...c, [ck]: { opKey: op.opKey, stored, mine } }));
+          } else if (op.error !== null) {
+            const error = op.error || t("shooting.common.error");
+            setFailed((f) => ({ ...f, [ck]: error }));
+          }
+        }
         // Neue Ansicht: beim nächsten Abruf wieder den vollen Stand vergleichen
         liveVersion.current = null;
         statusPending.current = !!entry.statusDirty;
@@ -191,7 +248,7 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
     return () => {
       cancelled = true;
     };
-  }, [isServerMatch, persistView, match, stages, storageKey, tenantId, userId, updateDirty]);
+  }, [isServerMatch, persistView, match, stages, storageKey, tenantId, userId, updateDirty, putCell, t]);
 
   /** Direkt-Speicherung einer Zelle senden (ohne Verzögerung). */
   const sendDirect = useCallback(
@@ -200,24 +257,41 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
       if (!item || !match.id) return;
       clearTimeout(directTimers.current[ck]);
       delete directTimers.current[ck];
+      item.sentOnce = true;
+      const mine: StoredStage = { shots: item.shots, hits: item.hits };
+      /** Inzwischen durch eine neuere Eingabe ersetzt */
+      const newer = () => (directPending.current[ck] !== item ? directPending.current[ck] : undefined);
+      const refuse = (stored: StoredStage) => {
+        if (newer() || (dirtyRef.current[ck] ?? 0) > item.ts) return;
+        delete directPending.current[ck];
+        directConflicts.current[ck] = item;
+        setConflicts((c) => ({ ...c, [ck]: { opKey: null, stored, mine } }));
+      };
       try {
-        const res = await saveStageResultAction({ matchId: match.id, participantId: item.participantId, stageIndex: item.stageIndex, shots: item.list, hits: item.hits ?? undefined, clientUpdatedAt: item.ts });
+        const res = await saveStageResultAction({ matchId: match.id, participantId: item.participantId, stageIndex: item.stageIndex, shots: item.shots, hits: item.hits ?? undefined, base: item.origin?.shots, sent: item.sent, clientUpdatedAt: item.ts });
         if (res.ok) {
-          if (directPending.current[ck]?.ts === item.ts) delete directPending.current[ck];
+          const conflict = ignoredConflict(res.data, mine);
+          if (conflict) return refuse(conflict);
+          const next = newer();
+          if (next) directPending.current[ck] = Object.assign(next, rebasePending(next, res.data.current));
+          else delete directPending.current[ck];
           confirmCell(ck, item.ts);
+          if (dirtyRef.current[ck] === undefined) putCell(item.participantId, item.stageIndex, res.data.current);
           setFailed((f) => omit(f, ck));
           setSaved((s) => ({ ...s, [item.participantId]: true }));
           scheduleRefresh();
-        } else {
+        } else if (res.code === "conflict" && res.current) {
+          refuse(res.current);
+        } else if (!newer()) {
           // Dauerhafter Fehler (z.B. abgeschlossen, keine Berechtigung): nicht automatisch wiederholen
-          if (directPending.current[ck]?.ts === item.ts) delete directPending.current[ck];
+          delete directPending.current[ck];
           setFailed((f) => ({ ...f, [ck]: res.error }));
         }
       } catch {
         setFailed((f) => ({ ...f, [ck]: t("shooting.common.noConnection") }));
       }
     },
-    [match.id, confirmCell, scheduleRefresh, t],
+    [match.id, confirmCell, putCell, scheduleRefresh, t],
   );
 
   // Fallback ohne IndexedDB: beim Verlassen sofort senden, bei Wiederverbindung erneut versuchen,
@@ -247,6 +321,19 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
   // Bestätigungen und Fehler der Synchronisierung
   const onSyncEvent = useCallback(
     (ev: SyncEvent) => {
+      if (ev.type === "cell") {
+        // Anderer Tab, «Verwerfen» oder Entscheid im Sync-Panel
+        if (ev.key !== storageKey) return;
+        const stage: StoredStage = { shots: ev.shots, hits: ev.hits };
+        if (ev.dirtyAt === null) return takeServer(ev.participantKey, ev.stageIndex, stage);
+        const ck = cellKey(ev.participantKey, ev.stageIndex);
+        if ((dirtyRef.current[ck] ?? 0) > ev.dirtyAt) return;
+        lastChange.current[ck] = Date.now();
+        updateDirty({ ...dirtyRef.current, [ck]: ev.dirtyAt });
+        setFailed((f) => omit(f, ck));
+        setConflicts((c) => omit(c, ck));
+        return putCell(ev.participantKey, ev.stageIndex, stage);
+      }
       if (ev.type !== "acked" && ev.type !== "failed") return;
       const op = ev.op;
       if (op.originKey !== storageKey) return;
@@ -255,11 +342,16 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
         const ck = cellKey(pk, op.payload.stageIndex);
         if (ev.type === "acked") {
           confirmCell(ck, op.payload.clientUpdatedAt);
+          // Der Server kann Werte begrenzt oder Lagen ergänzt haben: ab hier gilt dessen Stand
+          if (ev.result.current && dirtyRef.current[ck] === undefined) putCell(pk, op.payload.stageIndex, ev.result.current);
           setFailed((f) => omit(f, ck));
           setSaved((s) => (s[pk] ? s : { ...s, [pk]: true }));
           scheduleRefresh();
-        } else {
-          setFailed((f) => ({ ...f, [ck]: ev.result.error ?? t("shooting.common.error") }));
+        } else if ((dirtyRef.current[ck] ?? 0) <= op.payload.clientUpdatedAt) {
+          // (sonst wartet schon eine neuere Eingabe, deren Antwort zählt)
+          const stored = ev.result.code === "conflict" ? ev.result.current : undefined;
+          if (stored) setConflicts((c) => ({ ...c, [ck]: { opKey: op.key, stored, mine: { shots: op.payload.shots, hits: op.payload.hits ?? null } } }));
+          else setFailed((f) => ({ ...f, [ck]: ev.result.error ?? t("shooting.common.error") }));
         }
       } else if (op.type === "setMatchStatus") {
         statusPending.current = false;
@@ -267,7 +359,7 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
         else if (isServerMatch) router.refresh();
       }
     },
-    [storageKey, isServerMatch, router, confirmCell, scheduleRefresh, t],
+    [storageKey, isServerMatch, router, confirmCell, putCell, scheduleRefresh, takeServer, t, updateDirty],
   );
   useSyncEvents(onSyncEvent);
 
@@ -344,22 +436,25 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
   }, [liveOn, match.id, applyLive]);
 
   /** Fallback ohne IndexedDB (z.B. gesperrter Speicher): direkt per Server Action speichern. */
-  const persistDirect = (participantId: string, stageIndex: number, list: number[], hits: Hits | null, ts: number) => {
+  const persistDirect = (participantId: string, stageIndex: number, list: number[], hits: Hits | null, ts: number, seen: StoredStage) => {
     if (!isServerMatch || !match.id) {
       setNotice(t("shooting.entry.localUnavailable"));
       return;
     }
     const ck = cellKey(participantId, stageIndex);
-    directPending.current[ck] = { participantId, stageIndex, list, hits, ts };
+    directPending.current[ck] = { participantId, stageIndex, shots: list, hits, ts, ...nextPending(directPending.current[ck], seen) };
     clearTimeout(directTimers.current[ck]);
     directTimers.current[ck] = setTimeout(() => void sendDirect(ck), 500);
   };
 
   const setCurrent = ({ shots: list, hits }: StageEntry) => {
-    const ts = clientNow();
     const pId = activeP;
     const sIdx = activeS;
     const ck = cellKey(pId, sIdx);
+    // Immer neuer als die letzte eigene Eingabe, auch bei verstellter Uhr oder zwei Tipps in derselben Millisekunde
+    const ts = Math.max(clientNow(), (dirtyRef.current[ck] ?? 0) + 1);
+    /** Was vor dieser Eingabe zu sehen war: Ausgangsstand für den Vergleich auf dem Server */
+    const seen: StoredStage = { shots: entry.shots, hits: entry.hits };
     touched.current.add(ck);
     lastChange.current[ck] = ts;
     setCells((c) => ({
@@ -369,13 +464,37 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
     updateDirty({ ...dirtyRef.current, [ck]: ts });
     setFailed((f) => omit(f, ck));
     // Write-through: sofort dauerhaft lokal speichern und Übertragung einreihen
-    recordShots(ctx, pId, sIdx, list, ts, hits)
+    recordShots(ctx, pId, sIdx, list, ts, hits, seen)
       .then(() => requestFlush())
-      .catch(() => persistDirect(pId, sIdx, list, hits, ts));
+      .catch(() => persistDirect(pId, sIdx, list, hits, ts, seen));
+  };
+
+  /** Konflikt entscheiden; «mine» sendet nochmals, mit dem eben gezeigten Stand als Ausgangsstand */
+  const decide = async (ck: string, choice: "server" | "mine") => {
+    const c = conflicts[ck];
+    if (!c) return;
+    if (c.opKey) {
+      try {
+        // Schon anderswo entschieden (z.B. im anderen Tab): Serverstand zeigen
+        if (!(await resolveConflict(c.opKey, choice))) takeServer(ck.slice(0, ck.lastIndexOf("|")), Number(ck.slice(ck.lastIndexOf("|") + 1)), c.stored);
+      } catch {
+        return setNotice(t("shooting.entry.localUnavailable"));
+      }
+      // Ein wartender Abschluss des Durchgangs geht jetzt mit
+      await flushOutbox({ force: true });
+      return;
+    }
+    const item = directConflicts.current[ck];
+    delete directConflicts.current[ck];
+    if (!item) return;
+    if (choice === "server") return takeServer(item.participantId, item.stageIndex, c.stored);
+    setConflicts((all) => omit(all, ck));
+    directPending.current[ck] = { ...item, origin: c.stored, sent: undefined, sentOnce: false };
+    await sendDirect(ck);
   };
 
   const addShot = (v: number, hit: Hit | null = null) => {
-    if (finished || locked) return;
+    if (finished || locked || conflict || editChanged) return;
     if (editIndex !== null) {
       // Wert korrigieren: die Lage auf der Scheibe bleibt
       setEdit(null);
@@ -396,7 +515,7 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
     }
   };
   const undo = () => {
-    if (finished || locked) return;
+    if (finished || locked || conflict || editChanged) return;
     if (decimal && decimalBuffer) return setDecimalBuffer("");
     if (editIndex !== null) return setEdit(null);
     if (current.length === 0) return;
@@ -527,13 +646,13 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
   /** Speicherstand pro Teilnehmer */
   const participantState = (pid: string): "failed" | "pending" | "saved" | null => {
     const prefix = `${pid}|`;
-    if (Object.keys(failed).some((k) => k.startsWith(prefix))) return "failed";
+    if ([...Object.keys(failed), ...Object.keys(conflicts)].some((k) => k.startsWith(prefix))) return "failed";
     if (Object.keys(dirty).some((k) => k.startsWith(prefix))) return "pending";
     return saved[pid] ? "saved" : null;
   };
   const activeCell = cellKey(activeP, activeS);
   /** Schuss antippen, um den Wert zu korrigieren */
-  const canEditShots = ringMode && !finished && !locked;
+  const canEditShots = ringMode && !finished && !locked && !conflict;
   /** Eingabe auf der Scheibe; beim Korrigieren immer das Tastenfeld */
   const showTarget = ringMode && entryMode === "target" && editIndex === null;
   /** Trefferbilder des gewählten Teilnehmers, je Serie mit mindestens einer Lage */
@@ -580,6 +699,17 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
         </div>
         {liveOn ? <p className="border-t border-line px-4 py-2 text-xs text-ink-3">{t("shooting.hits.live")}</p> : null}
       </Card>
+
+      {/* Konflikte in anderen Serien */}
+      {Object.keys(conflicts).filter((ck) => ck !== activeCell).map((ck) => {
+        const pid = ck.slice(0, ck.lastIndexOf("|"));
+        const sIdx = Number(ck.slice(ck.lastIndexOf("|") + 1));
+        return (
+          <Button key={ck} type="button" variant="secondary" className="h-auto min-h-11 w-full justify-start whitespace-normal py-2 text-left" onClick={() => { setActiveP(pid); setActiveS(sIdx); }}>
+            <AlertTriangle className="h-4 w-4 shrink-0 text-warn" aria-hidden /> {t("shooting.conflict.jump", { name: match.participants.find((p) => p.id === pid)?.name ?? "", stage: stages[sIdx]?.name ?? "" })}
+          </Button>
+        );
+      })}
 
       {/* Serien-Navigation */}
       <div className="animate-rise [animation-delay:60ms]">
@@ -631,7 +761,7 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
             if (canEditShots && v !== undefined) {
               return (
                 <button key={i} type="button" className={cn("press", chip)} aria-pressed={editing} aria-label={t("shooting.hits.editAria", { n: i + 1, value: formatScore(v, decimal) })}
-                  onClick={() => { setDecimalBuffer(""); setEdit(editing ? null : { cell: activeCell, index: i }); }}>
+                  onClick={() => { setDecimalBuffer(""); setEdit(editing ? null : { cell: activeCell, index: i, shots: current }); }}>
                   {editing && decimalBuffer ? decimalBuffer : formatScore(v, decimal)}
                 </button>
               );
@@ -658,7 +788,9 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
         ) : null}
         {canEditShots && current.length > 0 && editIndex === null ? <p className="mt-2 text-xs text-ink-3">{t("shooting.hits.editHint")}</p> : null}
         <div className="mt-2 min-h-4 text-[11px] text-ink-3 text-right" aria-live="polite">
-          {failed[activeCell] ? (
+          {conflict ? (
+            <span className="inline-flex items-center gap-1 text-accent"><AlertTriangle className="h-3 w-3" /> {t("shooting.entry.state.failed")}</span>
+          ) : failed[activeCell] ? (
             <span className="inline-flex items-center gap-1 text-accent"><AlertTriangle className="h-3 w-3" /> {t("shooting.entry.notSavedWith", { error: scoreErrorText(t, failed[activeCell]) })}</span>
           ) : dirty[activeCell] !== undefined ? (
             online ? <span className="inline-flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> {t("shooting.entry.saving")}</span>
@@ -669,11 +801,21 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
         </div>
       </Card>
 
+      {conflict ? <StageConflictCard key={JSON.stringify(conflict.stored)} title={`${participant.name} · ${stage.name}`} stage={stage} mode={mode} stored={conflict.stored} mine={conflict.mine} onDecide={(choice) => decide(activeCell, choice)} locale={locale} /> : null}
+      {!conflict && !finished && !locked && editChanged ? (
+        <Alert tone="warn">
+          <span className="flex items-center justify-between gap-3">
+            {t("shooting.hits.editChanged")}
+            <Button type="button" variant="secondary" size="sm" className="h-11 shrink-0" onClick={() => { setDecimalBuffer(""); setEdit(null); }}>{t("shooting.hits.ok")}</Button>
+          </span>
+        </Alert>
+      ) : null}
+
       {/* Eingabe */}
       {!finished && locked ? (
         <Alert tone="info" title={t("shooting.entry.lockedTitle")}>{t("shooting.entry.lockedText", { name: participant.name })}</Alert>
       ) : null}
-      {!finished && !locked ? (
+      {!finished && !locked && !conflict && !editChanged ? (
         <div className="animate-rise [animation-delay:180ms]">
           {editIndex !== null ? (
             <div className="mb-3 flex items-center justify-between gap-3 rounded-control bg-accent-soft px-3.5 py-1 text-sm">

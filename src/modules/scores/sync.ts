@@ -11,7 +11,8 @@ import type { ScoreMatch, SyncMapping, SyncOpResult } from "@/lib/offline/types"
 import { MAX_STAGE_PENALTIES, parseStages, sanitizeShots, stageEntryLimit, stageTotal, type ScoringMode } from "./types";
 import type { MatchView } from "./queries";
 import { participantTotals, totalsChanged } from "./totals";
-import { clampClientTime } from "./sync-time";
+import { decideSave, STAGE_CONFLICT_MSG, type StoredStage } from "./save-decision";
+import { clampClientTime, incomingWins } from "./sync-time";
 import { evaluatePass, type PassRule } from "./official";
 import { carryHits, fitHits, hitsToJson, isHit, parseHits, supportsHits, type Hits } from "./hits";
 
@@ -22,7 +23,7 @@ import { carryHits, fitHits, hitsToJson, isHit, parseHits, supportsHits, type Hi
 
 export type ScoreActor = { userId: string; tenantId: string; can: (perm: Permission) => boolean };
 
-type CoreFail = { ok: false; error: string; code: string; retry: boolean };
+type CoreFail = { ok: false; error: string; code: string; retry: boolean; /** Nur bei Konflikt: gespeicherter Stand der Serie */ current?: StoredStage };
 const coreFail = (error: string, code: string, retry = false): CoreFail => ({ ok: false, error, code, retry });
 
 // ---------------------------------------------------------------------------
@@ -55,6 +56,7 @@ const matchRefSchema = z
 const timestampSchema = z.union([z.number(), z.string(), z.date()]).optional();
 
 const MAX_ENTRIES = 200 + MAX_STAGE_PENALTIES;
+const MAX_SENT = 50;
 
 /** Trefferlagen parallel zu den Schüssen: gleiche Länge, je [x, y] im erlaubten Bereich oder null. Fehlt = keine Angabe. */
 const hitsSchema = z.array(z.unknown().refine((h) => h === null || isHit(h), "Ungültige Eingabe")).max(MAX_ENTRIES);
@@ -67,6 +69,10 @@ export const saveStageResultInputSchema = z.intersection(
       stageIndex: z.number().int().min(0).max(100),
       shots: z.array(z.number()).max(MAX_ENTRIES),
       hits: hitsSchema.nullish(),
+      /** Serverstand, auf dem die Eingabe aufbaut (fehlt bei älteren Apps: dann entscheidet der Zeitstempel) */
+      base: z.array(z.number()).max(MAX_ENTRIES).optional(),
+      /** Eigene, abgeschickte Zwischenstände ohne Bestätigung (verlorene Antwort), siehe save-decision.ts */
+      sent: z.array(z.array(z.number()).max(MAX_ENTRIES)).max(MAX_SENT).optional(),
       clientUpdatedAt: timestampSchema,
     })
     .refine((v) => !v.hits || v.hits.length === v.shots.length, "Ungültige Eingabe"),
@@ -276,9 +282,10 @@ export async function refreshOfficialPass(participantId: string, rule: PassRule)
 }
 
 // ---------------------------------------------------------------------------
-// Serie speichern (last-write-wins über clientUpdatedAt)
+// Serie speichern (Vergleich mit dem Ausgangsstand; ohne Angabe last-write-wins über clientUpdatedAt)
 // ---------------------------------------------------------------------------
 
+const OFFICIAL_LOCKED_MSG = "Amtlich bestätigtes Resultat: Änderungen nur durch den Schützenmeister (zuerst «Bestätigung aufheben»).";
 const TOTALS_ONLY_MSG = "Diese Serie wurde nur mit Total importiert und kann nicht bearbeitet werden.";
 
 function parseStoredShots(json: string): number[] | undefined {
@@ -293,8 +300,7 @@ function parseStoredShots(json: string): number[] | undefined {
 export async function saveStageResultCore(
   actor: ScoreActor,
   raw: SaveStageResultInput,
-  attempt = 0,
-): Promise<{ ok: true; total: number; ignored: boolean; matchId: string } | CoreFail> {
+): Promise<{ ok: true; total: number; ignored: boolean; matchId: string; current: StoredStage } | CoreFail> {
   const parsed = saveStageResultInputSchema.safeParse(raw);
   if (!parsed.success) return coreFail(parsed.error.issues[0]?.message ?? "Ungültige Eingabe", "invalid");
   const input = parsed.data;
@@ -310,7 +316,7 @@ export async function saveStageResultCore(
   if (!participant) return coreFail("Teilnehmer nicht gefunden", "not_found");
   // Amtlich bestätigte Resultate sind für Schützen schreibgeschützt; nur wer Resultate bestätigen darf, kann sie korrigieren.
   if (participant.isOfficial && !actor.can("results.verify")) {
-    return coreFail("Amtlich bestätigtes Resultat: Änderungen nur durch den Schützenmeister (zuerst «Bestätigung aufheben»).", "official_locked");
+    return coreFail(OFFICIAL_LOCKED_MSG, "official_locked");
   }
   // Amtliche Programme: Schüsse anderer Teilnehmer erfasst nur, wer den Durchgang erstellt hat oder Resultate bestätigen darf.
   if (match.program.officialKind && participant.userId !== actor.userId && !loaded.isCreator && !actor.can("results.verify")) {
@@ -321,56 +327,60 @@ export async function saveStageResultCore(
   const stage = stages[input.stageIndex];
   if (!stage) return coreFail("Serie nicht gefunden", "not_found");
   const mode = match.program.scoringMode as ScoringMode;
-  const where = { participantId_stageIndex: { participantId: participant.id, stageIndex: input.stageIndex } };
-  const existing = await db.matchResult.findUnique({ where });
-  // Bereits gespeicherte Schüsse bleiben gültig, auch wenn das Programm seither geändert wurde
-  const stored = existing ? parseStoredShots(existing.shotsJson) : undefined;
-  // Nur mit Total importierte Serie (keine Einzelschüsse): eine Schusseingabe würde das Total überschreiben.
-  if (existing && stored && stored.length === 0 && existing.total !== 0) {
-    return coreFail(TOTALS_ONLY_MSG, "invalid");
-  }
-  const shots = sanitizeShots(input.shots, stage, mode, stored);
-  // Zonenwertung: Werte ausserhalb der Zonen der Serie nicht still verwerfen (würde Schüsse verschieben)
-  // (Strafen ohne Schuss zählen nicht als Schuss, darum ist die Liste dort länger als stage.shots)
-  const limit = stageEntryLimit(stage, mode);
-  if (mode === "ZONES" && shots.length !== Math.min(input.shots.length, limit)) {
-    const bad = input.shots.slice(0, limit).findIndex((v, i) => shots[i] !== v);
-    return coreFail(bad >= 0 ? `Ungültiger Eintrag bei Nr. ${bad + 1} (Zonenwert oder zu viele Schüsse) – bitte diesen Eintrag entfernen.` : "Ungültiger Zonenwert für diese Serie.", "invalid");
-  }
-  const total = stageTotal(shots);
   const clientUpdatedAt = clampClientTime(input.clientUpdatedAt);
-  const shotsJson = JSON.stringify(shots);
-  // Trefferlage: mitgeschickte Lagen gelten (nur Ringwertung). Ohne Angabe (ältere App, Eingabe ohne
-  // Scheibe) behalten unveränderte Schüsse ihre gespeicherte Lage. Wurden Einträge verworfen, passen
-  // die Listen nicht mehr zusammen, dann gilt ebenfalls der gespeicherte Stand.
-  const sentHits = supportsHits(mode) && input.hits && shots.length === input.shots.length ? (input.hits as Hits) : null;
-  const hitsJson = hitsToJson(sentHits ? fitHits(sentHits, shots.length) : existing && stored ? carryHits(stored, parseHits(existing.hitsJson, stored.length), shots) : null);
 
-  let ignored = false;
-  if (!existing) {
-    try {
-      await db.matchResult.create({ data: { participantId: participant.id, stageIndex: input.stageIndex, shotsJson, hitsJson, total, clientUpdatedAt } });
-    } catch (e) {
-      // Gleichzeitig angelegt: gegen den nun gespeicherten Stand erneut entscheiden (Zeitstempel, Trefferlage)
-      if (!isUniqueViolation(e) || attempt > 0) throw e;
-      return saveStageResultCore(actor, { ...raw, clientUpdatedAt }, attempt + 1);
+  // Vergleichen und Schreiben unter derselben Zeilensperre wie recomputeMatchTotals: gleichzeitige
+  // Speicherungen desselben Teilnehmers laufen nacheinander, keine kann eine andere übersehen.
+  const outcome = await db.$transaction(async (tx): Promise<{ ok: true; ignored: boolean; current: StoredStage; total: number } | CoreFail> => {
+    const locked = await tx.$queryRaw<Array<{ isOfficial: boolean | number }>>`SELECT isOfficial FROM \`MatchParticipant\` WHERE id = ${participant.id} FOR UPDATE`;
+    if (!locked[0]) return coreFail("Teilnehmer nicht gefunden", "not_found");
+    if (locked[0].isOfficial && !actor.can("results.verify")) return coreFail(OFFICIAL_LOCKED_MSG, "official_locked");
+
+    const existing = await tx.matchResult.findUnique({ where: { participantId_stageIndex: { participantId: participant.id, stageIndex: input.stageIndex } } });
+    // Bereits gespeicherte Schüsse bleiben gültig, auch wenn das Programm seither geändert wurde
+    const stored = existing ? parseStoredShots(existing.shotsJson) : undefined;
+    // Nur mit Total importierte Serie (keine Einzelschüsse): eine Schusseingabe würde das Total überschreiben.
+    if (existing && stored && stored.length === 0 && existing.total !== 0) return coreFail(TOTALS_ONLY_MSG, "invalid");
+    const current: StoredStage = { shots: stored ?? [], hits: parseHits(existing?.hitsJson, stored?.length ?? 0) };
+
+    const shots = sanitizeShots(input.shots, stage, mode, stored);
+    const complete = shots.length === input.shots.length;
+    // Trefferlage: mitgeschickte Lagen gelten (nur Ringwertung). Ohne Angabe (ältere App, Eingabe ohne
+    // Scheibe) behalten unveränderte Schüsse ihre gespeicherte Lage. Wurden Einträge verworfen, passen
+    // die Listen nicht mehr zusammen, dann gilt ebenfalls der gespeicherte Stand.
+    const sentHits = supportsHits(mode) && input.hits && complete ? fitHits(input.hits as Hits, shots.length) : undefined;
+
+    const decision = decideSave(current, { shots, hits: sentHits }, input.base, input.sent ?? []);
+    if (decision === "conflict") return { ...coreFail(STAGE_CONFLICT_MSG, "conflict"), current };
+    if (decision === "same") return { ok: true, ignored: false, current, total: existing?.total ?? 0 };
+
+    // Zonenwertung: Werte ausserhalb der Zonen der Serie nicht still verwerfen (würde Schüsse verschieben)
+    // (Strafen ohne Schuss zählen nicht als Schuss, darum ist die Liste dort länger als stage.shots)
+    const limit = stageEntryLimit(stage, mode);
+    if (mode === "ZONES" && shots.length !== Math.min(input.shots.length, limit)) {
+      const bad = input.shots.slice(0, limit).findIndex((v, i) => shots[i] !== v);
+      return coreFail(bad >= 0 ? `Ungültiger Eintrag bei Nr. ${bad + 1} (Zonenwert oder zu viele Schüsse) – bitte diesen Eintrag entfernen.` : "Ungültiger Zonenwert für diese Serie.", "invalid");
     }
-  } else {
-    const res = await db.matchResult.updateMany({
-      where: { id: existing.id, OR: [{ clientUpdatedAt: null }, { clientUpdatedAt: { lte: clientUpdatedAt } }] },
-      data: { shotsJson, hitsJson, total, clientUpdatedAt },
-    });
-    ignored = res.count === 0;
-  }
+    // Ohne Angabe zum Ausgangsstand entscheidet wie bisher der Zeitstempel. Der gespeicherte Stand geht
+    // mit zurück, damit das Gerät die Eingabe nicht als gespeichert zeigt.
+    if (decision === "legacy" && !incomingWins(existing?.clientUpdatedAt, clientUpdatedAt)) return { ok: true, ignored: true, current, total: existing?.total ?? 0 };
 
-  if (ignored) {
-    const current = await db.matchResult.findUnique({ where });
-    return { ok: true, total: current?.total ?? total, ignored: true, matchId: match.id };
-  }
+    const total = stageTotal(shots);
+    const hits = sentHits === undefined ? carryHits(current.shots, current.hits, shots) : sentHits;
+    // Der Zeitstempel geht nie zurück (Gerät mit nachgehender Uhr)
+    const at = existing?.clientUpdatedAt && existing.clientUpdatedAt > clientUpdatedAt ? existing.clientUpdatedAt : clientUpdatedAt;
+    const data = { shotsJson: JSON.stringify(shots), hitsJson: hitsToJson(hits), total, clientUpdatedAt: at };
+    if (existing) await tx.matchResult.update({ where: { id: existing.id }, data });
+    else await tx.matchResult.create({ data: { participantId: participant.id, stageIndex: input.stageIndex, ...data } });
+    return { ok: true, ignored: false, current: { shots, hits }, total };
+  });
+
+  if (!outcome.ok) return outcome;
+  if (outcome.ignored) return { ...outcome, matchId: match.id };
   await recomputeMatchTotals(match.id, participant.id);
   if (participant.isOfficial) await refreshOfficialPass(participant.id, match.program);
   revalidatePath(`/scores/matches/${match.id}`);
-  return { ok: true, total, ignored: false, matchId: match.id };
+  return { ...outcome, matchId: match.id };
 }
 
 // ---------------------------------------------------------------------------
@@ -448,9 +458,16 @@ export const wireOpSchema = z.object({
 export const syncRequestSchema = z.object({ ops: z.array(wireOpSchema).max(100) });
 export type WireOpInput = z.infer<typeof wireOpSchema>;
 
+function matchRefKey(payload: unknown): string {
+  const p = (payload ?? {}) as { matchId?: unknown; matchClientId?: unknown };
+  return String(p.matchId ?? p.matchClientId ?? "");
+}
+
 export async function processSyncOps(user: CurrentUser, ops: WireOpInput[]): Promise<SyncOpResult[]> {
   const actors = new Map<string, ScoreActor | CoreFail>();
   const results: SyncOpResult[] = [];
+  /** Durchgänge mit offenem Konflikt: erst nach der Entscheidung abschliessen, sonst wäre die Eingabe verloren */
+  const conflicted = new Set<string>();
 
   // Sequenziell in der übergebenen Reihenfolge: Erstellung vor Resultaten desselben Durchgangs.
   for (const op of ops) {
@@ -480,7 +497,13 @@ export async function processSyncOps(user: CurrentUser, ops: WireOpInput[]): Pro
         results.push(res.ok ? { id: op.id, ok: true, matchId: res.matchId, mapping: res.mapping ?? undefined } : { id: op.id, ok: false, error: res.error, code: res.code, retry: res.retry });
       } else if (op.type === "saveStageResult") {
         const res = await saveStageResultCore(actor, op.payload as SaveStageResultInput);
-        results.push(res.ok ? { id: op.id, ok: true, matchId: res.matchId, ignored: res.ignored } : { id: op.id, ok: false, error: res.error, code: res.code, retry: res.retry });
+        if (res.ok) results.push({ id: op.id, ok: true, matchId: res.matchId, ignored: res.ignored, current: res.current });
+        else {
+          if (res.code === "conflict") conflicted.add(matchRefKey(op.payload));
+          results.push({ id: op.id, ok: false, error: res.error, code: res.code, retry: res.retry, current: res.current });
+        }
+      } else if (conflicted.has(matchRefKey(op.payload))) {
+        results.push({ id: op.id, ok: false, error: STAGE_CONFLICT_MSG, code: "pending_conflict", retry: true });
       } else {
         const res = await setMatchStatusCore(actor, op.payload as z.input<typeof setMatchStatusInputSchema>);
         results.push(res.ok ? { id: op.id, ok: true, matchId: res.matchId, ignored: res.ignored } : { id: op.id, ok: false, error: res.error, code: res.code, retry: res.retry });

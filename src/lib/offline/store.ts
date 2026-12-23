@@ -1,6 +1,8 @@
 // Lokale Daten: Sitzung, Snapshot, Durchgänge und Outbox (alles in IndexedDB).
 import { STORES, idbClear, idbGet, idbGetAll, idbPut, promisify, uuid, withTx } from "./idb";
-import { emitSyncEvent } from "./events";
+import { broadcastSyncEvent, emitSyncEvent } from "./events";
+import { ignoredConflict, nextPending, rebasePending } from "./series-op";
+import { STAGE_CONFLICT_MSG, type StoredStage } from "@/modules/scores/save-decision";
 import { carryHits, fitHits, type Hits } from "@/modules/scores/hits";
 import {
   cellKey,
@@ -10,6 +12,7 @@ import {
   type OfflineSnapshot,
   type OutboxOp,
   type ScoreMatch,
+  type SyncEvent,
   type SyncMapping,
   type SyncOpResult,
 } from "./types";
@@ -228,8 +231,11 @@ function baseEntry(ctx: RecordContext, key: string): MatchEntry {
  * Schüsse einer Serie lokal speichern (sofort dauerhaft) und die Übertragung einreihen.
  * Beides in einer Transaktion, damit kein Schuss verloren geht. `hits` (parallel zu shots) nur
  * angeben, wenn zu dieser Serie Trefferlagen bekannt sind; sonst bleibt die Angabe weg.
+ * `seen` = Stand, den der Benutzer vor dieser Eingabe gesehen hat: Ausgangsstand für den Vergleich auf
+ * dem Server, falls noch nichts aussteht.
  */
-export async function recordShots(ctx: RecordContext, participantKey: string, stageIndex: number, shots: number[], ts: number, hits: Hits | null = null) {
+export async function recordShots(ctx: RecordContext, participantKey: string, stageIndex: number, shots: number[], ts: number, hits: Hits | null, seen: StoredStage) {
+  let recorded: SyncEvent | null = null;
   await withTx([STORES.matches, STORES.outbox], "readwrite", async (tx) => {
     const matches = tx.objectStore(STORES.matches);
     const target = await resolveTarget(matches, ctx.storageKey, participantKey);
@@ -247,21 +253,29 @@ export async function recordShots(ctx: RecordContext, participantKey: string, st
     await promisify(matches.put(entry));
 
     const ref = matchRefFor(target.key);
+    const outbox = tx.objectStore(STORES.outbox);
+    const key = `ss|${target.key}|${pk}|${stageIndex}`;
+    const waiting = (await promisify(outbox.get(key))) as OutboxOp | undefined;
+    const { origin, sent } = nextPending(waiting?.type === "saveStageResult" ? { shots: waiting.payload.shots, origin: waiting.origin, sent: waiting.payload.sent, sentOnce: waiting.sentOnce } : null, seen);
     const op: OutboxOp = {
-      key: `ss|${target.key}|${pk}|${stageIndex}`,
+      key,
       id: uuid(),
       type: "saveStageResult",
       tenantId: entry.tenantId,
       userId: entry.userId,
-      payload: { ...ref, participantKey: pk, stageIndex, shots: [...shots], ...(hits ? { hits: [...hits] } : {}), clientUpdatedAt: ts },
+      payload: { ...ref, participantKey: pk, stageIndex, shots: [...shots], ...(hits ? { hits: [...hits] } : {}), ...(origin ? { base: [...origin.shots] } : {}), ...(sent ? { sent } : {}), clientUpdatedAt: ts },
+      origin,
       createdAt: ts,
       attempts: 0,
       nextAttemptAt: 0,
       originKey: ctx.storageKey,
       uiParticipantKey: participantKey,
     };
-    await promisify(tx.objectStore(STORES.outbox).put(op));
+    await promisify(outbox.put(op));
+    recorded = { type: "cell", key: ctx.storageKey, participantKey, stageIndex, shots: [...shots], hits, dirtyAt: ts };
   });
+  // Andere Tabs mit demselben Durchgang ziehen nach, sonst bauten sie auf einem alten Stand auf
+  if (recorded) broadcastSyncEvent(recorded);
   emitSyncEvent({ type: "changed" });
 }
 
@@ -319,11 +333,49 @@ export async function listOutbox(userId?: string): Promise<OutboxOp[]> {
   return all.filter((op) => !userId || op.userId === userId).sort((a, b) => a.createdAt - b.createdAt);
 }
 
-/** Bestätigte Operation entfernen (nur wenn sie inzwischen nicht ersetzt wurde) und lokale Markierungen bereinigen. */
-export async function applyAck(op: OutboxOp, result: SyncOpResult) {
+/**
+ * Vor dem Abschicken merken: geht die Antwort verloren, kann der Server diese Stände trotzdem haben.
+ * Liefert nur Operationen, die inzwischen nicht durch eine neuere Eingabe ersetzt wurden.
+ */
+export async function markSent(ops: OutboxOp[]): Promise<OutboxOp[]> {
+  return withTx([STORES.outbox], "readwrite", async (tx) => {
+    const outbox = tx.objectStore(STORES.outbox);
+    const out: OutboxOp[] = [];
+    for (const op of ops) {
+      const current = (await promisify(outbox.get(op.key))) as OutboxOp | undefined;
+      if (!current || current.id !== op.id) continue;
+      if (current.type === "saveStageResult" && !current.sentOnce) await promisify(outbox.put({ ...current, sentOnce: true }));
+      out.push(current);
+    }
+    return out;
+  });
+}
+
+/**
+ * Bestätigte Operation entfernen (nur wenn sie inzwischen nicht ersetzt wurde) und lokale Markierungen
+ * bereinigen. Hat der Server eine Serie nicht übernommen (`ignored`, ältere Einträge ohne Ausgangsstand)
+ * und steht dort etwas anderes, bleibt die Eingabe als Konflikt erhalten: Rückgabe "conflict".
+ */
+export async function applyAck(op: OutboxOp, result: SyncOpResult): Promise<"acked" | "conflict"> {
+  let outcome: "acked" | "conflict" = "acked";
   await withTx([STORES.outbox, STORES.matches], "readwrite", async (tx) => {
     const outbox = tx.objectStore(STORES.outbox);
     const current = (await promisify(outbox.get(op.key))) as OutboxOp | undefined;
+    if (op.type === "saveStageResult") {
+      const conflict = ignoredConflict(result, { shots: op.payload.shots, hits: op.payload.hits ?? null });
+      // `current` fehlt, wenn der Service Worker den Eintrag schon entfernt hat
+      if (conflict && (!current || current.id === op.id)) {
+        await promisify(outbox.put({ ...op, failed: true, lastError: STAGE_CONFLICT_MSG, conflict }));
+        outcome = "conflict";
+        return;
+      }
+      if (current && current.id !== op.id && current.type === "saveStageResult" && result.current && !result.ignored) {
+        const next = rebasePending({ shots: current.payload.shots, origin: current.origin, sent: current.payload.sent }, result.current);
+        const payload = { ...current.payload };
+        delete payload.sent;
+        await promisify(outbox.put({ ...current, origin: next.origin, payload: next.origin ? { ...payload, base: next.origin.shots } : current.payload }));
+      }
+    }
     if (current && current.id === op.id) await promisify(outbox.delete(op.key));
 
     const matches = tx.objectStore(STORES.matches);
@@ -336,6 +388,8 @@ export async function applyAck(op: OutboxOp, result: SyncOpResult) {
         const ts = target.entry.dirty[ck];
         if (ts !== undefined && ts <= p.clientUpdatedAt) {
           delete target.entry.dirty[ck];
+          // Gespeicherter Stand (z.B. vom Server auf das Maximum begrenzter Wert) gilt als neuer Ausgangsstand
+          if (result.current) putCell(target.entry, target.participantKey, p.stageIndex, result.current);
           // Vom Server ignoriert (neuerer Stand dort): lokalen Stand nicht mehr bevorzugen
           if (!result.ignored) target.entry.synced = { ...(target.entry.synced ?? {}), [ck]: result.serverTime ?? Date.now() };
           await promisify(matches.put(target.entry));
@@ -352,6 +406,13 @@ export async function applyAck(op: OutboxOp, result: SyncOpResult) {
     }
   });
   if (result.mapping) await applyMapping(result.mapping);
+  return outcome;
+}
+
+function putCell(entry: MatchEntry, pk: string, si: number, stage: StoredStage) {
+  const count = entry.view.program.stages.length;
+  entry.shots[pk] = Array.from({ length: count }, (_, i) => (i === si ? [...stage.shots] : (entry.shots[pk]?.[i] ?? [])));
+  entry.hits = { ...entry.hits, [pk]: Array.from({ length: count }, (_, i) => (i === si ? stage.hits : (entry.hits?.[pk]?.[i] ?? null))) };
 }
 
 /** Dauerhaft fehlgeschlagene oder erneut zu versuchende Operation aktualisieren. */
@@ -362,27 +423,139 @@ export async function markOpError(op: OutboxOp, result: SyncOpResult, nextAttemp
     if (!current || current.id !== op.id) return; // inzwischen ersetzt
     current.attempts = (current.attempts ?? 0) + 1;
     current.lastError = result.error ?? "Unbekannter Fehler";
+    if (result.code === "conflict" && result.current && current.type === "saveStageResult") current.conflict = result.current;
     if (result.retry === false) current.failed = true;
     else current.nextAttemptAt = nextAttemptAt;
     await promisify(outbox.put(current));
   });
 }
 
-/** Alle fehlgeschlagenen Operationen erneut versuchen. */
+/** Fehlgeschlagene Operationen erneut versuchen; Konflikte entscheidet der Benutzer (resolveConflict). */
 export async function retryFailed(userId: string) {
   await withTx([STORES.outbox], "readwrite", async (tx) => {
     const outbox = tx.objectStore(STORES.outbox);
     const ops = (await promisify(outbox.getAll())) as OutboxOp[];
     for (const op of ops) {
-      if (op.userId !== userId) continue;
+      if (op.userId !== userId || op.conflict) continue;
       if (op.failed || op.nextAttemptAt > 0) await promisify(outbox.put({ ...op, failed: false, attempts: 0, nextAttemptAt: 0 }));
     }
   });
   emitSyncEvent({ type: "changed" });
 }
 
-/** Fehlgeschlagene Operationen verwerfen; die lokale Markierung «nicht gespeichert» wird entfernt. */
+/**
+ * Lokale Eingabe einer Serie fallen lassen: Eintrag, Markierungen und Stand werden auf den Serverstand
+ * gesetzt. Liefert die Ereignisse für die offene Eingabe (unter beiden möglichen Schlüsseln).
+ */
+async function dropCell(matches: IDBObjectStore, op: OutboxOp, known?: StoredStage): Promise<SyncEvent[]> {
+  if (op.type !== "saveStageResult") return [];
+  const p = op.payload;
+  const target = await resolveTarget(matches, p.matchId ? `s:${p.matchId}` : `c:${p.matchClientId}`, p.participantKey);
+  let stage = known ?? op.origin;
+  if (target.entry && target.participantKey) {
+    const pk = target.participantKey;
+    const ck = cellKey(pk, p.stageIndex);
+    if (!stage) {
+      const r = target.entry.view.participants.find((x) => x.id === pk)?.results.find((x) => x.stageIndex === p.stageIndex);
+      stage = { shots: r?.shots ?? [], hits: r?.hits ?? null };
+    }
+    putCell(target.entry, pk, p.stageIndex, stage);
+    delete target.entry.dirty[ck];
+    // Die nächste Serveransicht hat Vorrang
+    if (target.entry.synced) delete target.entry.synced[ck];
+    await promisify(matches.put(target.entry));
+  }
+  const s = stage ?? { shots: [], hits: null };
+  const names = new Map<string, [string, string]>();
+  if (target.participantKey) names.set(`${target.key}|${target.participantKey}`, [target.key, target.participantKey]);
+  if (op.originKey) names.set(`${op.originKey}|${op.uiParticipantKey ?? p.participantKey}`, [op.originKey, op.uiParticipantKey ?? p.participantKey]);
+  return [...names.values()].map(([key, participantKey]) => ({ type: "cell", key, participantKey, stageIndex: p.stageIndex, shots: s.shots, hits: s.hits, dirtyAt: null }));
+}
+
+/**
+ * Konflikt entscheiden. "server": gespeicherten Stand übernehmen, eigene Eingabe fallen lassen.
+ * "mine": eigene Eingabe nochmals senden, Ausgangsstand ist der eben gezeigte Serverstand (eine
+ * weitere Änderung dazwischen führt wieder zur Rückfrage). false = Eintrag nicht mehr vorhanden.
+ */
+export async function resolveConflict(opKey: string, choice: "server" | "mine"): Promise<boolean> {
+  const events: SyncEvent[] = [];
+  const done = await withTx([STORES.outbox, STORES.matches], "readwrite", async (tx) => {
+    const outbox = tx.objectStore(STORES.outbox);
+    const matches = tx.objectStore(STORES.matches);
+    const op = (await promisify(outbox.get(opKey))) as OutboxOp | undefined;
+    if (!op || op.type !== "saveStageResult" || !op.conflict) return false;
+    if (choice === "server") {
+      await promisify(outbox.delete(op.key));
+      events.push(...(await dropCell(matches, op, op.conflict)));
+      return true;
+    }
+    const payload = { ...op.payload, base: [...op.conflict.shots] };
+    delete payload.sent;
+    await promisify(outbox.put({ ...op, id: uuid(), payload, origin: op.conflict, conflict: undefined, failed: false, sentOnce: false, lastError: null, attempts: 0, nextAttemptAt: 0 }));
+    if (op.originKey) events.push({ type: "cell", key: op.originKey, participantKey: op.uiParticipantKey ?? op.payload.participantKey, stageIndex: op.payload.stageIndex, shots: op.payload.shots, hits: op.payload.hits ?? null, dirtyAt: op.payload.clientUpdatedAt });
+    return true;
+  });
+  for (const ev of events) emitSyncEvent(ev);
+  emitSyncEvent({ type: "changed" });
+  return done;
+}
+
+export type CellOp = { opKey: string; participantKey: string; stageIndex: number; shots: number[]; hits: Hits | null; ts: number; /** Fehlermeldung, null = wartet noch auf Übertragung */ error: string | null; conflict: StoredStage | null };
+
+/** Ausstehende und abgelehnte Serien eines Durchgangs, um sie nach dem Neuladen wieder richtig zu zeigen. */
+export async function listCellOps(storageKey: string): Promise<CellOp[]> {
+  return withTx([STORES.outbox, STORES.matches], "readonly", async (tx) => {
+    const matches = tx.objectStore(STORES.matches);
+    const ops = ((await promisify(tx.objectStore(STORES.outbox).getAll())) as OutboxOp[]).sort((a, b) => a.createdAt - b.createdAt);
+    const out: CellOp[] = [];
+    for (const op of ops) {
+      if (op.type !== "saveStageResult") continue;
+      const p = op.payload;
+      const cell = { opKey: op.key, stageIndex: p.stageIndex, shots: p.shots, hits: p.hits ?? null, ts: p.clientUpdatedAt, error: op.failed ? (op.lastError ?? "") : null, conflict: op.conflict ?? null };
+      if (op.originKey === storageKey) {
+        out.push({ ...cell, participantKey: op.uiParticipantKey ?? p.participantKey });
+        continue;
+      }
+      const target = await resolveTarget(matches, p.matchId ? `s:${p.matchId}` : `c:${p.matchClientId}`, p.participantKey);
+      if (target.key === storageKey && target.participantKey) out.push({ ...cell, participantKey: target.participantKey });
+    }
+    return out;
+  });
+}
+
+export type ConflictItem = { op: OutboxOp; stored: StoredStage; mine: StoredStage; matchTitle: string; participantName: string; stage: ScoreMatch["program"]["stages"][number] | undefined; mode: string };
+
+/** Alle offenen Konflikte des Benutzers mit den Angaben für die Rückfrage (Sync-Panel). */
+export async function listConflicts(userId: string): Promise<ConflictItem[]> {
+  return withTx([STORES.outbox, STORES.matches], "readonly", async (tx) => {
+    const matches = tx.objectStore(STORES.matches);
+    const ops = (await promisify(tx.objectStore(STORES.outbox).getAll())) as OutboxOp[];
+    const out: ConflictItem[] = [];
+    for (const op of ops) {
+      if (op.userId !== userId || op.type !== "saveStageResult" || !op.conflict) continue;
+      const p = op.payload;
+      const target = await resolveTarget(matches, p.matchId ? `s:${p.matchId}` : `c:${p.matchClientId}`, p.participantKey);
+      const view = target.entry?.view;
+      out.push({
+        op,
+        stored: op.conflict,
+        mine: { shots: p.shots, hits: p.hits ?? null },
+        matchTitle: view ? (view.title ?? view.program.name) : "",
+        participantName: view?.participants.find((x) => x.id === target.participantKey)?.name ?? "",
+        stage: view?.program.stages[p.stageIndex],
+        mode: view?.program.scoringMode ?? "",
+      });
+    }
+    return out;
+  });
+}
+
+/**
+ * Fehlgeschlagene Operationen verwerfen: die betroffenen Serien zeigen sofort wieder den Serverstand.
+ * Konflikte bleiben stehen, sie werden einzeln entschieden (resolveConflict).
+ */
 export async function discardFailed(userId: string) {
+  const events: SyncEvent[] = [];
   await withTx([STORES.outbox, STORES.matches], "readwrite", async (tx) => {
     const outbox = tx.objectStore(STORES.outbox);
     const matches = tx.objectStore(STORES.matches);
@@ -395,20 +568,13 @@ export async function discardFailed(userId: string) {
         await promisify(outbox.delete(op.key));
         continue;
       }
-      if (!op.failed) continue;
+      if (!op.failed || op.conflict) continue;
       await promisify(outbox.delete(op.key));
-      if (op.type === "saveStageResult") {
-        const p = op.payload;
-        const target = await resolveTarget(matches, p.matchId ? `s:${p.matchId}` : `c:${p.matchClientId}`, p.participantKey);
-        if (target.entry && target.participantKey) {
-          delete target.entry.dirty[cellKey(target.participantKey, p.stageIndex)];
-          await promisify(matches.put(target.entry));
-        }
-      } else if (op.type === "createMatch") {
-        await promisify(matches.delete(`c:${op.payload.clientId}`));
-      }
+      if (op.type === "saveStageResult") events.push(...(await dropCell(matches, op)));
+      else if (op.type === "createMatch") await promisify(matches.delete(`c:${op.payload.clientId}`));
     }
   });
+  for (const ev of events) emitSyncEvent(ev);
   emitSyncEvent({ type: "changed" });
 }
 
