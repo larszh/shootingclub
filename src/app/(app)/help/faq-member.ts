@@ -1298,4 +1298,72 @@ export const MEMBER_FAQ: FaqSource[] = [
       ],
     },
   },
+  {
+    id: "umfragen",
+    audience: "member",
+    de: {
+      q: "Wie stimme ich bei einer Umfrage ab?",
+      keywords: "Umfrage abstimmen Terminfindung Doodle Termin finden anonym Stimme ändern zurückziehen",
+      a: [
+        { p: "Offene Umfragen siehst du auf der Startseite und unter [Umfragen](/events/polls). Bei einer Terminsuche tippst du pro Termin auf Passt, Vielleicht oder Geht nicht. Bis zum Ende kannst du deine Antwort ändern oder zurückziehen. Bei anonymen Umfragen zeigt die App niemandem, wer was gewählt hat, auch nicht dem Vorstand." },
+      ],
+    },
+    fr: {
+      q: "Comment voter dans un sondage ?",
+      keywords: "sondage voter trouver une date Doodle anonyme modifier retirer vote",
+      a: [
+        { p: "Les sondages en cours figurent sur la page d’accueil et sous [Sondages](/events/polls). Pour une recherche de date, touche pour chaque date Ça va, Peut-être ou Impossible. Jusqu’à la fin, tu peux modifier ou retirer ta réponse. Dans un sondage anonyme, l’app ne montre à personne qui a voté quoi, même pas au comité." },
+      ],
+    },
+    it: {
+      q: "Come voto in un sondaggio?",
+      keywords: "sondaggio votare trovare data Doodle anonimo modificare ritirare voto",
+      a: [
+        { p: "I sondaggi aperti sono nella pagina iniziale e in [Sondaggi](/events/polls). Per una ricerca data tocchi per ogni data Va bene, Forse o Non posso. Fino alla fine puoi modificare o ritirare la risposta. Nei sondaggi anonimi l’app non mostra a nessuno chi ha votato cosa, nemmeno al comitato." },
+      ],
+    },
+    en: {
+      q: "How do I vote in a poll?",
+      keywords: "poll vote find a date Doodle anonymous change withdraw answer",
+      a: [
+        { p: "Open polls are on the home page and under [Polls](/events/polls). When finding a date, tap Works, Maybe or Doesn’t work for each date. Until it closes you can change or withdraw your answer. In anonymous polls the app shows nobody who chose what, not even the committee." },
+      ],
+    },
+  },
+  {
+    id: "gruppen-cup",
+    audience: "member",
+    de: {
+      q: "Wie funktionieren Gruppenwettkampf und Cup?",
+      keywords: "Gruppen Gruppenmeisterschaft Cup K.-o. Duell Gegner Runde Freilos Stechen Gleichstand",
+      a: [
+        { p: "Unter [Gruppen und Cup](/championship/contests) siehst du, in welcher Gruppe du bist oder gegen wen du schiesst. Du schiesst das angegebene Programm ganz normal und schliesst den Durchgang ab, der Rest passiert von selbst." },
+        { p: "Im Cup zählt das Resultat aus den Tagen der jeweiligen Runde. Steht dort «Erstes Resultat», ist das Duell entschieden, sobald beide geschossen haben, sonst am Ende der Runde. Wer in einer Runde nicht schiesst, scheidet aus. Bei Gleichstand entscheidet der Verein, zum Beispiel mit einem Stechen." },
+      ],
+    },
+    fr: {
+      q: "Comment fonctionnent les concours de groupes et la coupe ?",
+      keywords: "groupes championnat de groupes coupe élimination duel adversaire tour exempt barrage égalité",
+      a: [
+        { p: "Sous [Groupes et coupe](/championship/contests), tu vois dans quel groupe tu es ou contre qui tu tires. Tu tires le programme indiqué normalement et tu termines la passe, le reste se fait tout seul." },
+        { p: "En coupe, c’est le résultat obtenu pendant les jours du tour qui compte. S’il est indiqué « Premier résultat », le duel est décidé dès que les deux ont tiré, sinon à la fin du tour. Qui ne tire pas pendant un tour est éliminé. En cas d’égalité, la société décide, par exemple avec un barrage." },
+      ],
+    },
+    it: {
+      q: "Come funzionano la gara a gruppi e la coppa?",
+      keywords: "gruppi campionato a gruppi coppa eliminazione duello avversario turno bye spareggio parità",
+      a: [
+        { p: "In [Gruppi e coppa](/championship/contests) vedi in quale gruppo sei o contro chi tiri. Tiri normalmente il programma indicato e concludi la serie, il resto avviene da solo." },
+        { p: "Nella coppa conta il risultato ottenuto nei giorni del turno. Se è indicato «Primo risultato», il duello è deciso appena entrambi hanno tirato, altrimenti alla fine del turno. Chi non tira in un turno è eliminato. In caso di parità decide la società, ad esempio con uno spareggio." },
+      ],
+    },
+    en: {
+      q: "How do team contests and the cup work?",
+      keywords: "teams team championship cup knockout duel opponent round bye shoot-off tie",
+      a: [
+        { p: "Under [Teams and cup](/championship/contests) you see which team you are in or who you are up against. Shoot the given programme as usual and finish the match, the rest happens by itself." },
+        { p: "In the cup, the result shot on the days of that round counts. If it says “First result”, the duel is decided as soon as both have shot, otherwise at the end of the round. Anyone who does not shoot in a round is out. In case of a tie the club decides, for example with a shoot-off." },
+      ],
+    },
+  },
 ];

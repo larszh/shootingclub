@@ -50,7 +50,7 @@ export const MODULES: ModuleDefinition[] = [
   {
     key: "events",
     name: "Anlässe & News",
-    description: "Vereinskalender mit Trainings, Wettkämpfen und Obligatorisch-Terminen, An- und Abmeldung, Mitteilungen an alle.",
+    description: "Vereinskalender mit Trainings, Wettkämpfen und Obligatorisch-Terminen, An- und Abmeldung (auf Wunsch auch ohne Konto), Umfragen und Terminsuche, Mitteilungen an alle.",
     href: "/events",
     status: "ready",
     defaultEnabled: true,
@@ -138,7 +138,7 @@ export const MODULES: ModuleDefinition[] = [
   {
     key: "championship",
     name: "Jahresmeisterschaft",
-    description: "Vereinsmeisterschaft mit Streichresultaten, Pflichtprogrammen, Kategorien und Rangliste für die GV.",
+    description: "Vereinsmeisterschaft mit Streichresultaten, Pflichtprogrammen, Kategorien und Rangliste für die GV, dazu Gruppenwettkämpfe und Cup.",
     href: "/championship",
     status: "ready",
     defaultEnabled: false,

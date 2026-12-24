@@ -4,7 +4,7 @@
  * Gespeichert sind nur die Paarungen der ersten Runde und Eingriffe von Hand. Alles andere (Sieger,
  * nächste Runden) wird aus den Resultaten gerechnet. Nachgetragene Resultate wirken so von selbst.
  */
-import { addDays } from "@/lib/time";
+import { addDays } from "../../lib/time";
 
 export const MIN_ENTRIES = 2;
 export const MAX_ENTRIES = 64;

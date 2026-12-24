@@ -1570,4 +1570,200 @@ export const ADMIN_FAQ: FaqSource[] = [
       ],
     },
   },
+  {
+    id: "anmeldung-ohne-konto",
+    audience: "admin",
+    de: {
+      q: "Wie melden sich Leute ohne Konto an?",
+      keywords: "Anmeldung ohne Konto öffentlich Link QR-Code Aushang Obligatorisch Schnuppertag Gäste Auswärtige eintragen Datenschutz",
+      a: [
+        { p: "Beim Anlass unter [Anlässe verwalten](/admin/events) «Auch ohne Konto anmelden» einschalten." },
+        {
+          ol: [
+            "Auf der Seite des Anlasses den Link kopieren oder den Aushang mit QR-Code drucken.",
+            "Wer den Link öffnet, meldet sich mit Name und E-Mail an und bekommt eine Bestätigung. Darin steht ein eigener Link zum Ändern oder Abmelden.",
+            "Ruft jemand an, trägst du die Person auf derselben Seite selbst ein.",
+          ],
+        },
+        { p: "Plätze, Frist und Absage gelten für alle gleich. Bei Absage oder wenn Zeit oder Ort ändern, bekommen alle Angemeldeten eine E-Mail, dazu eine Erinnerung am Vortag. Name und Kontaktangaben löscht die App 90 Tage nach dem Anlass." },
+      ],
+    },
+    fr: {
+      q: "Comment des personnes sans compte s’inscrivent-elles ?",
+      keywords: "inscription sans compte public lien code QR affiche tir obligatoire journée découverte invités externes protection des données",
+      a: [
+        { p: "Dans la manifestation, sous [Gérer les manifestations](/admin/events), active « Inscription aussi sans compte »." },
+        {
+          ol: [
+            "Sur la page de la manifestation, copie le lien ou imprime l’affiche avec le code QR.",
+            "Qui ouvre le lien s’inscrit avec son nom et son e-mail et reçoit une confirmation. Elle contient un lien personnel pour modifier ou annuler.",
+            "Si quelqu’un appelle, tu l’inscris toi-même sur la même page.",
+          ],
+        },
+        { p: "Les places, le délai et l’annulation valent pour tout le monde. En cas d’annulation ou si l’heure ou le lieu change, toutes les personnes inscrites reçoivent un e-mail, ainsi qu’un rappel la veille. L’app supprime le nom et les coordonnées 90 jours après la manifestation." },
+      ],
+    },
+    it: {
+      q: "Come si iscrivono le persone senza account?",
+      keywords: "iscrizione senza account pubblica link codice QR avviso tiro obbligatorio giornata di prova ospiti esterni protezione dei dati",
+      a: [
+        { p: "Nell’evento, in [Gestire gli eventi](/admin/events), attiva «Iscrizione anche senza account»." },
+        {
+          ol: [
+            "Nella pagina dell’evento copia il link o stampa l’avviso con il codice QR.",
+            "Chi apre il link si iscrive con nome ed e-mail e riceve una conferma. Contiene un link personale per modificare o annullare.",
+            "Se qualcuno telefona, lo inserisci tu nella stessa pagina.",
+          ],
+        },
+        { p: "Posti, termine e annullamento valgono per tutti. In caso di annullamento o se cambiano ora o luogo, tutti gli iscritti ricevono un’e-mail, più un promemoria il giorno prima. L’app elimina nome e contatti 90 giorni dopo l’evento." },
+      ],
+    },
+    en: {
+      q: "How do people without an account sign up?",
+      keywords: "sign up without account public link QR code notice mandatory shoot taster day guests outsiders data protection",
+      a: [
+        { p: "In the event under [Manage events](/admin/events), turn on “Allow sign-up without an account”." },
+        {
+          ol: [
+            "On the event page, copy the link or print the notice with the QR code.",
+            "Anyone who opens the link signs up with name and email and gets a confirmation. It contains a personal link to change or cancel.",
+            "If someone calls, you add them yourself on the same page.",
+          ],
+        },
+        { p: "Places, deadline and cancellation apply to everyone alike. If the event is cancelled or the time or place changes, everyone who signed up gets an email, plus a reminder the day before. The app deletes names and contact details 90 days after the event." },
+      ],
+    },
+  },
+  {
+    id: "umfrage-erstellen",
+    audience: "admin",
+    de: {
+      q: "Wie erstelle ich eine Umfrage oder suche einen Termin?",
+      keywords: "Umfrage erstellen Terminsuche Doodle anonym Resultat Vorstand erinnern Anlass daraus erstellen",
+      a: [
+        { p: "Unter [Umfragen](/events/polls/new) Auswahl oder Terminsuche wählen, Antworten eintragen und starten. Du legst fest, wer abstimmt, wer das Resultat sieht und wann Schluss ist. Einen Tag vor dem Ende erinnert die App alle, die noch fehlen. Aus dem besten Termin machst du mit einem Tipp einen Anlass." },
+        { p: "«Anonym» lässt sich nach dem Start nicht mehr ändern, damit sich alle darauf verlassen können." },
+      ],
+    },
+    fr: {
+      q: "Comment créer un sondage ou chercher une date ?",
+      keywords: "créer sondage recherche de date Doodle anonyme résultat comité rappeler en faire une manifestation",
+      a: [
+        { p: "Sous [Sondages](/events/polls/new), choisis Choix ou Recherche de date, saisis les réponses et lance le sondage. Tu décides qui vote, qui voit le résultat et quand cela se termine. Un jour avant la fin, l’app relance les personnes qui n’ont pas voté. La meilleure date devient une manifestation d’un simple geste." },
+        { p: "« Anonyme » ne peut plus être modifié après le lancement, pour que tout le monde puisse s’y fier." },
+      ],
+    },
+    it: {
+      q: "Come creo un sondaggio o cerco una data?",
+      keywords: "creare sondaggio ricerca data Doodle anonimo risultato comitato ricordare creare evento",
+      a: [
+        { p: "In [Sondaggi](/events/polls/new) scegli Scelta o Ricerca data, inserisci le risposte e avvia. Decidi chi vota, chi vede il risultato e quando finisce. Un giorno prima della fine l’app avvisa chi non ha ancora votato. La data migliore diventa un evento con un tocco." },
+        { p: "«Anonimo» non si può più modificare dopo l’avvio, così tutti possono fidarsi." },
+      ],
+    },
+    en: {
+      q: "How do I create a poll or find a date?",
+      keywords: "create poll find a date Doodle anonymous result committee remind turn into event",
+      a: [
+        { p: "Under [Polls](/events/polls/new), choose Choice or Find a date, enter the answers and start. You decide who votes, who sees the result and when it closes. One day before the end the app reminds everyone who has not voted. You turn the best date into an event with one tap." },
+        { p: "“Anonymous” cannot be changed after the start, so everyone can rely on it." },
+      ],
+    },
+  },
+  {
+    id: "cup-admin",
+    audience: "admin",
+    de: {
+      q: "Wie organisiere ich einen Gruppenwettkampf oder Cup?",
+      keywords: "Gruppenwettkampf Cup auslosen Setzliste Freilos Runden Daten Gleichstand Stechen Sieger von Hand",
+      a: [
+        { p: "Das Modul Jahresmeisterschaft muss eingeschaltet sein. Dann unter [Gruppen und Cup](/championship/contests/new) Art, Programm und Zeitraum festlegen." },
+        {
+          ol: [
+            "Gruppen: Mitglieder zuteilen und speichern. Auf Wunsch zählen nur die besten Resultate pro Gruppe.",
+            "Cup: Teilnehmende wählen, bei Bedarf Gäste, dann auslosen, rein zufällig oder nach Stärke gesetzt. Bei ungerader Zahl gibt es Freilose in der ersten Runde.",
+            "Veröffentlichen. Erst dann sehen es die Mitglieder.",
+          ],
+        },
+        { p: "Die Daten der Runden kannst du anpassen. Bei Gleichstand, für Gäste oder nach einem Stechen trägst du Resultat oder Sieger im Duell von Hand ein. Werden Resultate nachgetragen, rechnet die App den Verlauf neu." },
+      ],
+    },
+    fr: {
+      q: "Comment organiser un concours de groupes ou une coupe ?",
+      keywords: "concours de groupes coupe tirage au sort têtes de série exempt tours dates égalité barrage vainqueur à la main",
+      a: [
+        { p: "Le module Championnat annuel doit être activé. Ensuite, sous [Groupes et coupe](/championship/contests/new), définis le type, le programme et la période." },
+        {
+          ol: [
+            "Groupes : répartis les membres et enregistre. Si tu veux, seuls les meilleurs résultats par groupe comptent.",
+            "Coupe : choisis les participants, des invités si nécessaire, puis tire au sort, au hasard ou selon le niveau. Si le nombre ne tombe pas juste, il y a des exempts au premier tour.",
+            "Publie. Les membres ne le voient qu’à ce moment-là.",
+          ],
+        },
+        { p: "Tu peux adapter les dates des tours. En cas d’égalité, pour des invités ou après un barrage, tu saisis le résultat ou le vainqueur à la main dans le duel. Si des résultats sont ajoutés après coup, l’app recalcule le déroulement." },
+      ],
+    },
+    it: {
+      q: "Come organizzo una gara a gruppi o una coppa?",
+      keywords: "gara a gruppi coppa sorteggio teste di serie bye turni date parità spareggio vincitore a mano",
+      a: [
+        { p: "Il modulo Campionato annuale deve essere attivo. Poi in [Gruppi e coppa](/championship/contests/new) stabilisci tipo, programma e periodo." },
+        {
+          ol: [
+            "Gruppi: assegna i soci e salva. Se vuoi, contano solo i migliori risultati per gruppo.",
+            "Coppa: scegli i partecipanti, se serve anche ospiti, poi sorteggia, a caso o per livello. Se il numero non torna, ci sono dei bye al primo turno.",
+            "Pubblica. Solo allora i soci la vedono.",
+          ],
+        },
+        { p: "Puoi adattare le date dei turni. In caso di parità, per gli ospiti o dopo uno spareggio inserisci a mano risultato o vincitore nel duello. Se si aggiungono risultati in seguito, l’app ricalcola lo svolgimento." },
+      ],
+    },
+    en: {
+      q: "How do I run a team contest or a cup?",
+      keywords: "team contest cup draw seeding bye rounds dates tie shoot-off winner by hand",
+      a: [
+        { p: "The Annual championship module must be switched on. Then under [Teams and cup](/championship/contests/new) set type, programme and period." },
+        {
+          ol: [
+            "Teams: assign members and save. If you like, only the best results per team count.",
+            "Cup: choose the participants, guests if needed, then draw, purely at random or seeded by strength. If the number doesn’t work out evenly, there are byes in the first round.",
+            "Publish. Only then can members see it.",
+          ],
+        },
+        { p: "You can adjust the round dates. For ties, guests or after a shoot-off, enter the result or winner in the duel by hand. If results are added later, the app recalculates the bracket." },
+      ],
+    },
+  },
+  {
+    id: "verein-einrichten",
+    audience: "admin",
+    de: {
+      q: "Wo fange ich mit einem neuen Verein an?",
+      keywords: "neuer Verein einrichten Einrichtung Start Assistent Checkliste erste Schritte ausblenden",
+      a: [
+        { p: "Unter [Verein einrichten](/admin/setup) steht, was noch fehlt, in sinnvoller Reihenfolge und nur für Module, die ihr eingeschaltet habt. Die nächsten drei Schritte zeigt die App auch auf der Startseite. Dort kannst du die Liste ausblenden." },
+      ],
+    },
+    fr: {
+      q: "Par où commencer avec une nouvelle société ?",
+      keywords: "nouvelle société configurer configuration démarrer assistant liste premiers pas masquer",
+      a: [
+        { p: "Sous [Configurer la société](/admin/setup), tu vois ce qui manque encore, dans un ordre logique et seulement pour les modules activés. L’app montre aussi les trois prochaines étapes sur la page d’accueil. Tu peux y masquer la liste." },
+      ],
+    },
+    it: {
+      q: "Da dove comincio con una nuova società?",
+      keywords: "nuova società configurare configurazione inizio assistente elenco primi passi nascondere",
+      a: [
+        { p: "In [Configurare la società](/admin/setup) vedi cosa manca ancora, in ordine sensato e solo per i moduli attivi. L’app mostra i prossimi tre passi anche nella pagina iniziale. Lì puoi nascondere l’elenco." },
+      ],
+    },
+    en: {
+      q: "Where do I start with a new club?",
+      keywords: "new club set up setup start assistant checklist first steps hide",
+      a: [
+        { p: "Under [Set up the club](/admin/setup) you see what is still missing, in a sensible order and only for modules you have switched on. The app also shows the next three steps on the home page. You can hide the list there." },
+      ],
+    },
+  },
 ];
