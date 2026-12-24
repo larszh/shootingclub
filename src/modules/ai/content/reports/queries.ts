@@ -29,7 +29,7 @@ export async function loadReportAggregates(ctx: TenantCtx, year: number): Promis
     has("events")
       ? db.event.findMany({
           where: { tenantId, startsAt: { gte: from, lt: to } },
-          select: { kind: true, isCancelled: true, rsvps: { where: { status: "YES" }, select: { guests: true } } },
+          select: { kind: true, isCancelled: true, rsvps: { where: { status: "YES" }, select: { guests: true } }, publicGuests: { where: { status: "CONFIRMED" }, select: { persons: true } } },
           take: MAX_ROWS,
         })
       : Promise.resolve(null),
@@ -60,7 +60,7 @@ export async function loadReportAggregates(ctx: TenantCtx, year: number): Promis
   return buildReportAggregates({
     year,
     memberships: memberships.map((m) => ({ status: m.status, joinedAt: m.joinedAt, leftAt: m.leftAt, birthYear: m.user.birthDate ? m.user.birthDate.getUTCFullYear() : null })),
-    events: events ? events.map((e) => ({ kind: e.kind, isCancelled: e.isCancelled, yes: e.rsvps.length, guests: e.rsvps.reduce((a, r) => a + r.guests, 0) })) : null,
+    events: events ? events.map((e) => ({ kind: e.kind, isCancelled: e.isCancelled, yes: e.rsvps.length, guests: e.rsvps.reduce((a, r) => a + r.guests, 0) + e.publicGuests.reduce((a, g) => a + g.persons, 0) })) : null,
     bookings,
     op: op ? op.map((r) => ({ userId: r.userId, passed: r.passed, attempt: r.attempt, date: r.match.date })) : null,
     fs,

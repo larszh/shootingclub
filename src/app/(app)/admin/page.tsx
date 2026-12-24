@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getRequestLocale, getT } from "@/lib/i18n";
 import Link from "next/link";
-import { Award, BookOpenCheck, Bot, FileText, Boxes, CalendarDays, ClipboardList, Clock, Code2, Coffee, CreditCard, FileInput, FileUp, FolderOpen, Handshake, HandHelping, History, Home, Landmark, Mail, Megaphone, Package, Server, Settings2, Shield, Trophy, Tv, UserPlus, Users, Wallet } from "lucide-react";
+import { Award, BookOpenCheck, Bot, FileText, Boxes, CalendarDays, ClipboardList, Clock, Code2, Coffee, CreditCard, FileInput, FileUp, FolderOpen, Handshake, HandHelping, History, Home, Landmark, ListChecks, Mail, Megaphone, Package, Server, Settings2, Shield, Trophy, Tv, UserPlus, Users, Wallet } from "lucide-react";
 import { requirePermission } from "@/lib/tenant";
 import { MODULES } from "@/lib/modules";
 import { db } from "@/lib/db";
@@ -9,6 +9,8 @@ import { accessStatusWhere } from "@/lib/membership-access";
 import { Card, PageHeader, SectionTitle } from "@/components/ui";
 import { tenantLogoUrl } from "@/components/avatar";
 import { BrandingForm, JoinCodeCard, ModuleToggle, TenantSettingsForm } from "./forms";
+import { loadSetupSteps } from "@/modules/setup/queries";
+import { setupProgress } from "@/modules/setup/steps";
 import { TwoFactorHint } from "../me/security/hint";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -21,6 +23,7 @@ export default async function AdminPage() {
   const t = getT(locale);
   const tenant = await db.tenant.findUniqueOrThrow({ where: { id: ctx.tenant.id }, include: { _count: { select: { memberships: { where: { status: accessStatusWhere() } } } } } });
   const base = process.env.APP_URL ?? "";
+  const setup = setupProgress(await loadSetupSteps(ctx));
   const pendingRequests = ctx.can("members.approve")
     ? await db.membership.count({ where: { tenantId: ctx.tenant.id, status: "PENDING", user: { deletedAt: null } } })
     : null;
@@ -29,6 +32,7 @@ export default async function AdminPage() {
     <div>
       <PageHeader title={t("adm1.home.title")} subtitle={tenant.name} back={{ href: "/me", label: t("adm1.home.more") }} />
       <TwoFactorHint className="mb-4" />
+      <AdminRow href="/admin/setup" icon={<ListChecks className="h-5 w-5 text-ink-2" aria-hidden />} label={t("club.setup.title")} hint={t("club.setup.adminHint", { done: setup.done, total: setup.total })} />
 
       <SectionTitle>{t("adm1.home.invite")}</SectionTitle>
       <JoinCodeCard locale={locale} code={tenant.joinCode} link={`${base}/register?code=${tenant.joinCode}`} />

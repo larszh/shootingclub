@@ -62,6 +62,7 @@ h2{font-size:14px;margin:14px 0 6px;color:var(--ink-2);font-weight:650}
 .empty{border:1px dashed var(--line);border-radius:14px;padding:18px 14px;text-align:center;color:var(--ink-3);background:var(--surface)}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:12px;background:var(--accent);color:var(--accent-ink);text-decoration:none;font-weight:600;font-size:14px;margin-top:10px}
 .btn:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.su{flex:none;align-self:center;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--accent);color:var(--accent-text);text-decoration:none;font-weight:600;font-size:13px}
 .ft{margin-top:10px;font-size:11px;color:var(--ink-3);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.ft a{color:inherit}
 .note{font-size:12px;color:var(--ink-3);margin-top:8px}`;
 
@@ -108,13 +109,13 @@ export function renderMessagePage(title: string, text: string, theme: EmbedTheme
 // Inhalte
 // ---------------------------------------------------------------------------
 
-export type CalendarItem = { day: string; month: string; weekday: string; dateLabel: string; timeLabel: string; title: string; kindLabel: string; location: string | null; cancelled: boolean };
+export type CalendarItem = { day: string; month: string; weekday: string; dateLabel: string; timeLabel: string; title: string; kindLabel: string; location: string | null; cancelled: boolean; /** Anmeldung ohne Konto offen */ signupUrl?: string | null };
 
-export function renderCalendarBody(items: CalendarItem[], opts: { icalUrl: string | null; emptyText: string; cancelledText: string; subscribeText: string }) {
+export function renderCalendarBody(items: CalendarItem[], opts: { icalUrl: string | null; emptyText: string; cancelledText: string; subscribeText: string; signupText?: string }) {
   const list = items.length
     ? `<ul class="list">${items
         .map(
-          (e) => `<li class="${e.cancelled ? "cx" : ""}"><div class="date" aria-hidden="true"><b>${escapeHtml(e.day)}</b><span>${escapeHtml(e.month)}</span></div><div class="main"><div class="t">${escapeHtml(e.title)}</div><div class="m"><span class="chip">${escapeHtml(e.cancelled ? opts.cancelledText : e.kindLabel)}</span>${escapeHtml(`${e.weekday} ${e.dateLabel}${e.timeLabel ? ` · ${e.timeLabel}` : ""}`)}${e.location ? ` · ${escapeHtml(e.location)}` : ""}</div></div></li>`,
+          (e) => `<li class="${e.cancelled ? "cx" : ""}"><div class="date" aria-hidden="true"><b>${escapeHtml(e.day)}</b><span>${escapeHtml(e.month)}</span></div><div class="main"><div class="t">${escapeHtml(e.title)}</div><div class="m"><span class="chip">${escapeHtml(e.cancelled ? opts.cancelledText : e.kindLabel)}</span>${escapeHtml(`${e.weekday} ${e.dateLabel}${e.timeLabel ? ` · ${e.timeLabel}` : ""}`)}${e.location ? ` · ${escapeHtml(e.location)}` : ""}</div></div>${e.signupUrl ? `<a class="su" href="${safeHref(e.signupUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(`${opts.signupText ?? ""}: ${e.title}`)}">${escapeHtml(opts.signupText ?? "")}</a>` : ""}</li>`,
         )
         .join("")}</ul>`
     : renderEmpty(opts.emptyText);

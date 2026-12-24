@@ -292,9 +292,10 @@ export async function buildAttendanceCsv(user: { id: string; isSuperAdmin: boole
   if (!can({ isSuperAdmin: user.isSuperAdmin, role: membership?.role ?? null }, "events.manage")) return null;
   if (!(await isEventsModuleEnabled(event.tenantId))) return null;
 
-  const [members, rsvps] = await Promise.all([
+  const [members, rsvps, external] = await Promise.all([
     db.membership.findMany({ where: { tenantId: event.tenantId, status: accessStatusWhere() }, select: { userId: true, memberNumber: true, user: { select: { name: true, email: true } } } }),
     db.eventRsvp.findMany({ where: { eventId: event.id }, select: { userId: true, status: true, guests: true, note: true, updatedAt: true, user: { select: { name: true, email: true } } } }),
+    db.eventGuest.findMany({ where: { eventId: event.id }, orderBy: { name: "asc" } }),
   ]);
   const byUser = new Map(rsvps.map((r) => [r.userId, r]));
   type Row = { name: string; email: string; memberNumber: string | null; status: string; guests: number; note: string | null; at: Date | null };
@@ -309,14 +310,23 @@ export async function buildAttendanceCsv(user: { id: string; isSuperAdmin: boole
 
   const dt = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const yes = rows.filter((r) => r.status === "YES");
+  const extPersons = external.filter((g) => g.status === "CONFIRMED").reduce((a, g) => a + g.persons, 0);
   const header = ["Name", "E-Mail", "Mitgliedernummer", "Status", "Begleitpersonen", "Bemerkung", "Geantwortet am", "Anwesend"];
   const body = rows.map((r) => [r.name, r.email, r.memberNumber, STATUS_LABEL[r.status] ?? r.status, r.status === "NONE" ? null : r.guests, r.note, r.at ? dt.format(r.at) : null, ""]);
   const csv = toCsv([
     [event.title, dt.format(event.startsAt)],
-    [`Zusagen: ${yes.length}`, `Personen total: ${yes.reduce((s, r) => s + 1 + r.guests, 0)}`],
+    [`Zusagen: ${yes.length}`, `Personen total: ${yes.reduce((s, r) => s + 1 + r.guests, 0) + extPersons}`],
     [],
     header,
     ...body,
+    ...(external.length
+      ? [
+          [],
+          ["Anmeldungen ohne Konto"],
+          ["Name", "E-Mail", "Telefon", "Status", "Personen", "Bemerkung", "Angemeldet am", "Anwesend"],
+          ...external.map((g) => [g.name, g.email, g.phone, g.status === "CONFIRMED" ? "Zusage" : "Abgemeldet", g.persons, g.note, dt.format(g.createdAt), ""]),
+        ]
+      : []),
   ]);
   const date = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(event.startsAt);
   const slug = event.title.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "anlass";

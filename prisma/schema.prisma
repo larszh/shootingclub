@@ -68,6 +68,10 @@ model User {
   weaponLoans       WeaponLoan[]             @relation("WeaponLoanUser")
   bookingSeries     BookingSeries[]
   associationAdmins AssociationAdmin[]
+  createdPolls      Poll[]                   @relation("PollCreator")
+  pollVotes         PollVote[]
+  contestMembers    ContestTeamMember[]
+  contestEntries    ContestEntry[]
 }
 
 model Session {
@@ -82,27 +86,28 @@ model Session {
 }
 
 model Tenant {
-  id            String    @id @default(cuid())
-  slug          String    @unique
-  name          String
-  kind          String    @default("CLUB") // CLUB | RANGE | PRIVATE
-  city          String?
-  canton        String?
-  joinCode      String    @unique
-  logoPath      String? // relativ zu UPLOAD_DIR
-  brandColor    String? // Hex, z.B. #d6232d – Akzentfarbe (CI)
-  brandColor2   String? // optionale Zweitfarbe für Verläufe/Highlights
-  description   String?   @db.Text
-  website       String?
-  calendarToken String?   @unique // geheimer Token für öffentlichen iCal-Feed (Anlässe)
-  defaultLocale String    @default("de") // de | fr | it – Sprache für Rechnungen, Mails, Druck
-  joinApproval  Boolean   @default(false) // Beitritt per Code erst nach Freigabe durch Admin (Membership.status PENDING)
-  replyToEmail  String? // Antwortadresse für Mails des Vereins
-  embedToken    String?   @unique // geheimer Token für Widgets auf der Vereinswebsite
-  deletedAt     DateTime? // Löschung beantragt (Soft-Delete); endgültig gelöscht nach purgeAfter
-  purgeAfter    DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id               String    @id @default(cuid())
+  slug             String    @unique
+  name             String
+  kind             String    @default("CLUB") // CLUB | RANGE | PRIVATE
+  city             String?
+  canton           String?
+  joinCode         String    @unique
+  logoPath         String? // relativ zu UPLOAD_DIR
+  brandColor       String? // Hex, z.B. #d6232d – Akzentfarbe (CI)
+  brandColor2      String? // optionale Zweitfarbe für Verläufe/Highlights
+  description      String?   @db.Text
+  website          String?
+  calendarToken    String?   @unique // geheimer Token für öffentlichen iCal-Feed (Anlässe)
+  defaultLocale    String    @default("de") // de | fr | it – Sprache für Rechnungen, Mails, Druck
+  joinApproval     Boolean   @default(false) // Beitritt per Code erst nach Freigabe durch Admin (Membership.status PENDING)
+  replyToEmail     String? // Antwortadresse für Mails des Vereins
+  embedToken       String?   @unique // geheimer Token für Widgets auf der Vereinswebsite
+  setupDismissedAt DateTime? // Startassistent auf der Startseite ausgeblendet
+  deletedAt        DateTime? // Löschung beantragt (Soft-Delete); endgültig gelöscht nach purgeAfter
+  purgeAfter       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   memberships         Membership[]
   modules             TenantModule[]
@@ -165,6 +170,9 @@ model Tenant {
   aiUsage             AiUsage[]
   contentTranslations ContentTranslation[]
   aiCache             AiCache[]
+  eventGuests         EventGuest[]
+  polls               Poll[]
+  contests            Contest[]
 }
 
 model Membership {
@@ -237,6 +245,7 @@ model Program {
   championshipPrograms ChampionshipProgram[]
   qualificationRules   QualificationRule[]
   awardLimits          AwardLimit[]
+  contests             Contest[]
 
   @@index([tenantId])
 }
@@ -714,12 +723,15 @@ model Event {
   capacity     Int?
   rsvpDeadline DateTime?
   isCancelled  Boolean   @default(false)
+  publicSignup Boolean   @default(false) // Anmeldung ohne Konto über /e/<publicToken>
+  publicToken  String?   @unique // geheimer Token des öffentlichen Links (bleibt beim Aus-/Einschalten gleich)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   createdBy      User?           @relation("EventCreator", fields: [createdById], references: [id], onDelete: SetNull)
   rsvps          EventRsvp[]
+  publicGuests   EventGuest[]
   matches        Match[]
   shifts         Shift[]
   courseSessions CourseSession[]
@@ -741,6 +753,34 @@ model EventRsvp {
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([eventId, userId])
+}
+
+/// Anmeldung ohne Konto (öffentlicher Link oder vom Verein eingetragen). Kontaktangaben werden
+/// 90 Tage nach dem Anlass gelöscht (Job «cleanup»), die Zahl der Personen bleibt für die Statistik.
+model EventGuest {
+  id           String    @id @default(cuid())
+  tenantId     String
+  eventId      String
+  name         String
+  email        String?
+  phone        String?
+  persons      Int       @default(1) // Personen inklusive der angemeldeten
+  note         String?
+  locale       String    @default("de")
+  status       String    @default("CONFIRMED") // CONFIRMED | CANCELLED
+  source       String    @default("PUBLIC") // PUBLIC | CLUB (vom Verein eingetragen)
+  manageToken  String    @unique // geheimer Link zum Ändern und Abmelden
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  cancelledAt  DateTime?
+  anonymizedAt DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  event  Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, email])
+  @@index([tenantId])
+  @@index([eventId, status])
 }
 
 model Announcement {
@@ -1930,4 +1970,164 @@ model BookingPriceRule {
 
   @@index([tenantId, isActive])
   @@index([resourceId])
+}
+
+// ---------------------------------------------------------------------------
+// Umfragen (Modul «events»)
+// ---------------------------------------------------------------------------
+
+model Poll {
+  id          String    @id @default(cuid())
+  tenantId    String
+  createdById String?
+  title       String
+  description String?   @db.Text
+  kind        String    @default("CHOICE") // CHOICE | DATE (Terminfindung: Ja/Vielleicht/Nein pro Termin)
+  multiple    Boolean   @default(false) // CHOICE: mehrere Antworten möglich
+  anonymous   Boolean   @default(false) // Die App zeigt niemandem, wer was gewählt hat
+  results     String    @default("ALWAYS") // ALWAYS | AFTER_VOTE | AFTER_CLOSE
+  audience    String    @default("MEMBER") // Mindestrolle: MEMBER | TRAINER | ADMIN
+  closesAt    DateTime?
+  closedAt    DateTime? // von Hand geschlossen
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  tenant    Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User?        @relation("PollCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  options   PollOption[]
+  votes     PollVote[]
+
+  @@index([tenantId, createdAt])
+}
+
+model PollOption {
+  id        String    @id @default(cuid())
+  pollId    String
+  label     String
+  startsAt  DateTime? // DATE: Termin
+  allDay    Boolean   @default(false)
+  sortOrder Int       @default(0)
+
+  poll  Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes PollVote[]
+
+  @@index([pollId])
+}
+
+model PollVote {
+  id        String   @id @default(cuid())
+  pollId    String
+  optionId  String
+  userId    String
+  value     String   @default("YES") // YES | MAYBE | NO
+  createdAt DateTime @default(now())
+
+  poll   Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  option PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([optionId, userId])
+  @@index([pollId, userId])
+}
+
+// ---------------------------------------------------------------------------
+// Gruppenwettkampf und Cup (Modul «championship»)
+// ---------------------------------------------------------------------------
+
+model Contest {
+  id           String   @id @default(cuid())
+  tenantId     String
+  name         String
+  kind         String // TEAM | CUP
+  programId    String
+  startsOn     DateTime @db.Date
+  endsOn       DateTime @db.Date
+  pick         String   @default("BEST") // BEST | FIRST – welches Resultat im Zeitraum zählt
+  officialOnly Boolean  @default(false)
+  countBest    Int? // TEAM: so viele Resultate zählen pro Gruppe (null = alle)
+  rulesText    String?  @db.Text
+  isPublished  Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant  Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  program Program             @relation(fields: [programId], references: [id], onDelete: Cascade)
+  teams   ContestTeam[]
+  members ContestTeamMember[]
+  entries ContestEntry[]
+  rounds  ContestRound[]
+  duels   ContestDuel[]
+
+  @@index([tenantId, startsOn])
+}
+
+model ContestTeam {
+  id        String @id @default(cuid())
+  contestId String
+  name      String
+  sortOrder Int    @default(0)
+
+  contest Contest             @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  members ContestTeamMember[]
+
+  @@unique([contestId, name])
+}
+
+model ContestTeamMember {
+  id        String @id @default(cuid())
+  contestId String
+  teamId    String
+  userId    String
+  sortOrder Int    @default(0)
+
+  contest Contest     @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  team    ContestTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([contestId, userId]) // pro Wettkampf nur in einer Gruppe
+  @@index([teamId])
+}
+
+/// Teilnehmende eines Cups. seed = Startplatz (1 = gesetzt an erster Stelle).
+model ContestEntry {
+  id        String  @id @default(cuid())
+  contestId String
+  userId    String?
+  guestName String?
+  seed      Int
+
+  contest Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([contestId, userId])
+  @@index([contestId, seed])
+}
+
+model ContestRound {
+  id        String   @id @default(cuid())
+  contestId String
+  round     Int // 1 = erste Runde
+  startsOn  DateTime @db.Date
+  endsOn    DateTime @db.Date
+
+  contest Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+
+  @@unique([contestId, round])
+}
+
+/// Ein Duell. aEntryId/bEntryId verweisen auf ContestEntry (ohne FK: die Auslosung wird immer als Ganzes ersetzt).
+model ContestDuel {
+  id        String  @id @default(cuid())
+  contestId String
+  round     Int
+  position  Int
+  aEntryId  String?
+  bEntryId  String?
+  aScore    Float? // von Hand eingetragen; null = Resultat aus der App
+  bScore    Float?
+  winner    String? // A | B, null = noch offen
+
+  contest Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+
+  @@unique([contestId, round, position])
 }

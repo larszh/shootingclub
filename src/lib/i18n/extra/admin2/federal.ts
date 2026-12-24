@@ -73,7 +73,7 @@ const rows: Rows = {
   "adm2.federal.start.event": ["Anlass", "Manifestation", "Evento", "Event"],
   "adm2.federal.start.registered": [" · {n} angemeldet", " · {n} inscrits", " · {n} iscritti", " · {n} signed up"],
   "adm2.federal.start.program": ["Programm", "Programme", "Programma", "Programme"],
-  "adm2.federal.start.takeRsvps": ["Angemeldete Mitglieder (Zusagen) als Teilnehmer übernehmen", "Reprendre les membres inscrits (acceptations) comme participants", "Riprendi i soci iscritti (adesioni) come partecipanti", "Add signed-up members (yes replies) as participants"],
+  "adm2.federal.start.takeRsvps": ["Angemeldete als Teilnehmer übernehmen (Mitglieder und Anmeldungen ohne Konto)", "Reprendre les personnes inscrites comme participants (membres et inscriptions sans compte)", "Riprendi gli iscritti come partecipanti (soci e iscrizioni senza account)", "Add everyone who signed up as participants (members and sign-ups without an account)"],
   "adm2.federal.start.starting": ["Wird gestartet…", "Démarrage…", "Avvio…", "Starting…"],
   "adm2.federal.start.submit": ["Durchgang für Anlass starten", "Démarrer la passe pour la manifestation", "Avvia la serie per l’evento", "Start round for event"],
   "adm2.federal.year.notes": ["Notizen (optional)", "Notes (facultatif)", "Note (facoltative)", "Notes (optional)"],

@@ -50,13 +50,21 @@ export function nowDate() {
 // Anlässe
 // ---------------------------------------------------------------------------
 
-export type RsvpCounts = { yes: number; yesGuests: number; maybe: number; no: number };
-const EMPTY_COUNTS: RsvpCounts = { yes: 0, yesGuests: 0, maybe: 0, no: 0 };
+/** `external`: Personen, die sich ohne Konto angemeldet haben. */
+export type RsvpCounts = { yes: number; yesGuests: number; external: number; maybe: number; no: number };
+const EMPTY_COUNTS: RsvpCounts = { yes: 0, yesGuests: 0, external: 0, maybe: 0, no: 0 };
+
+/** Erwartete Personen: Zusagen, Begleitpersonen und Anmeldungen ohne Konto. */
+export const seatsOf = (c: RsvpCounts) => c.yes + c.yesGuests + c.external;
 
 export async function rsvpCounts(eventIds: string[]) {
   const map = new Map<string, RsvpCounts>();
   if (!eventIds.length) return map;
-  const rows = await db.eventRsvp.groupBy({ by: ["eventId", "status"], where: { eventId: { in: eventIds } }, _count: { _all: true }, _sum: { guests: true } });
+  const [rows, external] = await Promise.all([
+    db.eventRsvp.groupBy({ by: ["eventId", "status"], where: { eventId: { in: eventIds } }, _count: { _all: true }, _sum: { guests: true } }),
+    db.eventGuest.groupBy({ by: ["eventId"], where: { eventId: { in: eventIds }, status: "CONFIRMED" }, _sum: { persons: true } }),
+  ]);
+  for (const g of external) map.set(g.eventId, { ...EMPTY_COUNTS, external: g._sum.persons ?? 0 });
   for (const r of rows) {
     const c = map.get(r.eventId) ?? { ...EMPTY_COUNTS };
     if (r.status === "YES") {
@@ -153,15 +161,18 @@ export async function getEventDetail(ctx: TenantCtx, id: string) {
   if (!event) return null;
   const now = nowDate();
   const isManager = ctx.can("events.manage");
-  const rsvps = await db.eventRsvp.findMany({
-    where: { eventId: event.id },
-    include: { user: { select: { id: true, name: true, avatarPath: true, updatedAt: true } } },
-    orderBy: { createdAt: "asc" },
-  });
+  const [rsvps, external] = await Promise.all([
+    db.eventRsvp.findMany({
+      where: { eventId: event.id },
+      include: { user: { select: { id: true, name: true, avatarPath: true, updatedAt: true } } },
+      orderBy: { createdAt: "asc" },
+    }),
+    db.eventGuest.findMany({ where: { eventId: event.id, status: "CONFIRMED" }, orderBy: { createdAt: "asc" } }),
+  ]);
   const all: Attendee[] = rsvps
     .filter((r) => isRsvpStatus(r.status))
     .map((r) => ({ userId: r.userId, name: r.user.name, avatarUrl: userAvatarUrl(r.user), status: r.status as RsvpStatus, guests: r.guests, note: r.note, updatedAt: r.updatedAt }));
-  const counts: RsvpCounts = { ...EMPTY_COUNTS };
+  const counts: RsvpCounts = { ...EMPTY_COUNTS, external: external.reduce((a, g) => a + g.persons, 0) };
   for (const a of all) {
     if (a.status === "YES") {
       counts.yes++;
@@ -174,13 +185,15 @@ export async function getEventDetail(ctx: TenantCtx, id: string) {
   const visible = isManager ? all : all.filter((a) => a.status === "YES").map((a) => ({ ...a, note: null }));
   // Mitglieder ohne Antwort (ehemalige, gelöschte und wartende Mitglieder zählen nicht mit)
   const noAnswer = isManager ? await db.membership.count({ where: { tenantId: ctx.tenant.id, status: accessStatusWhere(), user: { deletedAt: null, eventRsvps: { none: { eventId: event.id } } } } }) : 0;
-  const seatsTaken = counts.yes + counts.yesGuests;
+  const seatsTaken = seatsOf(counts);
   return {
     event,
     counts,
     mine,
     attendees: visible,
     isManager,
+    // Namen und Kontaktangaben von Personen ohne Konto sehen nur Verantwortliche
+    externalGuests: isManager ? external.map((g) => ({ id: g.id, name: g.name, email: g.email, phone: g.phone, persons: g.persons, note: g.note, byClub: g.source === "CLUB", createdAt: g.createdAt })) : [],
     noAnswer,
     seatsTaken,
     isFull: event.capacity !== null && seatsTaken >= event.capacity,

@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { cleanupExpiredSessions } from "@/lib/auth";
+import { anonymizeOldGuests } from "@/modules/events/public-service";
 
 const DAY = 86_400_000;
 
@@ -11,6 +12,7 @@ const DAY = 86_400_000;
  *   und werden nur nach Benutzung entfernt)
  * - abgelaufene Einladungen älter als 30 Tage
  * - versandte/übersprungene Mails älter als 90 Tage
+ * - Kontaktangaben von Anmeldungen ohne Konto 90 Tage nach dem Anlass
  */
 export async function runCleanup(): Promise<Record<string, number>> {
   const now = Date.now();
@@ -30,5 +32,6 @@ export async function runCleanup(): Promise<Record<string, number>> {
   const mails = await db.mailMessage.deleteMany({
     where: { status: { in: ["SENT", "SKIPPED"] }, createdAt: { lt: new Date(now - 90 * DAY) } },
   });
-  return { sessions, tokens: tokens.count, invitations: invitations.count, mails: mails.count };
+  const eventGuests = await anonymizeOldGuests();
+  return { sessions, tokens: tokens.count, invitations: invitations.count, mails: mails.count, eventGuests };
 }

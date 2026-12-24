@@ -17,6 +17,7 @@ import { getChampionship, loadRanking } from "@/modules/championship/queries";
 import { shortNames } from "@/modules/live/logic";
 import { formatMinutes, mergeWindows, WEEKDAY_ORDER } from "@/modules/range/logic";
 import { isPlausibleEmbedToken } from "./logic";
+import { publicEventState, publicSignupPath } from "@/modules/events/public";
 import type { CalendarItem, RankRow, TimesGroup } from "./render";
 
 export type EmbedTenant = {
@@ -68,7 +69,7 @@ export async function loadCalendar(t: EmbedTenant, opts: { kinds: string[]; limi
   const rows = await db.event.findMany({
     where: { tenantId: t.id, startsAt: { gte: since }, ...(opts.kinds.length ? { kind: { in: opts.kinds } } : {}) },
     orderBy: { startsAt: "asc" },
-    select: { id: true, title: true, kind: true, startsAt: true, endsAt: true, allDay: true, location: true, isCancelled: true },
+    select: { id: true, title: true, kind: true, startsAt: true, endsAt: true, allDay: true, location: true, isCancelled: true, publicSignup: true, publicToken: true, rsvpEnabled: true, rsvpDeadline: true },
     take: 300,
   });
   const upcoming = rows.filter((e) => effectiveEnd(e).getTime() >= opts.now.getTime()).slice(0, opts.limit);
@@ -86,6 +87,7 @@ export async function loadCalendar(t: EmbedTenant, opts: { kinds: string[]; limi
       kindLabel: kindLabel(e.kind, locale),
       location: e.location,
       cancelled: e.isCancelled,
+      signupUrl: e.publicToken && publicEventState(e, null, opts.now) === "open" ? `${opts.baseUrl}${publicSignupPath(e.publicToken)}` : null,
     };
   });
   const kindQuery = opts.kinds.length ? `?kind=${opts.kinds.join(",")}` : "";

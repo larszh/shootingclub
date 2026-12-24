@@ -3,7 +3,7 @@ import Link from "next/link";
 import { CalendarDays, FileDown, Plus, Users } from "lucide-react";
 import { Alert, Card, EmptyState, LinkButton, PageHeader, SectionTitle } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { getBaseUrl, getCalendarTokens, listEventsForAdmin, requireEventsPermission, tenantFeedPath, type EventListItem } from "@/modules/events/queries";
+import { getBaseUrl, getCalendarTokens, listEventsForAdmin, requireEventsPermission, seatsOf, tenantFeedPath, type EventListItem } from "@/modules/events/queries";
 import { whenLabelL } from "@/modules/events/ui/i18n";
 import { getRequestLocale, getT, type Locale, type TFunction } from "@/lib/i18n";
 import { DateBadge, KindChip } from "@/modules/events/ui/bits";
@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 function AdminRow({ e, t, locale }: { e: EventListItem; t: TFunction; locale: Locale }) {
-  const seats = e.counts.yes + e.counts.yesGuests;
+  const seats = seatsOf(e.counts);
   return (
     <Card className={cn("p-3", e.isCancelled && "opacity-75")}>
       <Link href={`/events/${e.id}`} className="press flex gap-3">
