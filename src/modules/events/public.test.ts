@@ -28,6 +28,11 @@ describe("Anmeldung ohne Konto", () => {
     expect(bad.success ? [] : bad.error.issues.map((i) => i.message)).toEqual(["club.guest.v.name", "club.guest.v.phone", "club.guest.v.persons", "club.guest.v.email"]);
     expect(clubGuestSchema.parse({ name: "Rita", email: "", persons: 1 }).email).toBeUndefined();
   });
+  it("keine Links im Namen (steht in der Mail an fremde Adressen)", () => {
+    const ok = (name: string) => clubGuestSchema.safeParse({ name, email: "", persons: 1 }).success;
+    expect(["Dr.med. J.-P. Müller", "D’Angelo Rita"].map(ok)).toEqual([true, true]);
+    expect(["https://boese.example", "Gratis www.boese.example", "a@b.ch"].map(ok)).toEqual([false, false, false]);
+  });
   it("Tokens", () => {
     expect(isTokenLike("abcDEF-_1234")).toBe(true);
     expect(["kurz", "a".repeat(65), "abc/def/ghijkl", null].some(isTokenLike)).toBe(false);

@@ -45,11 +45,12 @@ export async function publicSignUpAction(token: string, _prev: ActionResult<{ ex
   const t = getT(locale);
   // Falle für Formular-Roboter: für Menschen unsichtbares Feld. So tun, als hätte es geklappt.
   if (String(fd.get("website") ?? "").trim()) return ok({ existing: false });
-  if (throttle(`event-signup-ip:${await clientIp()}`, 20, HOUR)) return fail(t("club.guest.err.tooMany"));
   const e = await findPublicEvent(String(token));
   if (!e) return fail(t("club.guest.err.notFound"));
   const parsed = guestSignupSchema.safeParse(fields(fd));
   if (!parsed.success) return invalid(t, parsed.error);
+  // Nur gültige Eingaben zählen: Am Schnuppertag melden sich viele über dasselbe WLAN an
+  if (throttle(`event-signup-ip:${await clientIp()}`, 60, HOUR)) return fail(t("club.guest.err.tooMany"));
   const res = await signUpGuest(e.id, parsed.data, { locale, source: "PUBLIC" });
   if (!res.ok) return fail(failureText(t, res));
   if (res.existing) {

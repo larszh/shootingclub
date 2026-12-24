@@ -26,7 +26,7 @@ export default async function SetupPage() {
       {(["basics", "modules", "extra"] as const).map((g) => {
         const list = steps.filter((s) => s.group === g);
         return list.length ? (
-          <section key={g}>
+          <section key={g} className="mt-6">
             <SectionTitle>{t(`club.setup.group.${g}`)}</SectionTitle>
             <Card className="p-2"><ul>{list.map((s) => <ChecklistItem key={s.key} done={s.done} href={s.href} title={t(`club.setup.${s.key}.title`)} text={t(`club.setup.${s.key}.text`)} statusLabel={t(s.done ? "club.setup.done" : "club.setup.open")} />)}</ul></Card>
           </section>

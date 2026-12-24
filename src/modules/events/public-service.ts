@@ -5,7 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { appUrl, enqueueMail, renderMail } from "@/lib/mail";
 import { getT, normalizeLocale, type Locale } from "@/lib/i18n";
-import { addDays, todayZurich, zurichParts, zurichToUtc } from "@/lib/time";
+import { addDays, zurichParts, zurichToUtc } from "@/lib/time";
 import { isEventsModuleEnabled } from "./queries";
 import { longDateL, whenLabelL } from "./ui/i18n";
 import { freeSeats, guestManagePath, isTokenLike, publicEventState, retentionCutoff, type GuestInput, type PublicEventState } from "./public";
@@ -170,9 +170,9 @@ export async function mailEventGuests(eventId: string, kind: "changed" | "cancel
  * Tag angemeldet hat, bekommt keine (die Bestätigung ist noch frisch). Doppelte verhindert dedupeKey.
  */
 export async function runEventGuestReminders(now: Date = new Date()): Promise<number> {
-  const hour = Number(zurichParts(now).timeStr.slice(0, 2));
+  const { dateStr: today, timeStr } = zurichParts(now);
+  const hour = Number(timeStr.slice(0, 2));
   if (hour < 10 || hour >= 20) return 0;
-  const today = todayZurich();
   const tomorrow = addDays(today, 1);
   const guests = await db.eventGuest.findMany({
     where: {

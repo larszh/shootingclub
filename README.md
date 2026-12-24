@@ -28,7 +28,7 @@ Nach dem Demo-Seed:
 | anna@example.ch | demo1234 | Admin Demo-Verein, Verbandsadmin «Demo Kantonalverband» |
 | beat@example.ch | demo1234 | Mitglied Demo-Verein |
 
-Beitrittscode Demo-Verein: `DEMO42`. Im Demo-Verein sind alle Module aktiv, inklusive Dateiablage (Beispielordner), Chat (Gruppe «Vorstand» und eine Direktnachricht) und Munition (Beispielsortiment mit Bestandesjournal), dazu Beispieldaten für Bundesübungen, Standbetrieb (Standordnung, Schiesszeiten, Standbücher), Vereinswaffen, Helfereinsätze mit Qualifikationen, Kurse und Jahresmeisterschaft mit Live-Rangliste, Feldschiessen-Limiten (als Beispiel markiert), eine Trainingsserie (dienstags 18–20 Uhr), eine offene Beitrittsanfrage und der «Demo Kantonalverband» (Code `KSVDEMO1`) mit dem Demo-Verein als aktivem Mitglied. Der Seed ist idempotent und kann mehrfach laufen. Ohne Seed wird das allererste registrierte Konto automatisch Super-Admin.
+Beitrittscode Demo-Verein: `DEMO42`. Im Demo-Verein sind alle Module aktiv, inklusive Dateiablage (Beispielordner), Chat (Gruppe «Vorstand» und eine Direktnachricht) und Munition (Beispielsortiment mit Bestandesjournal), dazu eine offene Anmeldung ohne Konto, zwei Umfragen, ein Gruppenwettkampf und ein Cup sowie Beispieldaten für Bundesübungen, Standbetrieb (Standordnung, Schiesszeiten, Standbücher), Vereinswaffen, Helfereinsätze mit Qualifikationen, Kurse und Jahresmeisterschaft mit Live-Rangliste, Feldschiessen-Limiten (als Beispiel markiert), eine Trainingsserie (dienstags 18–20 Uhr), eine offene Beitrittsanfrage und der «Demo Kantonalverband» (Code `KSVDEMO1`) mit dem Demo-Verein als aktivem Mitglied. Der Seed ist idempotent und kann mehrfach laufen. Ohne Seed wird das allererste registrierte Konto automatisch Super-Admin.
 
 Weitere Befehle: `npm test` (Vitest, reine Funktionen), `npm run typecheck`, `npm run lint`, `npm run build`, `npm run db:deploy` (Migrationen in Produktion), `npm run db:studio`.
 
@@ -75,6 +75,9 @@ src/
     qualifications/  Qualifikationen: service (QUALIFICATION_KINDS, hasValidQualification, grantQualification)
     courses/      Kurse und Qualifikationsschiessen: logic (rein), queries, actions, seed, ui/
     championship/ Jahresmeisterschaft: ranking (rein), queries, actions, seed, ui/
+    contests/     Gruppenwettkämpfe und Cup: bracket, team-ranking, scores (rein), queries, actions, seed, ui/
+    polls/        Umfragen und Terminsuche: types (rein), queries, actions, service (Erinnerungen), ui/
+    setup/        Startassistent: steps (rein), queries, actions
     live/         Live-Rangliste: logic (rein), service (öffentlicher Snapshot), admin, actions, ui/
   app/
     (auth)/       login (+ 2FA), register, forgot-/reset-/set-password, invite/[token]
@@ -196,6 +199,8 @@ Registry in `src/lib/modules.ts`. Jedes Modul ist pro Tenant ein-/ausschaltbar (
 **Anlässe & News** (`events`, standardmässig aktiv)
 - Vereinskalender mit Trainings, Wettkämpfen, Obligatorisch-Terminen, Sitzungen, Arbeitseinsätzen. An- und Abmeldung (Zusage, Vielleicht, Absage) mit Gästen, Kapazität und Anmeldeschluss.
 - Wiederkehrende Anlässe (wöchentlich, 14-täglich), Absage mit Hinweis, Teilnehmerliste als CSV.
+- Anmeldung ohne Konto über Link oder QR-Code (`/e/<token>`), Angaben werden 90 Tage nach dem Anlass gelöscht.
+- Umfragen und Terminsuche (`/events/polls`).
 - Mitteilungen an alle Mitglieder, anpinnbar, mit Ablaufdatum. Dashboard-Karten für nächste Anlässe und Mitteilungen.
 - iCal-Abos: Vereinskalender (`/api/ical/tenant/<token>.ics`, optional `?kind=TRAINING,COMPETITION`) und persönlicher Kalender mit Zusagen, Reservationen (auch bei Partnervereinen), Helfereinsätzen und Kurstagen (`/api/ical/me/<token>.ics`), Download pro Anlass oder Buchung. Zeiten mit `TZID=Europe/Zurich`, abgesagte Termine bleiben 30 Tage als `STATUS:CANCELLED`.
 

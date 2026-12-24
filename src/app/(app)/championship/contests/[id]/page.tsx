@@ -108,7 +108,7 @@ async function Cup({ tenantId, userId, c, manage, t }: Props) {
       {bracket.rounds.map((duels, i) => {
         const w = c.rounds.find((r) => r.round === i + 1);
         return (
-          <section key={i}>
+          <section key={i} className="mt-6">
             <SectionTitle>{label(i + 1)}{w ? <span className="ml-2 text-xs font-normal text-ink-3">{chDay(w.from)} – {chDay(w.to)}</span> : null}</SectionTitle>
             <div className="grid gap-2.5 sm:grid-cols-2">
               {duels.map((d) => <Duel key={d.position} d={d} />)}

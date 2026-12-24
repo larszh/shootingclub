@@ -21,7 +21,9 @@ const blank = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefi
 
 /** Meldungen sind Schlüssel im Wörterbuch «club». */
 const base = {
-  name: z.string({ error: "club.guest.v.name" }).trim().min(2, "club.guest.v.name").max(80, "club.guest.v.nameMax"),
+  name: z.string({ error: "club.guest.v.name" }).trim().min(2, "club.guest.v.name").max(80, "club.guest.v.nameMax")
+    // Der Name steht in der Mail an die eingegebene Adresse: keine Links für Werbung an Fremde
+    .regex(/^(?!.*www\.)[^/\\@<>:]*$/i, "club.guest.v.name"),
   phone: z.preprocess(blank, z.string().trim().max(40, "club.guest.v.phone").regex(/^[+0-9 ()/.-]{6,40}$/, "club.guest.v.phone").optional()),
   persons: z.coerce.number({ error: "club.guest.v.persons" }).int("club.guest.v.persons").min(1, "club.guest.v.persons").max(MAX_PUBLIC_PERSONS, "club.guest.v.persons"),
   note: z.preprocess(blank, z.string().trim().max(190, "club.guest.v.note").optional()),

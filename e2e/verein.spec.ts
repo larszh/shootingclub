@@ -1,0 +1,126 @@
+import { expect, test, type Page } from "@playwright/test";
+import { ADMIN, MEMBER, login, setSwitch } from "./helpers";
+
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+const confirm = (page: Page, name: string) => page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
+
+test("Anlass ohne Konto @handy: anmelden, ändern, abmelden, ausgebucht", async ({ page, browser }) => {
+  const title = `E2E Schnuppertag ${Date.now()}`;
+  await login(page, ADMIN);
+  await page.goto("/admin/events/new");
+  await page.locator("input[name=title]").fill(title);
+  await page.locator("input[name=date]").fill(inDays(20));
+  await page.locator("input[name=capacity]").fill("3");
+  await page.getByRole("checkbox", { name: /Auch ohne Konto anmelden/ }).check();
+  await page.locator("main form button[type=submit]").first().click();
+  await expect(page).toHaveURL(/\/events\/[a-z0-9]{20,}(\?|$)/);
+  const eventUrl = page.url();
+  const link = (await page.locator("main a[href*='/e/']").first().getAttribute("href"))!;
+
+  const guest = await (await browser.newContext({ locale: "de-CH", serviceWorkers: "block" })).newPage();
+  await guest.goto(link);
+  await expect(guest.getByRole("heading", { name: title })).toBeVisible();
+  await guest.getByLabel("Vorname und Name").fill("Rita Gast");
+  await guest.getByRole("button", { name: "Anmelden", exact: true }).click();
+  await expect(guest.getByText("Bitte eine gültige E-Mail-Adresse angeben.").first()).toBeVisible();
+  await expect(guest.getByLabel("Vorname und Name")).toHaveValue("Rita Gast");
+  const mail = `e2e-${Date.now()}@example.ch`;
+  await guest.getByLabel("E-Mail").fill(mail);
+  await guest.getByLabel("Anzahl Personen").selectOption("2");
+  await guest.getByRole("button", { name: "Anmelden", exact: true }).click();
+  await expect(guest.getByText("Du bist angemeldet, Rita Gast")).toBeVisible();
+  const own = guest.url();
+
+  // Dieselbe Adresse nochmals: keine zweite Anmeldung, kein Hinweis auf fremde Angaben
+  await guest.goto(link);
+  await guest.getByLabel("Vorname und Name").fill("Jemand Anders");
+  await guest.getByLabel("E-Mail").fill(mail.toUpperCase());
+  await guest.getByRole("button", { name: "Anmelden", exact: true }).click();
+  await expect(guest.getByText("Du bist schon angemeldet")).toBeVisible();
+
+  // Der Verein sieht die Person und trägt den letzten Platz ein, danach ist ausgebucht
+  await page.goto(eventUrl);
+  await expect(page.locator("main")).toContainText("Rita Gast");
+  await page.getByText("Jemanden eintragen").click();
+  await page.locator("main").getByLabel("Vorname und Name").fill("Toni Telefon");
+  await page.getByRole("button", { name: "Eintragen", exact: true }).click();
+  await expect(page.locator("main")).toContainText("Toni Telefon");
+  await guest.goto(link);
+  await expect(guest.locator("main")).toContainText("Der Anlass ist ausgebucht.");
+
+  await guest.goto(own);
+  await guest.getByRole("button", { name: "Abmelden", exact: true }).click();
+  await confirm(guest, "Abmelden");
+  await expect(guest.getByRole("heading", { name: "Du bist abgemeldet" })).toBeVisible();
+  await guest.goto(link);
+  await expect(guest.locator("main")).toContainText("Noch 2 Plätze frei.");
+});
+
+test("Anonyme Umfrage: Mitglied stimmt ab, Vorstand sieht keine Namen", async ({ page, browser }) => {
+  const title = `E2E Umfrage ${Date.now()}`;
+  await login(page, ADMIN);
+  await page.goto("/events/polls/new");
+  await page.locator("input[name=title]").fill(title);
+  await page.getByLabel("Antwort 1", { exact: true }).fill("Bern");
+  await page.getByLabel("Antwort 2", { exact: true }).fill("Thun");
+  await page.locator("select[name=results]").selectOption("AFTER_VOTE");
+  await setSwitch(page, /Anonym/, true);
+  await setSwitch(page, /Benachrichtigen/, false);
+  await page.getByRole("button", { name: "Umfrage starten" }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  const url = page.url();
+
+  const beat = await (await browser.newContext({ locale: "de-CH", serviceWorkers: "block" })).newPage();
+  await login(beat, MEMBER);
+  await beat.goto(url);
+  await expect(beat.locator("main")).toContainText("Das Resultat siehst du, sobald du abgestimmt hast.");
+  await beat.getByLabel("Thun").check();
+  await beat.getByRole("button", { name: "Abstimmen", exact: true }).click();
+  await expect(beat.locator("main")).toContainText("1 · 100");
+
+  await page.reload();
+  await expect(page.locator("main")).toContainText("1 · 100");
+  expect(await page.content()).not.toContain("Beat Beispiel");
+  await page.getByRole("button", { name: "Löschen", exact: true }).click();
+  await confirm(page, "Löschen");
+  await expect(page).toHaveURL(/\/events\/polls$/);
+});
+
+test("Cup: auslosen, veröffentlichen, Duell von Hand entscheiden", async ({ page, browser }) => {
+  const name = `E2E Cup ${Date.now()}`;
+  await login(page, ADMIN);
+  await page.goto("/championship/contests/new");
+  await page.getByText("Cup", { exact: true }).click();
+  await page.locator("input[name=name]").fill(name);
+  await page.locator("select[name=programId]").selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Weiter", exact: true }).click();
+  await expect(page).toHaveURL(/\/setup$/);
+  await page.getByRole("checkbox", { name: "Anna Muster" }).check();
+  await page.getByRole("checkbox", { name: "Beat Beispiel" }).check();
+  await expect(page.locator("main")).toContainText("2 Personen ausgewählt");
+  await page.getByRole("button", { name: "Auslosen", exact: true }).click();
+  await expect(page).toHaveURL(/\/contests\/[a-z0-9]{20,}$/);
+  const url = page.url();
+
+  const beat = await (await browser.newContext({ locale: "de-CH", serviceWorkers: "block" })).newPage();
+  await login(beat, MEMBER);
+  await beat.goto("/championship/contests");
+  await expect(beat.locator("main")).not.toContainText(name);
+  const sw = page.getByRole("switch", { name: /Veröffentlicht/ });
+  await sw.click();
+  await expect(sw).toBeChecked();
+  await beat.goto(url);
+  await expect(beat.locator("main")).toContainText("Gegen Anna Muster");
+  await expect(beat.getByRole("button", { name: "Von Hand eintragen" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Von Hand eintragen" }).click();
+  await page.getByLabel("Resultat von Anna Muster").fill("90");
+  await page.getByLabel("Resultat von Beat Beispiel").fill("92");
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(page.locator("main")).toContainText("Siegerin oder Sieger");
+  await beat.reload();
+  await expect(beat.locator("main")).toContainText("Siegerin oder Sieger");
+  await page.getByRole("button", { name: "Löschen", exact: true }).click();
+  await confirm(page, "Löschen");
+  await expect(page).toHaveURL(/\/championship\/contests$/);
+});
