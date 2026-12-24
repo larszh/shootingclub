@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, Plus, Trophy } from "lucide-react";
+import { ChevronRight, Plus, Swords, Trophy } from "lucide-react";
 import { Alert, Badge, Card, EmptyState, LinkButton, PageHeader, SectionTitle } from "@/components/ui";
 import { todayZurich } from "@/lib/time";
 import { canManageChampionship, requireChampionship } from "@/modules/championship/guard";
@@ -48,6 +48,12 @@ export default async function ChampionshipPage({ searchParams }: { searchParams:
         action={manage ? <LinkButton href="/championship/new"><Plus className="h-4 w-4" /> {t("shooting.champ.new")}</LinkButton> : undefined}
       />
       {sp.denied ? <Alert className="mb-4">{t("shooting.champ.denied")}</Alert> : null}
+
+      <Link href="/championship/contests" className="press mb-5 flex min-h-12 items-center gap-3 rounded-control border border-line bg-surface px-3.5 py-2.5 hover:border-ink/30">
+        <Swords className="h-5 w-5 shrink-0 text-ink-3" aria-hidden />
+        <span className="min-w-0 flex-1 text-sm font-medium">{t("club.contest.title")}</span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-ink-3" aria-hidden />
+      </Link>
 
       {standings.some(Boolean) ? (
         <div className="mb-6 space-y-3">

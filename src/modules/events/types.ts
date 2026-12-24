@@ -132,6 +132,7 @@ export const eventFormSchema = z
     location: optional(z.string().trim().max(160, "Ort ist zu lang.")),
     description: optional(z.string().trim().max(5000, "Beschreibung ist zu lang.")),
     rsvpEnabled: z.boolean(),
+    publicSignup: z.boolean().default(false),
     capacity: optional(z.coerce.number().int().min(1, "Mindestens 1 Platz.").max(10000)),
     deadlineDate: optional(z.string().regex(dateRe, "Ungültiges Datum.")),
     deadlineTime: optional(z.string().regex(timeRe, "Ungültige Zeit.")),

@@ -1,0 +1,20 @@
+/**
+ * Zusatz-Wörterbuch «club» (Welle G): Anmeldung ohne Konto, Umfragen, Gruppen und Cup, Startassistent.
+ * Aufbau: pro Schlüssel ein Tupel [de, fr, it, en] in den Teil-Dateien unter ./club/.
+ * Mehrzahl über `<basis>.one`/`<basis>.other` (Platzhalter {n}).
+ */
+import type { Rows } from "./admin2/row";
+import { frSpacing } from "./admin2";
+import guests from "./club/guests";
+import polls from "./club/polls";
+import contests from "./club/contests";
+import setup from "./club/setup";
+
+const ROWS: Rows = { ...guests, ...polls, ...contests, ...setup };
+const pick = (i: 0 | 1 | 2 | 3, map: (s: string) => string = (s) => s) => Object.fromEntries(Object.entries(ROWS).map(([k, row]) => [k, map(row[i])]));
+
+/** Französisch: Vor ? ! ; : gehört ein Leerzeichen, auch wenn es im Tupel fehlt; frSpacing() macht es schmal. */
+const frText = (s: string) => frSpacing(s.replace(/(\S)([?!;:])(?=\s|$)/g, "$1 $2"));
+
+const dict = { de: pick(0), fr: pick(1, frText), it: pick(2), en: pick(3) };
+export default dict;

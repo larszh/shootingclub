@@ -69,7 +69,7 @@ export async function listOpEvents(tenantId: string, year: number) {
     orderBy: { startsAt: "asc" },
     select: {
       id: true, title: true, startsAt: true, endsAt: true, allDay: true, location: true, isCancelled: true,
-      _count: { select: { rsvps: { where: { status: "YES" } } } },
+      _count: { select: { rsvps: { where: { status: "YES" } }, publicGuests: { where: { status: "CONFIRMED" } } } },
       matches: {
         where: { tenantId },
         orderBy: { createdAt: "asc" },
@@ -85,7 +85,7 @@ export async function listOpEvents(tenantId: string, year: number) {
     allDay: e.allDay,
     location: e.location,
     isCancelled: e.isCancelled,
-    yesCount: e._count.rsvps,
+    yesCount: e._count.rsvps + e._count.publicGuests,
     matches: e.matches.map((m) => ({ id: m.id, status: m.status, programName: m.program.name, participantCount: m._count.participants, officialCount: m.participants.length })),
   }));
 }

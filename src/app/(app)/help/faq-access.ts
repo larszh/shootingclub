@@ -25,6 +25,9 @@ export const ENTRY_PERMISSION: Partial<Record<string, Permission>> = {
   "feldschiessen-auszeichnungen": "results.verify",
   "programm-austausch": "tenant.programs.manage",
   "gaeste-zuordnen": "match.viewAll",
+  "anmeldung-ohne-konto": "events.manage",
+  "umfrage-erstellen": "events.manage",
+  "cup-admin": "championship.manage",
 };
 
 /** Wer fragt: Admin-Ansicht (tenant.manage bzw. Super-Admin ohne Verein) und Einzelrechte. */

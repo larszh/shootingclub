@@ -99,7 +99,7 @@ export async function startFederalMatchAction(_prev: ActionResult | null, formDa
 
   const event = await db.event.findFirst({
     where: { id: eventId, tenantId: ctx.tenant.id },
-    select: { id: true, title: true, kind: true, startsAt: true, isCancelled: true, location: true, rsvps: { where: { status: "YES" }, select: { userId: true } } },
+    select: { id: true, title: true, kind: true, startsAt: true, isCancelled: true, location: true, rsvps: { where: { status: "YES" }, select: { userId: true } }, publicGuests: { where: { status: "CONFIRMED", anonymizedAt: null }, orderBy: { name: "asc" }, select: { name: true } } },
   });
   if (!event) return fail(t("adm2.federal.msg.eventNotFound"));
   if (event.kind !== "OBLIGATORY") return fail(t("adm2.federal.msg.onlyObligatory"));
@@ -118,7 +118,9 @@ export async function startFederalMatchAction(_prev: ActionResult | null, formDa
     });
     userIds = members.map((m) => m.userId).slice(0, MAX_FROM_RSVPS);
   }
-  if (userIds.length === 0) userIds = [ctx.user.id];
+  // Personen ohne Konto kommen als Gäste mit (Begleitpersonen haben keinen Namen und fehlen deshalb)
+  const guestNames = takeRsvps ? event.publicGuests.map((g) => g.name.slice(0, 80)).slice(0, Math.max(0, MAX_FROM_RSVPS - userIds.length)) : [];
+  if (userIds.length === 0 && guestNames.length === 0) userIds = [ctx.user.id];
 
   const match = await db.match.create({
     data: {
@@ -129,7 +131,7 @@ export async function startFederalMatchAction(_prev: ActionResult | null, formDa
       title: event.title.slice(0, 80),
       date: event.startsAt,
       locationNote: event.location ? event.location.slice(0, 120) : null,
-      participants: { create: userIds.map((userId, i) => ({ userId, sortOrder: i })) },
+      participants: { create: [...userIds.map((userId, i) => ({ userId, sortOrder: i })), ...guestNames.map((guestName, i) => ({ guestName, sortOrder: userIds.length + i }))] },
     },
     select: { id: true },
   });
@@ -139,7 +141,7 @@ export async function startFederalMatchAction(_prev: ActionResult | null, formDa
     action: "federal.match.start",
     entity: "Match",
     entityId: match.id,
-    detail: `${event.title} · ${program.name} · ${userIds.length} Teilnehmer`,
+    detail: `${event.title} · ${program.name} · ${userIds.length + guestNames.length} Teilnehmer`,
   });
   revalidatePath("/federal");
   revalidatePath("/scores");

@@ -100,6 +100,14 @@ Details im README.
   - Der vorgeschlagene Schusswert rechnet mit gleich breiten Ringen und dem Schussmittelpunkt (ohne Kaliber); angekratzte Ringe von Hand korrigieren.
   - Noch Deutsch: Fehlertexte beim CSV-Import der Kursteilnehmenden, Antworten von `/api/documents`, gespeicherte Protokolltexte.
 
+### Welle G: Bereit für echte Vereine (erledigt)
+- **Startassistent** (`/admin/setup`, `src/modules/setup`): offene Schritte nur für eingeschaltete Module, die nächsten drei auf der Startseite, ausblendbar.
+- **Anlässe ohne Konto** (`/e/<token>`, `src/modules/events/public*.ts`): Link, QR-Code und Aushang; Bestätigung, Änderung und Abmeldung über einen persönlichen Link; Plätze gemeinsam mit den Mitgliedern gezählt; Mails bei Absage, Verschiebung und am Vortag; Name und Kontakt nach 90 Tagen gelöscht. Knopf «Anmelden» im Website-Kalender.
+- **Mitglieder** werden neu auch informiert, wenn Zeit oder Ort eines Anlasses ändern.
+- **Umfragen und Terminsuche** (`/events/polls`): auf Wunsch anonym, Zielgruppe und Sichtbarkeit wählbar, Erinnerung einen Tag vor dem Ende, Termin als Anlass übernehmen.
+- **Gruppenwettkämpfe und Cup** (`/championship/contests`): Rangliste der Gruppen und Cup-Verlauf aus den Durchgängen gerechnet, Auslosung zufällig oder nach Stärke, Freilose, Eingriffe von Hand.
+- **Offen aus Welle G**: Cup ohne Hoffnungslauf und ohne Spiel um Platz 3; Anmeldung ohne Konto ohne Warteliste und ohne Bezahlung.
+
 ## Nächste Wellen
 
 - **Live-Import aus elektronischen Trefferanzeigen**: Resultate während des Schiessens übernehmen (Meyton/SIUS, später Polytronic). Braucht Zugang zu den Herstellerschnittstellen und eine Anlage mit echter Hardware zum Testen; der Datei-Import deckt den Ablauf nach dem Schiessen ab.

@@ -35,7 +35,7 @@ export async function UpcomingEventsCard({ ctx, limit = 3 }: { ctx: AppContext; 
   const t = getT(locale);
 
   return (
-    <section>
+    <section className="mt-6">
       <SectionTitle action={<Link href="/events" className="text-xs text-ink-3 hover:text-ink">{t("money.payments.all")}</Link>}>{t("money.events.dash.upcoming")}</SectionTitle>
       {events.length ? (
         <Card className="animate-rise divide-y divide-line overflow-hidden">
@@ -83,7 +83,7 @@ export async function AnnouncementsCard({ ctx, limit = 3 }: { ctx: AppContext; l
   // Mitteilungen in der Sprache des Mitglieds, wenn aktuell übersetzt (sonst Original) – wie auf /events.
   const shown = await displayContent(ctx.tenant.id, "announcement", items.map((a) => ({ id: a.id, sources: { title: a.title, body: a.body } })), locale);
   return (
-    <section>
+    <section className="mt-6">
       <SectionTitle action={<Link href="/events" className="text-xs text-ink-3 hover:text-ink">{t("money.payments.all")}</Link>}>{t("money.news.title")}</SectionTitle>
       <div className="stagger space-y-2.5">
         {items.map((a) => {

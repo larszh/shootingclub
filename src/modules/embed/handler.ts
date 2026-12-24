@@ -59,7 +59,7 @@ export async function handleEmbed(req: Request, rawToken: string, widget: Widget
     const limit = parseLimit(sp.get("limit"), 8, 1, 30);
     const { items, icalUrl } = await loadCalendar(tenant, { kinds, limit, baseUrl: appUrl, now, locale });
     const subtitle = kinds.length ? kinds.map((k) => kindLabel(k, locale, true)).join(", ") : tenant.name;
-    return shell(t("exchange.embed.cal.title"), subtitle, renderCalendarBody(items, { icalUrl, emptyText: t("exchange.embed.cal.empty"), cancelledText: t("exchange.embed.cal.cancelled"), subscribeText: t("exchange.embed.cal.subscribe") }));
+    return shell(t("exchange.embed.cal.title"), subtitle, renderCalendarBody(items, { icalUrl, emptyText: t("exchange.embed.cal.empty"), cancelledText: t("exchange.embed.cal.cancelled"), subscribeText: t("exchange.embed.cal.subscribe"), signupText: t("club.guest.submit") }));
   }
 
   if (widget === "times") {

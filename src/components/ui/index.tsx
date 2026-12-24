@@ -220,7 +220,7 @@ export function ProgressBar({ value, max = 100, label, showValue, tone = "accent
 export { LinkTabs } from "./link-tabs";
 
 /** Kleine Checkliste mit Fortschritt (z.B. «Erste Schritte»). */
-export function ChecklistItem({ done, href, title, text }: { done: boolean; href: string; title: string; text?: string }) {
+export function ChecklistItem({ done, href, title, text, statusLabel }: { done: boolean; href: string; title: string; text?: string; /** Zustand für Vorleseprogramme, z.B. «erledigt» */ statusLabel: string }) {
   return (
     <li>
       <Link href={href} className="press group flex items-center gap-3 rounded-control px-2 py-2.5 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent">
@@ -234,7 +234,7 @@ export function ChecklistItem({ done, href, title, text }: { done: boolean; href
           <span className={cn("block text-[15px] font-medium", done && "text-ink-3 line-through decoration-ink-3/50")}>{title}</span>
           {text && !done ? <span className="block text-xs text-ink-3">{text}</span> : null}
         </span>
-        <span className="sr-only">{done ? "erledigt" : "offen"}</span>
+        <span className="sr-only">{statusLabel}</span>
         <span aria-hidden className="text-ink-3 transition-transform group-hover:translate-x-0.5">→</span>
       </Link>
     </li>

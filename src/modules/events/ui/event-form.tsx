@@ -25,6 +25,7 @@ export type EventFormDefaults = {
   location: string;
   description: string;
   rsvpEnabled: boolean;
+  publicSignup: boolean;
   capacity: string;
   deadlineDate: string;
   deadlineTime: string;
@@ -67,6 +68,7 @@ export function EventForm({ initial, mode, writing }: { initial: EventFormDefaul
   const [date, setDate] = useState(initial.date);
   const [allDay, setAllDay] = useState(initial.allDay);
   const [rsvp, setRsvp] = useState(initial.rsvpEnabled);
+  const [publicSignup, setPublicSignup] = useState(initial.publicSignup);
   const [repeat, setRepeat] = useState<"NONE" | "WEEKLY" | "BIWEEKLY">("NONE");
   const [repeatMode, setRepeatMode] = useState<"COUNT" | "UNTIL">("COUNT");
   const [repeatCount, setRepeatCount] = useState("8");
@@ -155,6 +157,7 @@ export function EventForm({ initial, mode, writing }: { initial: EventFormDefaul
         <Toggle name="rsvpEnabled" checked={rsvp} onChange={setRsvp} title={t("money.events.form.rsvp")} text={t("money.events.form.rsvpText")} />
         {rsvp ? (
           <>
+            <Toggle name="publicSignup" checked={publicSignup} onChange={setPublicSignup} title={t("club.guest.form.title")} text={t("club.guest.form.text")} />
             <Field label={t("money.events.form.capacity")} hint={t("money.events.form.capacityHint")} error={fe.capacity}>
               <Input name="capacity" type="number" inputMode="numeric" min={1} max={10000} defaultValue={initial.capacity} placeholder={t("money.events.form.capacityPh")} />
             </Field>

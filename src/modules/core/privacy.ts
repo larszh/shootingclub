@@ -46,7 +46,7 @@ export async function collectPersonalData(userId: string) {
   const [
     user, memberships, participations, bookings, feeInvoices, ammoOrders, rsvps, messages, files, prefs, pushCount, sessionCount,
     rangeVisits, guestsHosted, rulesAcceptances, qualifications, courseParticipations, weaponLoans, shiftAssignments, workLogs, incidentsReported, rangeDuties,
-    kioskEntries, bookingSeries, associationRoles, aiUsage, contentTranslations,
+    kioskEntries, bookingSeries, associationRoles, aiUsage, contentTranslations, pollVotes, contestTeams, contestEntries,
   ] = await Promise.all([
     db.user.findUnique({
       where: { id: userId },
@@ -189,6 +189,10 @@ export async function collectPersonalData(userId: string) {
       orderBy: { updatedAt: "desc" },
       take: 50_000,
     }),
+    // Auch Stimmen anonymer Umfragen: Die App zeigt sie niemandem, der Person selbst gehören sie trotzdem.
+    db.pollVote.findMany({ where: { userId }, select: { value: true, createdAt: true, option: { select: { label: true } }, poll: { select: { title: true, anonymous: true, tenant: { select: { name: true } } } } }, orderBy: { createdAt: "desc" } }),
+    db.contestTeamMember.findMany({ where: { userId }, select: { team: { select: { name: true } }, contest: { select: { name: true, tenant: { select: { name: true } } } } } }),
+    db.contestEntry.findMany({ where: { userId }, select: { seed: true, contest: { select: { name: true, tenant: { select: { name: true } } } } } }),
   ]);
   if (!user) return null;
   const kioskInvoiceIds = [...new Set(kioskEntries.map((k) => k.billedInvoiceId).filter((id): id is string => !!id))];
@@ -235,6 +239,11 @@ export async function collectPersonalData(userId: string) {
       ammo: ammoOrders.map((o) => ({ club: o.tenant.name, status: o.status, invoiceNumber: o.invoiceNumber, total: chf(o.totalCents), currency: o.currency, orderedAt: iso(o.createdAt), issuedAt: iso(o.issuedAt), invoiceIssuedAt: iso(o.invoiceIssuedAt), dueAt: iso(o.dueAt), paymentStatus: o.paymentStatus, paidAt: iso(o.paidAt), cancelledAt: iso(o.cancelledAt), note: o.note, items: o.items.map((i) => ({ product: i.productName, caliber: i.caliber, quantity: i.quantity, unit: i.unitLabel, total: chf(i.totalCents) })) })),
     },
     rsvps: rsvps.map((r) => ({ club: r.event.tenant.name, event: r.event.title, startsAt: iso(r.event.startsAt), status: r.status, guests: r.guests, note: r.note, updatedAt: iso(r.updatedAt) })),
+    pollVotes: pollVotes.map((v) => ({ club: v.poll.tenant.name, poll: v.poll.title, anonymous: v.poll.anonymous, answer: v.option.label, value: v.value, votedAt: iso(v.createdAt) })),
+    contests: [
+      ...contestTeams.map((m) => ({ club: m.contest.tenant.name, contest: m.contest.name, team: m.team.name })),
+      ...contestEntries.map((e) => ({ club: e.contest.tenant.name, contest: e.contest.name, seed: e.seed })),
+    ],
     chatMessages: messages.map((m) => ({ club: m.conversation.tenant.name, conversation: m.conversation.kind === "GROUP" ? m.conversation.title ?? "Gruppe" : "Direktnachricht", sentAt: iso(m.createdAt), editedAt: iso(m.editedAt), text: m.body })),
     uploadedFiles: files.map((f) => ({ club: f.tenant.name, name: f.name, type: f.mimeType, bytes: f.sizeBytes, area: f.context, uploadedAt: iso(f.createdAt) })),
     notificationPreferences: prefs,
@@ -587,6 +596,15 @@ export async function buildTenantArchiveFiles(tenantId: string): Promise<Record<
     }),
   ]);
   if (!tenant) return {};
+  const [eventGuests, polls, contests] = await Promise.all([
+    db.eventGuest.findMany({ where: { tenantId }, select: { name: true, email: true, phone: true, persons: true, note: true, status: true, source: true, createdAt: true, anonymizedAt: true, event: { select: { title: true, startsAt: true } } }, orderBy: { createdAt: "desc" } }),
+    db.poll.findMany({ where: { tenantId }, select: { title: true, kind: true, anonymous: true, createdAt: true, closesAt: true, closedAt: true, options: { orderBy: { sortOrder: "asc" }, select: { label: true, votes: { select: { value: true } } } } }, orderBy: { createdAt: "desc" } }),
+    db.contest.findMany({
+      where: { tenantId },
+      select: { name: true, kind: true, startsOn: true, endsOn: true, isPublished: true, program: { select: { name: true } }, members: { select: { team: { select: { name: true } }, user: { select: { name: true } } } }, entries: { orderBy: { seed: "asc" }, select: { seed: true, guestName: true, user: { select: { name: true } } } } },
+      orderBy: { startsOn: "desc" },
+    }),
+  ]);
   // Schlüssel nur als ja/nein (eigene Abfrage, damit der verschlüsselte Wert nie in den Export gelangt).
   const aiHasKey = (await db.tenantAiSettings.count({ where: { tenantId, apiKeyEnc: { not: null } } })) > 0;
   // KioskEntry hat keine Relation zu User/FeeInvoice: Namen und Rechnungsnummern nachschlagen.
@@ -618,6 +636,23 @@ export async function buildTenantArchiveFiles(tenantId: string): Promise<Record<
   out["anlaesse.csv"] = toCsv([
     ["Beginn", "Ende", "Ganztägig", "Titel", "Art", "Ort", "Plätze", "Anmeldungen", "Abgesagt"],
     ...events.map((e) => [dt(e.startsAt), dt(e.endsAt), e.allDay ? "ja" : "nein", e.title, e.kind, e.location, e.capacity, e._count.rsvps, e.isCancelled ? "ja" : "nein"]),
+  ]);
+  out["anmeldungen-ohne-konto.csv"] = toCsv([
+    ["Anlass", "Beginn", "Name", "E-Mail", "Telefon", "Personen", "Status", "Eingetragen durch", "Bemerkung", "Angemeldet am", "Angaben gelöscht am"],
+    ...eventGuests.map((g) => [g.event.title, dt(g.event.startsAt), g.name, g.email, g.phone, g.persons, g.status, g.source === "CLUB" ? "Verein" : "selbst", g.note, dt(g.createdAt), dt(g.anonymizedAt)]),
+  ]);
+  // Umfragen nur mit Zahlen: Bei anonymen darf niemand sehen, wer was gewählt hat.
+  const votesOf = (o: { votes: Array<{ value: string }> }, value: string) => o.votes.filter((v) => v.value === value).length;
+  out["umfragen.csv"] = toCsv([
+    ["Umfrage", "Art", "Anonym", "Erstellt", "Ende", "Antwort", "Ja", "Vielleicht", "Nein"],
+    ...polls.flatMap((p) => p.options.map((o) => [p.title, p.kind === "DATE" ? "Terminsuche" : "Auswahl", p.anonymous ? "ja" : "nein", dt(p.createdAt), dt(p.closedAt ?? p.closesAt), o.label, votesOf(o, "YES"), votesOf(o, "MAYBE"), votesOf(o, "NO")])),
+  ]);
+  out["gruppen-und-cup.csv"] = toCsv([
+    ["Wettkampf", "Art", "Programm", "Von", "Bis", "Veröffentlicht", "Gruppe", "Startplatz", "Person"],
+    ...contests.flatMap((c) => {
+      const head = [c.name, c.kind === "TEAM" ? "Gruppen" : "Cup", c.program.name, d10(c.startsOn), d10(c.endsOn), c.isPublished ? "ja" : "nein"];
+      return [...c.members.map((m) => [...head, m.team.name, "", m.user.name]), ...c.entries.map((e) => [...head, "", e.seed, e.user?.name ?? e.guestName ?? ""])];
+    }),
   ]);
   out["reservationen.csv"] = toCsv([
     ["Beginn", "Ende", "Ressource", "Person", "E-Mail", "Personen", "Pauschal", "Status", "Zahlungsart", "Zahlungsstatus", "Grundpreis", "Preisregel", "Rabatt", "Total", "Währung", "Rechnung", "Bezahlt am", "Bemerkung", "Erfasst"],

@@ -18,7 +18,7 @@ export function MyRsvpBadge({ status, open, locale = "de" }: { status: EventList
 
 export function EventCard({ e, href, locale = "de" }: { e: EventListItem; href?: string; locale?: Locale }) {
   const t = getT(locale);
-  const seats = e.counts.yes + e.counts.yesGuests;
+  const seats = e.counts.yes + e.counts.yesGuests + e.counts.external;
   const full = e.capacity !== null && seats >= e.capacity;
   return (
     <Link href={href ?? `/events/${e.id}`} className="block press focus-visible:outline-2 focus-visible:outline-accent rounded-card">

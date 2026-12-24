@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarDays, CalendarPlus, Plus, Settings } from "lucide-react";
+import { BarChart3, CalendarDays, CalendarPlus, ChevronRight, Plus, Settings } from "lucide-react";
 import { requireModule } from "@/lib/tenant";
 import { cn } from "@/lib/utils";
 import { Alert, EmptyState, LinkButton, PageHeader, SectionTitle } from "@/components/ui";
@@ -15,6 +15,7 @@ import { AnnouncementCard } from "@/modules/events/ui/announcement-card";
 import { CalendarSubscribe } from "@/modules/events/ui/calendar-subscribe";
 import { KindIcon } from "@/modules/events/ui/bits";
 import { tPlural } from "@/modules/billing/ui/i18n";
+import { openPollsToAnswer } from "@/modules/polls/queries";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: getT(await getRequestLocale())("money.events.title") };
@@ -46,12 +47,13 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
   const locale = await getRequestLocale();
   const t = getT(locale);
 
-  const [rawEvents, announcements, tokens, base, sourceLocale] = await Promise.all([
+  const [rawEvents, announcements, tokens, base, sourceLocale, openPolls] = await Promise.all([
     listEvents(ctx, { tab, kind }),
     tab === "upcoming" ? listCurrentAnnouncements(ctx.tenant.id, 10) : Promise.resolve([]),
     getCalendarTokens(ctx),
     getBaseUrl(),
     getTenantLocale(ctx.tenant.id),
+    openPollsToAnswer(ctx, 20),
   ]);
   // Titel und Mitteilungen in der Sprache des Mitglieds, wenn aktuell übersetzt (sonst Original).
   // Titel nur übersetzt, wenn der ganze Anlass (auch die Beschreibung) aktuell übersetzt ist – wie in der Einzelansicht.
@@ -88,6 +90,13 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
       />
 
       {sp.denied ? <div className="mb-4"><Alert>{t("money.err.noPermission")}</Alert></div> : null}
+
+      <Link href="/events/polls" className="press mb-4 flex min-h-12 items-center gap-3 rounded-control border border-line bg-surface px-3.5 py-2.5 hover:border-ink/30">
+        <BarChart3 className="h-5 w-5 shrink-0 text-ink-3" aria-hidden />
+        <span className="min-w-0 flex-1 text-sm font-medium">{t("club.poll.title")}</span>
+        {openPolls.length ? <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent">{tPlural(t, "club.poll.waiting", openPolls.length)}</span> : null}
+        <ChevronRight className="h-4 w-4 shrink-0 text-ink-3" aria-hidden />
+      </Link>
 
       {announcements.length ? (
         <>

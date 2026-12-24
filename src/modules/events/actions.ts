@@ -15,6 +15,9 @@ import { formatDate, formatDateTime } from "@/lib/i18n/core";
 import { getRequestLocale, getT } from "@/lib/i18n";
 import { localizeMessage } from "@/modules/billing/ui/i18n";
 import { purgeContentTranslations } from "@/modules/ai/content/service";
+import { relevantChange } from "./public";
+import { countSeats, lockEvent, mailEventGuests, newPublicToken } from "./public-service";
+import { longDateL, whenLabelL } from "./ui/i18n";
 
 function revalidateEvents(eventId?: string) {
   revalidatePath("/events");
@@ -63,6 +66,7 @@ export async function saveEventAction(_prev: ActionResult | null, formData: Form
     location: str(formData, "location"),
     description: str(formData, "description"),
     rsvpEnabled: formData.get("rsvpEnabled") === "on",
+    publicSignup: formData.get("publicSignup") === "on",
     capacity: str(formData, "capacity"),
     deadlineDate: str(formData, "deadlineDate"),
     deadlineTime: str(formData, "deadlineTime"),
@@ -86,15 +90,22 @@ export async function saveEventAction(_prev: ActionResult | null, formData: Form
     description: input.description ?? null,
     rsvpEnabled: input.rsvpEnabled,
     capacity: input.rsvpEnabled ? (input.capacity ?? null) : null,
+    publicSignup: input.rsvpEnabled && input.publicSignup,
   };
+  // Jeder Termin bekommt einen eigenen Link, auch bei Serien
+  const token = () => (base.publicSignup ? { publicToken: newPublicToken() } : {});
 
   if (input.id) {
-    const existing = await db.event.findFirst({ where: { id: input.id, tenantId: ctx.tenant.id }, select: { id: true } });
+    const existing = await db.event.findFirst({ where: { id: input.id, tenantId: ctx.tenant.id }, select: { id: true, startsAt: true, endsAt: true, allDay: true, location: true, isCancelled: true, publicToken: true } });
     if (!existing) return fail("Anlass nicht gefunden.");
     const times = computeTimes(input, input.date, deadlineOffset);
     if ("error" in times) return fail(times.error, { [times.field]: times.error });
-    await db.event.update({ where: { id: existing.id }, data: { ...base, ...times } });
+    await db.event.update({ where: { id: existing.id }, data: { ...base, ...times, ...(existing.publicToken ? {} : token()) } });
     revalidateEvents(existing.id);
+    // Neue Zeit oder neuer Ort: Angemeldete informieren (nie blockierend, nicht bei abgesagten oder vergangenen Anlässen)
+    if (!existing.isCancelled && times.startsAt.getTime() > Date.now() && relevantChange(existing, { ...times, allDay: base.allDay, location: base.location })) {
+      void notifyEventChange(ctx.tenant.id, existing.id, ctx.user.id).catch(() => undefined);
+    }
     redirect(`/events/${existing.id}?saved=1`);
   }
 
@@ -108,11 +119,11 @@ export async function saveEventAction(_prev: ActionResult | null, formData: Form
   }
 
   if (all.length === 1) {
-    const created = await db.event.create({ data: { ...base, ...all[0]!, tenantId: ctx.tenant.id, createdById: ctx.user.id } });
+    const created = await db.event.create({ data: { ...base, ...all[0]!, ...token(), tenantId: ctx.tenant.id, createdById: ctx.user.id } });
     revalidateEvents(created.id);
     redirect(`/events/${created.id}?created=1`);
   }
-  await db.event.createMany({ data: all.map((t) => ({ ...base, ...t, tenantId: ctx.tenant.id, createdById: ctx.user.id })) });
+  await db.event.createMany({ data: all.map((t) => ({ ...base, ...t, ...token(), tenantId: ctx.tenant.id, createdById: ctx.user.id })) });
   revalidateEvents();
   redirect(`/admin/events?series=${all.length}`);
 }
@@ -134,6 +145,7 @@ async function notifyEventCancellation(tenantId: string, eventId: string, cancel
     select: { id: true, title: true, startsAt: true, allDay: true, rsvps: { where: { status: { in: ["YES", "MAYBE"] } }, select: { userId: true } } },
   });
   if (!ev || ev.startsAt.getTime() < Date.now() - 86_400_000) return;
+  await mailEventGuests(ev.id, cancelled ? "cancelled" : "restored");
   const userIds = ev.rsvps.map((r) => r.userId).filter((id) => id !== actorId);
   if (!userIds.length) return;
   const date = ev.allDay ? formatDate(ev.startsAt, "de") : formatDateTime(ev.startsAt, "de");
@@ -155,11 +167,38 @@ async function notifyEventCancellation(tenantId: string, eventId: string, cancel
   });
 }
 
+/** Angemeldete (Ja/Vielleicht) und Personen ohne Konto über neue Zeit oder neuen Ort informieren. */
+async function notifyEventChange(tenantId: string, eventId: string, actorId: string) {
+  const ev = await db.event.findFirst({
+    where: { id: eventId, tenantId },
+    select: { id: true, title: true, startsAt: true, endsAt: true, allDay: true, location: true, rsvps: { where: { status: { in: ["YES", "MAYBE"] } }, select: { userId: true } } },
+  });
+  if (!ev) return;
+  await mailEventGuests(ev.id, "changed");
+  const userIds = ev.rsvps.map((r) => r.userId).filter((id) => id !== actorId);
+  if (!userIds.length) return;
+  const vars = (locale: Parameters<typeof getT>[0]) => ({ title: ev.title, when: `${longDateL(ev.startsAt, locale)}, ${whenLabelL(ev, locale)}`, place: ev.location ? `, ${ev.location}` : "" });
+  const t = getT("de");
+  await notify({
+    tenantId,
+    userIds,
+    topic: "events",
+    title: t("club.event.changed.title", vars("de")),
+    body: t("club.event.changed.body", vars("de")),
+    url: `/events/${ev.id}`,
+    tag: `event:${ev.id}`,
+    i18n: { title: "club.event.changed.title", body: "club.event.changed.body", localeVars: vars },
+  });
+}
+
 export async function deleteEventAction(eventId: string): Promise<ActionResult> {
   const ctx = await requireManager();
   if (!ctx) return fail("Keine Berechtigung.");
-  const res = await db.event.deleteMany({ where: { id: String(eventId), tenantId: ctx.tenant.id } });
-  if (res.count === 0) return fail("Anlass nicht gefunden.");
+  const event = await db.event.findFirst({ where: { id: String(eventId), tenantId: ctx.tenant.id }, select: { id: true, startsAt: true, isCancelled: true } });
+  if (!event) return fail("Anlass nicht gefunden.");
+  // Personen ohne Konto sehen sonst nirgends, dass der Anlass nicht mehr stattfindet (vor dem Löschen, danach fehlt die Adresse)
+  if (!event.isCancelled && event.startsAt.getTime() > Date.now()) await mailEventGuests(event.id, "cancelled");
+  await db.event.deleteMany({ where: { id: event.id, tenantId: ctx.tenant.id } });
   await purgeContentTranslations(ctx.tenant.id, "event", [String(eventId)]);
   revalidateEvents(eventId);
   return ok(undefined, "Anlass gelöscht.");
@@ -190,14 +229,8 @@ export async function rsvpAction(input: { eventId: string; status: string; guest
   const result = await db.$transaction(async (tx) => {
     if (status === "YES" && event.capacity !== null) {
       // Zeile sperren, damit parallele Zusagen die Kapazität nicht gemeinsam überschreiten
-      await tx.$queryRaw`SELECT id FROM \`Event\` WHERE id = ${event.id} FOR UPDATE`;
-      const others = await tx.eventRsvp.aggregate({
-        where: { eventId: event.id, status: "YES", NOT: { userId: ctx.user.id } },
-        _count: { _all: true },
-        _sum: { guests: true },
-      });
-      const taken = others._count._all + (others._sum.guests ?? 0);
-      const free = event.capacity - taken;
+      await lockEvent(tx, event.id);
+      const free = event.capacity - (await countSeats(tx, event.id, { exceptUserId: ctx.user.id }));
       if (1 + guests > free) {
         return free > 0
           ? fail(tr(`money.events.msg.seatsLeft.${free === 1 ? "one" : "other"}`, { n: free }))

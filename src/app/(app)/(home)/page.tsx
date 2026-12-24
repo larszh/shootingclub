@@ -30,7 +30,6 @@ import { Avatar } from "@/components/avatar";
 import {
   Alert,
   Card,
-  ChecklistItem,
   EmptyState,
   LinkButton,
   ProgressBar,
@@ -43,6 +42,8 @@ import { listMyBookings, partitionBookings } from "@/modules/bookings/queries";
 import { nowDate } from "@/modules/billing/dates";
 import { showMyPayments, summarizeMyOpenPayments } from "@/modules/billing/overview";
 import { AnnouncementsCard, UpcomingEventsCard } from "@/modules/events/ui/dashboard-cards";
+import { SetupHomeCard } from "@/modules/setup/home-card";
+import { OpenPollsCard } from "@/modules/polls/ui/cards";
 import { listConversations } from "@/modules/chat/queries";
 import { canSeeFolder, loadFolderTree } from "@/modules/files/queries";
 import { FileTypeIcon } from "@/modules/files/ui/file-icon";
@@ -148,34 +149,6 @@ function gradientReadable(tenant: ActiveTenant) {
   return [c.light, c.dark].every((m) => contrastRatio(m.accentInk, m.accent2) >= Math.min(4.5, contrastRatio(m.accentInk, m.accent)));
 }
 
-/** title/text: Schlüssel shell.home.setup.<key>.title/.text */
-type SetupItem = { key: string; href: string; done: boolean };
-
-/** Erste Schritte für Admins eines neuen Vereins. Leer, wenn alles erledigt ist. */
-async function loadSetupChecklist(ctx: TenantCtx): Promise<SetupItem[]> {
-  const tenantId = ctx.tenant.id;
-  const bookingsOn = ctx.hasModule("bookings");
-  const billingOn = ctx.hasModule("billing") || ctx.hasModule("ammo"); // Munition braucht das Rechnungsprofil ebenso
-  const [members, resources, profile] = await Promise.all([
-    db.membership.count({ where: { tenantId } }),
-    bookingsOn ? db.resource.count({ where: { tenantId } }) : Promise.resolve(0),
-    bookingsOn || billingOn ? db.billingProfile.findUnique({ where: { tenantId }, select: { payeeName: true, iban: true } }) : Promise.resolve(null),
-  ]);
-  const items: SetupItem[] = [
-    { key: "brand", href: "/admin", done: !!(ctx.tenant.logoUrl || ctx.tenant.brandColor) },
-    { key: "members", href: "/admin/members", done: members >= 2 },
-  ];
-  // Nur vereinsweite Schritte: Favoriten sind pro Person und gehören nicht in diese Liste
-  // (dafür gibt es unten den Schnellstart mit eigenem Hinweis).
-  if (bookingsOn) {
-    items.push({ key: "resources", href: "/admin/bookings/resources", done: resources > 0 });
-  }
-  if (bookingsOn || billingOn) {
-    items.push({ key: "billing", href: "/admin/billing/settings", done: !!(profile?.payeeName && profile?.iban) });
-  }
-  return items.every((i) => i.done) ? [] : items;
-}
-
 /* --------------------------------------------------------------- Ansicht */
 
 /** label: Schlüssel im Wörterbuch «shell» */
@@ -211,13 +184,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     chatOn ? loadUnreadChats(ctx) : Promise.resolve(null),
     filesOn ? loadNewestFiles(ctx) : Promise.resolve([]),
   ]);
-  const checklist = isAdmin ? await loadSetupChecklist(ctx) : [];
 
   const greeting = t(greetingKey());
   const firstName = ctx.user.name.split(" ")[0];
   const actions = QUICK_ACTIONS.filter((a) => ctx.hasModule(a.module));
   const role = ctx.tenant.role && isTenantRole(ctx.tenant.role) ? t(`role.${ctx.tenant.role}`) : ctx.user.isSuperAdmin ? t("shell.me.superAdmin") : null;
-  const doneCount = checklist.filter((i) => i.done).length;
   const primaryBg = gradientReadable(ctx.tenant) ? "brand-gradient" : "bg-accent";
 
   return (
@@ -276,27 +247,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </nav>
       ) : null}
 
-      {/* Erste Schritte für Admins */}
-      {checklist.length ? (
-        <>
-          <SectionTitle>{t("shell.home.setup.title")}</SectionTitle>
-          <Card className="animate-rise p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="font-semibold">{t("shell.home.setup.heading", { club: ctx.tenant.name })}</h2>
-                <p className="text-sm text-ink-3">{t("shell.home.setup.lead")}</p>
-              </div>
-              <span className="shrink-0 text-sm font-semibold tabular-nums text-ink-2">{doneCount}/{checklist.length}</span>
-            </div>
-            <ProgressBar className="mt-3" value={doneCount} max={checklist.length} label={t("shell.home.setup.progress")} tone="ok" size="sm" />
-            <ul className="-mx-2 mt-2">
-              {checklist.map((i) => (
-                <ChecklistItem key={i.key} done={i.done} href={i.href} title={t(`shell.home.setup.${i.key}.title`)} text={t(`shell.home.setup.${i.key}.text`)} />
-              ))}
-            </ul>
-          </Card>
-        </>
-      ) : null}
+      <SetupHomeCard ctx={ctx} />
 
       {/* Offene Rechnungen (Beiträge, Reservationen, Munition) */}
       {invoices && invoices.count > 0 ? (
@@ -358,6 +309,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </Card>
         </Link>
       ) : null}
+
+      <OpenPollsCard ctx={ctx} />
 
       {ctx.hasModule("events") ? <AnnouncementsCard ctx={ctx} /> : null}
 

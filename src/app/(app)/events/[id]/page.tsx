@@ -18,6 +18,7 @@ import { DateBadge, KindChip, RichText } from "@/modules/events/ui/bits";
 import { RsvpPanel } from "@/modules/events/ui/rsvp-panel";
 import { ShareButton } from "@/modules/events/ui/share-button";
 import { EventManageBar } from "@/modules/events/ui/manage-actions";
+import { PublicSignupCard } from "@/modules/events/ui/public-signup-card";
 import { canSelfSignUp, staffing } from "@/modules/shifts/logic";
 import { nowDate } from "@/modules/billing/dates";
 import { courseSessionForEvent } from "@/modules/courses/queries";
@@ -168,7 +169,7 @@ export default async function EventDetailPage({ params, searchParams }: { params
           <SectionTitle>{t("money.events.detail.whoComes")}</SectionTitle>
           <Card className="animate-rise p-4">
             <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-control bg-ok/10 py-2.5"><p className="text-xl font-semibold tabular-nums text-ok">{counts.yes + counts.yesGuests}</p><p className="text-xs text-ink-3">{t("money.events.detail.yesCount")}{counts.yesGuests ? t("money.events.detail.inclGuests", { n: counts.yesGuests }) : ""}</p></div>
+              <div className="rounded-control bg-ok/10 py-2.5"><p className="text-xl font-semibold tabular-nums text-ok">{d.seatsTaken}</p><p className="text-xs text-ink-3">{t("money.events.detail.yesCount")}{counts.yesGuests ? t("money.events.detail.inclGuests", { n: counts.yesGuests }) : ""}</p></div>
               <div className="rounded-control bg-warn/10 py-2.5"><p className="text-xl font-semibold tabular-nums text-warn">{counts.maybe}</p><p className="text-xs text-ink-3">{rsvpLabel("MAYBE", locale)}</p></div>
               <div className="rounded-control bg-surface-2 py-2.5"><p className="text-xl font-semibold tabular-nums text-ink-2">{counts.no}</p><p className="text-xs text-ink-3">{t("money.events.detail.noCount")}</p></div>
             </div>
@@ -179,6 +180,8 @@ export default async function EventDetailPage({ params, searchParams }: { params
                 {d.isFull && counts.maybe > 0 ? <p className="mt-1.5 text-xs text-ink-3">{t("money.events.detail.waitlist", { n: counts.maybe })}</p> : null}
               </div>
             ) : null}
+
+            {counts.external ? <p className="mt-3 text-sm text-ink-2">{tPlural(t, "club.guest.external", counts.external)}</p> : null}
 
             {yes.length ? (
               <ul className="mt-3 divide-y divide-line border-t border-line">{yes.map((a) => <AttendeeRow key={a.userId} a={a} showNote={isManager} t={t} />)}</ul>
@@ -206,6 +209,8 @@ export default async function EventDetailPage({ params, searchParams }: { params
           </Card>
         </>
       ) : null}
+
+      {isManager ? <PublicSignupCard event={e} guests={d.externalGuests} isPast={d.isPast} locale={locale} /> : null}
 
       {isManager ? (
         <>
