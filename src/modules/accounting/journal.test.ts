@@ -58,6 +58,37 @@ describe("Teilerstattungen", () => {
   });
 });
 
+describe("Teilzahlungen", () => {
+  const at = (d: string) => new Date(`${d}T10:00:00Z`);
+  const pays = (e: JournalEntry[]) => e.filter((x) => x.type !== "issue").map((x) => [x.date, x.debit, x.credit, x.amountCents]);
+
+  it("bucht jede Rate an ihrem Datum, bar auf die Kasse, und den Rest am Bezahlt-Datum", () => {
+    const parts = [{ amountCents: 4000, at: at("2026-02-10"), method: "BANK" }, { amountCents: 3000, at: at("2026-03-10"), method: "CASH" }];
+    const open = buildJournal([invoice({ partPayments: parts })], A, YEAR);
+    expect(pays(open)).toEqual([["2026-02-10", "1020", "1100", 4000], ["2026-03-10", "1000", "1100", 3000]]);
+    expect(balanceOf(open, "1100")).toBe(5000);
+    const paid = buildJournal([invoice({ status: "PAID", paidAt: at("2026-04-01"), partPayments: parts })], A, YEAR);
+    expect(pays(paid)[2]).toEqual(["2026-04-01", "1020", "1100", 5000]);
+    expect(balanceOf(paid, "1100")).toBe(0);
+  });
+
+  it("nur mit Raten bezahlt: kein zusätzlicher Rest", () => {
+    const e = buildJournal([invoice({ status: "PAID", paidAt: at("2026-03-10"), partPayments: [{ amountCents: 12000, at: at("2026-03-10"), method: "BANK" }] })], A, YEAR);
+    expect(pays(e)).toHaveLength(1);
+    expect(balanceOf(e, "1100")).toBe(0);
+  });
+
+  it("online bezahlte Rate wird nur einmal gebucht; erstattet ist sie wieder geschuldet", () => {
+    const online = { id: "p1", provider: "PAYREXX", amountCents: 4000, currency: "CHF", paidAt: at("2026-02-10"), refundedAt: null };
+    const e = buildJournal([invoice({ onlinePayments: [online], partPayments: [{ amountCents: 4000, at: at("2026-02-10"), method: "ONLINE" }] })], A, YEAR);
+    expect(balanceOf(e, "1100")).toBe(8000);
+    const back = buildJournal([invoice({ onlinePayments: [{ ...online, refunds: [{ amountCents: 4000, at: at("2026-02-20"), toDebtors: true }] }], partPayments: [{ amountCents: 0, at: at("2026-02-10"), method: "ONLINE" }] })], A, YEAR);
+    expect(balanceOf(back, "1100")).toBe(12000);
+    expect(balanceOf(back, "3000")).toBe(-12000);
+    expect(balanceOf(back, "1020")).toBe(0);
+  });
+});
+
 describe("buildJournal", () => {
   it("bucht offene Rechnung: Debitoren an Beiträge", () => {
     const e = buildJournal([invoice()], A, YEAR);

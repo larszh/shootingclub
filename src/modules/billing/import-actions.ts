@@ -13,8 +13,9 @@ import { zurichToUtc } from "@/lib/time";
 import { formatQrReference } from "@/lib/qr-reference";
 import { parseCamt } from "./camt";
 import { matchCredits } from "./import";
+import { addPartPayment, creditKey, lockFeeInvoice } from "./part-payments";
 import type { ImportPreviewItem } from "./import-types";
-import { appendPaymentNote, NOTE_MAX } from "./types";
+import { appendPaymentNote, feeOpenCents, NOTE_MAX } from "./types";
 import { addDaysFromNow } from "./dates";
 import { markAmmoInvoicePaid } from "@/modules/ammo/payments";
 
@@ -65,6 +66,7 @@ const confirmSchema = z.object({
     currency: z.string().length(3),
     reference: z.string().max(40).nullable(),
     debtorName: z.string().max(140).nullable(),
+    bankRef: z.string().max(140).nullable().optional(),
   })).min(1).max(2000),
 });
 export type ConfirmImportInput = z.infer<typeof confirmSchema>;
@@ -88,7 +90,9 @@ export async function confirmCamtImportAction(input: ConfirmImportInput): Promis
   const seen = new Set<string>();
 
   for (const it of items) {
-    const key = `${it.kind}:${it.id}`;
+    const importKey = creditKey(it);
+    // Beiträge dürfen mehrere Raten in derselben Datei haben, aber jede Gutschrift nur einmal
+    const key = it.kind === "FEE" ? `FEE:${it.id}:${importKey}` : `${it.kind}:${it.id}`;
     if (seen.has(key)) {
       skipped++;
       continue;
@@ -98,17 +102,21 @@ export async function confirmCamtImportAction(input: ConfirmImportInput): Promis
     const line = `Bankimport ${swissDate(it.bookingDate)}: ${formatMoney(it.amountCents, it.currency)}${it.debtorName ? ` von ${it.debtorName}` : ""}${it.reference ? ` (Ref. ${formatQrReference(it.reference)})` : ""}`;
 
     if (it.kind === "FEE") {
-      const inv = await db.feeInvoice.findUnique({ where: { id: it.id }, select: { id: true, tenantId: true, status: true, amountCents: true, currency: true, paymentNote: true } });
-      if (!inv || inv.tenantId !== ctx.tenant.id || inv.status !== "OPEN") {
-        skipped++;
-        continue;
-      }
-      const diff = inv.amountCents !== it.amountCents ? ` – Betrag abweichend, Rechnung ${formatMoney(inv.amountCents, inv.currency)}` : "";
-      const res = await db.feeInvoice.updateMany({
-        where: { id: inv.id, tenantId: ctx.tenant.id, status: "OPEN" },
-        data: { status: "PAID", paidAt, paymentNote: appendPaymentNote(inv.paymentNote, `${line}${diff}`) },
+      const done = await db.$transaction(async (tx) => {
+        const inv = await lockFeeInvoice(tx, it.id);
+        if (!inv || inv.tenantId !== ctx.tenant.id || inv.status !== "OPEN") return false;
+        if (await tx.feePayment.count({ where: { tenantId: ctx.tenant.id, importKey } })) return false;
+        const open = feeOpenCents(inv);
+        // Weniger als offen: Teilzahlung, der Rest bleibt offen. In fremder Währung zählt der Betrag nicht als Teil.
+        if (it.amountCents < open && it.currency === inv.currency) {
+          await addPartPayment(tx, inv, { amountCents: it.amountCents, paidAt, method: "BANK", note: line, importKey, actor: ctx.user });
+          return true;
+        }
+        const diff = open !== it.amountCents ? ` – Betrag abweichend, offen ${formatMoney(open, inv.currency)}` : "";
+        await tx.feeInvoice.update({ where: { id: inv.id }, data: { status: "PAID", paidAt, paymentNote: appendPaymentNote(inv.paymentNote, `${line}${diff}`) } });
+        return true;
       });
-      if (res.count) paid++;
+      if (done) paid++;
       else skipped++;
     } else if (it.kind === "AMMO") {
       // Idempotent und auf den Verein beschränkt (nur ausgegebene, unbezahlte Rechnungen).

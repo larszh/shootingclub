@@ -3,8 +3,9 @@ import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { formatMoney } from "@/lib/money";
+import { addPartPayment, lockFeeInvoice } from "@/modules/billing/part-payments";
 import type { Prisma } from "@/generated/prisma/client";
-import { appendPaymentNote } from "@/modules/billing/types";
+import { appendPaymentNote, feeOpenCents } from "@/modules/billing/types";
 import { feeInvoiceTitle } from "@/modules/billing/fee-title";
 import { getActiveProvider } from "./index";
 import { providerLabel } from "./catalog";
@@ -80,7 +81,7 @@ export async function settlePayment(paymentId: string, reported: { amountCents?:
 
   const now = new Date();
   const label = providerLabel(p.provider);
-  type FeeEffect = { kind: "paid" | "note"; note?: string } | null;
+  type FeeEffect = { kind: "paid" | "part" | "note"; note?: string } | null;
   const result = await db.$transaction(async (tx) => {
     // Bedingtes Update: nur der erste Aufruf (Webhook oder Rücksprung) verbucht.
     const res = await tx.payment.updateMany({ where: { id: p.id, status: { notIn: ["PAID", "REFUNDED"] } }, data: { status: "PAID", paidAt: now, detailsJson: JSON.stringify(details ?? null) } });
@@ -104,9 +105,9 @@ export async function settlePayment(paymentId: string, reported: { amountCents?:
       // Sperrend lesen (SELECT … FOR UPDATE): ein gewöhnliches Lesen sähe unter REPEATABLE READ noch
       // «offen», obwohl eine parallele Online- oder Bankzahlung die Rechnung gerade als bezahlt verbucht.
       // Mit der Zeilensperre wartet diese Transaktion und entscheidet auf dem festgeschriebenen Stand.
-      const [inv] = await tx.$queryRaw<{ status: string; paymentNote: string | null }[]>`SELECT status, paymentNote FROM \`FeeInvoice\` WHERE id = ${p.feeInvoice.id} FOR UPDATE`;
+      const inv = await lockFeeInvoice(tx, p.feeInvoice.id);
       if (inv) {
-        const base = feeInvoiceSettlement(inv, label);
+        const base = feeInvoiceSettlement(inv, label, { openCents: feeOpenCents(inv), receivedCents: p.amountCents });
         // Storniert und Schützenstube-Einträge freigegeben: die Konsumationen sind bereits freigegeben (wieder offen bzw. neu verrechnet).
         const s = base.action === "NOTE_ONLY" && inv.status === "CANCELLED" && isKioskReleasedNote(inv.paymentNote)
           ? { ...base, note: `Online (${label}) nach Storno und Freigabe bezahlt – Rückerstattung nötig` }
@@ -114,9 +115,13 @@ export async function settlePayment(paymentId: string, reported: { amountCents?:
         if (s.action === "MARK_PAID") {
           await tx.feeInvoice.update({
             where: { id: p.feeInvoice.id },
-            data: { status: "PAID", paidAt: now, paymentNote: appendPaymentNote(inv.paymentNote, onlinePaymentNote(label)) },
+            data: { status: "PAID", paidAt: now, paymentNote: appendPaymentNote(inv.paymentNote, s.note ?? onlinePaymentNote(label)) },
           });
           fee = { kind: "paid" };
+          if (s.note) review = { kind: "REFUND", note: s.note };
+        } else if (s.action === "PART") {
+          await addPartPayment(tx, inv, { amountCents: p.amountCents, paidAt: now, method: "ONLINE", note: label, paymentId: p.id });
+          fee = { kind: "part" };
         } else {
           await tx.feeInvoice.update({ where: { id: p.feeInvoice.id }, data: { paymentNote: appendPaymentNote(inv.paymentNote, s.note) } });
           fee = { kind: "note", note: s.note };
@@ -147,10 +152,10 @@ export async function settlePayment(paymentId: string, reported: { amountCents?:
       tenantId,
       actorId: null,
       actorName: `Online-Zahlung (${label})`,
-      action: result.fee.kind === "paid" ? "billing.invoice.paid_online" : "billing.invoice.online_payment_extra",
+      action: result.fee.kind === "paid" ? "billing.invoice.paid_online" : result.fee.kind === "part" ? "billing.part_payment.online" : "billing.invoice.online_payment_extra",
       entity: "FeeInvoice",
       entityId: inv.id,
-      detail: result.fee.kind === "paid" ? `${inv.number} ${amount} via ${label}` : `${inv.number} ${amount}: ${result.fee.note ?? ""}`,
+      detail: result.fee.kind !== "note" ? `${inv.number} ${amount} via ${label}` : `${inv.number} ${amount}: ${result.fee.note ?? ""}`,
     });
     if (result.fee.kind === "paid" && inv.userId) {
       const title = feeInvoiceTitle(inv, `Mitgliederbeitrag ${inv.year}`);

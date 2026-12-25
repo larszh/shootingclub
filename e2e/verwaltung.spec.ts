@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, login, setSwitch } from "./helpers";
+import { ADMIN, JOIN_CODE, adminPage, login, register, setSwitch } from "./helpers";
 
 test("Rund um die Uhr offen: Raster beginnt um 00:00, Buchen und Stornieren", async ({ page }) => {
   await login(page, ADMIN);
@@ -60,4 +60,35 @@ test("Claude ist ohne Schlüssel nicht aktiv", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.locator("main")).toContainText(/Schlüssel|API-Key/i);
   await expect(page.locator("body")).not.toContainText("sk-ant-api");
+});
+
+test("Beitragsrechnung in Raten: Rest bleibt offen, dann bezahlt", async ({ page, browser }) => {
+  const name = `Raten Test ${Date.now()}`;
+  await register(page, name, JOIN_CODE);
+  const admin = await adminPage(browser);
+  await admin.goto("/admin/billing/members");
+  const row = admin.locator("main div").filter({ has: admin.getByText(name, { exact: true }) }).filter({ has: admin.getByRole("combobox", { name: "Beitragskategorie" }) }).last();
+  await row.getByRole("combobox").selectOption({ index: 1 });
+  await row.getByTitle(/abweichend|individuell/i).fill("150");
+  await row.getByRole("button", { name: "Speichern" }).click();
+  await row.getByRole("button", { name: /Rechnung \d{4}/ }).click();
+  await expect(row.getByRole("link", { name: /Offen/ })).toBeVisible();
+  const id = (await row.getByRole("link", { name: /Offen/ }).getAttribute("href"))!.split("/")[3]!;
+
+  await admin.goto(`/admin/billing/invoices/${id}`);
+  await admin.getByLabel("Betrag").fill("200");
+  await admin.getByRole("button", { name: "Erfassen" }).click();
+  await expect(admin.getByText(/zwischen 0.01 und/).first()).toBeVisible();
+  await admin.getByLabel("Betrag").fill("60");
+  await admin.getByRole("button", { name: "Erfassen" }).click();
+  await expect(admin.getByText(/60\.00 von .*150\.00 bezahlt/).first()).toBeVisible();
+
+  await page.goto("/billing");
+  await expect(page.locator("main")).toContainText(/90\.00/);
+  await expect(page.locator("main")).toContainText(/60\.00 von .*150\.00 bezahlt/);
+
+  await admin.getByLabel("Betrag").fill("90");
+  await admin.getByRole("button", { name: "Erfassen" }).click();
+  await expect(admin.getByText("Bezahlt", { exact: true }).first()).toBeVisible();
+  await admin.context().close();
 });

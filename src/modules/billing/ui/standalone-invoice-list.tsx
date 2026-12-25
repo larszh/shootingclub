@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { AlertTriangle, Info, Printer, Undo2 } from "lucide-react";
 import { Badge, Card } from "@/components/ui";
-import { FEE_INVOICE_STATUS } from "@/modules/billing/types";
+import { FEE_INVOICE_STATUS, feeOpenCents } from "@/modules/billing/types";
 import { FeeInvoiceActions } from "@/modules/billing/ui/invoice-actions";
 import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
 import { formatMoney } from "@/lib/money";
@@ -40,10 +40,11 @@ export function StandaloneInvoiceList({ invoices }: { invoices: StandaloneInvoic
                   {i.paidAt ? ` · ${t("adm1.inv.paidOn", { date: d(i.paidAt) })}` : ""}
                   {i.status === "CANCELLED" && i.cancelledAt ? ` · ${t("adm1.inv.cancelledOn", { date: d(i.cancelledAt) })}` : ""}
                 </div>
+                {i.status === "OPEN" && i.paidCents ? <div className="mt-1 text-xs text-ink-2">{t("club.part.of", { paid: formatMoney(i.paidCents, i.currency), total: formatMoney(i.amountCents, i.currency) })}</div> : null}
                 {i.note ? <div className="mt-1 whitespace-pre-line text-xs text-ink-2">{i.note}</div> : null}
               </div>
               <div className="shrink-0 text-right">
-                <div className="text-sm font-semibold tabular-nums">{formatMoney(i.amountCents, i.currency)}</div>
+                <div className="text-sm font-semibold tabular-nums">{formatMoney(i.status === "OPEN" ? feeOpenCents(i) : i.amountCents, i.currency)}</div>
                 <Badge tone={st.tone}>{st.label}</Badge>
               </div>
             </div>
@@ -65,7 +66,7 @@ export function StandaloneInvoiceList({ invoices }: { invoices: StandaloneInvoic
               {i.refundPaymentId ? (
                 <Link href={`/admin/bookings/payments/${i.refundPaymentId}`} className="press inline-flex h-11 items-center gap-1 rounded-control border border-line px-3 text-xs font-medium"><Undo2 className="h-3.5 w-3.5" aria-hidden /> {t("club.refund.title")}</Link>
               ) : null}
-              <FeeInvoiceActions id={i.id} status={i.status} reopenBlocked={i.reopenBlocked} />
+              <FeeInvoiceActions id={i.id} status={i.status} reopenBlocked={i.reopenBlocked} hasParts={i.paidCents > 0} />
             </div>
           </div>
         );

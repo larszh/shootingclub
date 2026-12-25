@@ -10,7 +10,7 @@ import { userAvatarUrl } from "@/components/avatar";
 import { paymentReviewFromDetails } from "@/lib/payments/logic";
 import { kioskReopenBlockedIds } from "@/modules/kiosk/invoice-guard";
 import { standaloneInvoiceHints, standaloneKind } from "./standalone-hints";
-import { reminderCount, visiblePaymentNote } from "./types";
+import { reminderCount, visiblePaymentNote, feeOpenCents, feePaidCents } from "./types";
 
 type TenantCtx = AppContext & { tenant: NonNullable<AppContext["tenant"]> };
 
@@ -60,14 +60,14 @@ export async function listMembersForBilling(tenantId: string, year: number) {
 }
 
 export async function listRuns(tenantId: string) {
-  const runs = await db.feeRun.findMany({ where: { tenantId }, include: { invoices: { select: { status: true, amountCents: true } } }, orderBy: { year: "desc" } });
+  const runs = await db.feeRun.findMany({ where: { tenantId }, include: { invoices: { select: { status: true, amountCents: true, paidCents: true } } }, orderBy: { year: "desc" } });
   return runs.map((r) => ({
     id: r.id, year: r.year, title: r.title, dueAt: r.dueAt, createdAt: r.createdAt, invoicePrefix: r.invoicePrefix, dueDays: r.dueDays, note: r.note,
     count: r.invoices.length,
     open: r.invoices.filter((i) => i.status === "OPEN").length,
     paid: r.invoices.filter((i) => i.status === "PAID").length,
     totalCents: r.invoices.filter((i) => i.status !== "CANCELLED").reduce((a, i) => a + i.amountCents, 0),
-    paidCents: r.invoices.filter((i) => i.status === "PAID").reduce((a, i) => a + i.amountCents, 0),
+    paidCents: r.invoices.reduce((a, i) => a + feePaidCents(i), 0),
   }));
 }
 export type RunRow = Awaited<ReturnType<typeof listRuns>>[number];
@@ -99,7 +99,7 @@ export async function getFeeInvoice(ctx: TenantCtx, id: string) {
 
 export async function feeStats(tenantId: string, year: number) {
   const [invoices, members, withCategory, { candidates }] = await Promise.all([
-    db.feeInvoice.findMany({ where: { tenantId, year }, select: { status: true, amountCents: true, dueAt: true } }),
+    db.feeInvoice.findMany({ where: { tenantId, year }, select: { status: true, amountCents: true, paidCents: true, dueAt: true } }),
     // Ausgetretene und wartende Beitritte zählen nicht mit (erhalten keine Rechnung)
     db.membership.count({ where: { tenantId, status: accessStatusWhere() } }),
     db.membership.count({ where: { tenantId, status: accessStatusWhere(), OR: [{ feeCategoryId: { not: null } }, { feeAmountOverrideCents: { not: null } }] } }),
@@ -113,8 +113,8 @@ export async function feeStats(tenantId: string, year: number) {
     open: open.length,
     overdue: open.filter((i) => isOverdue(i.dueAt, now)).length,
     paid: invoices.filter((i) => i.status === "PAID").length,
-    openCents: open.reduce((a, i) => a + i.amountCents, 0),
-    paidCents: invoices.filter((i) => i.status === "PAID").reduce((a, i) => a + i.amountCents, 0),
+    openCents: open.reduce((a, i) => a + feeOpenCents(i), 0),
+    paidCents: invoices.reduce((a, i) => a + feePaidCents(i), 0),
     /** Mitglieder mit Beitrag: eigene Rechnung, in einer Haushaltsrechnung enthalten, noch nicht verrechnet */
     coverage: feeCoverageStats(candidates),
   };
@@ -143,7 +143,7 @@ export async function listStandaloneInvoices(tenantId: string, year: number) {
     orderBy: [{ issuedAt: "desc" }, { number: "desc" }],
     take: 2000,
     select: {
-      id: true, number: true, memberName: true, categoryName: true, amountCents: true, currency: true, status: true, issuedAt: true, dueAt: true,
+      id: true, number: true, memberName: true, categoryName: true, amountCents: true, paidCents: true, currency: true, status: true, issuedAt: true, dueAt: true,
       paidAt: true, cancelledAt: true, paymentNote: true, remindedAt: true, runId: true, reference: true,
       payments: { where: { status: { in: ["PAID", "REFUNDED"] } }, select: { id: true, status: true, provider: true, amountCents: true, refundedCents: true, detailsJson: true }, orderBy: { createdAt: "asc" } },
     },
@@ -161,7 +161,7 @@ export async function listStandaloneInvoices(tenantId: string, year: number) {
     const reopenBlocked = blocked.has(r.id);
     const now = new Date();
     return {
-      id: r.id, number: r.number, memberName: r.memberName, categoryName: r.categoryName, amountCents: r.amountCents, currency: r.currency,
+      id: r.id, number: r.number, memberName: r.memberName, categoryName: r.categoryName, amountCents: r.amountCents, paidCents: r.paidCents, currency: r.currency,
       status: r.status, issuedAt: r.issuedAt, dueAt: r.dueAt, paidAt: r.paidAt, cancelledAt: r.cancelledAt,
       overdue: r.status === "OPEN" && isOverdue(r.dueAt, now),
       reminders: reminderCount(r.paymentNote, r.remindedAt),
@@ -180,4 +180,15 @@ export type StandaloneInvoiceRow = Awaited<ReturnType<typeof listStandaloneInvoi
 export async function standaloneInvoiceYears(tenantId: string) {
   const rows = await db.feeInvoice.groupBy({ by: ["year"], where: { tenantId, runId: null }, orderBy: { year: "desc" } });
   return rows.map((r) => r.year);
+}
+
+/** Eine Beitragsrechnung mit ihren Teilzahlungen für die Verwaltung. */
+export async function getInvoiceWithParts(tenantId: string, id: string) {
+  return db.feeInvoice.findFirst({
+    where: { id, tenantId },
+    include: {
+      run: { select: { id: true, title: true } },
+      partPayments: { where: { amountCents: { gt: 0 } }, orderBy: [{ paidAt: "asc" }, { createdAt: "asc" }] },
+    },
+  });
 }

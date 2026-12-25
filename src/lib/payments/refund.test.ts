@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { paymentDetailsJson, paymentReviewBadge, providerDetails, settlementDecision } from "./logic";
+import { feeOpenCents, feePaidCents } from "@/modules/billing/types";
+import { feeInvoiceSettlement, paymentDetailsJson, paymentReviewBadge, providerDetails, settlementDecision } from "./logic";
 import { PayrexxProvider, refundableTransactionId } from "./payrexx";
 import { refundableCents, refundBlock, refundedCents } from "./refund-rules";
 import { SumUpProvider, sumUpTransactionId } from "./sumup";
@@ -36,6 +37,22 @@ describe("Regeln", () => {
     expect(providerDetails(detailsJson)).toEqual({ paymentIntent: "pi_1" });
     expect(providerDetails(paymentDetailsJson({ a: 1 }))).toEqual({ a: 1 });
     expect(providerDetails("kaputt")).toBeNull();
+  });
+});
+
+describe("Online-Zahlung bei Teilzahlungen", () => {
+  const settle = (openCents: number, receivedCents: number) => feeInvoiceSettlement({ status: "OPEN" }, "Payrexx", { openCents, receivedCents });
+  it("deckt, zu wenig, zu viel", () => {
+    expect(settle(5000, 5000)).toEqual({ action: "MARK_PAID" });
+    expect(settle(8000, 5000)).toEqual({ action: "PART" });
+    expect(settle(3000, 5000)).toMatchObject({ action: "MARK_PAID", note: expect.stringContaining("Rückerstattung prüfen") as string });
+  });
+  it("offener und bezahlter Betrag", () => {
+    expect(feeOpenCents({ status: "OPEN", amountCents: 100, paidCents: 40 })).toBe(60);
+    expect(feeOpenCents({ status: "PAID", amountCents: 100, paidCents: 40 })).toBe(0);
+    expect(feePaidCents({ status: "PAID", amountCents: 100, paidCents: 40 })).toBe(100);
+    expect(feePaidCents({ status: "OPEN", amountCents: 100, paidCents: 40 })).toBe(40);
+    expect(feePaidCents({ status: "CANCELLED", amountCents: 100, paidCents: 0 })).toBe(0);
   });
 });
 

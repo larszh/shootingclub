@@ -6,7 +6,7 @@ import { Badge, Card, EmptyState, LinkButton, PageHeader, SectionTitle } from "@
 import { listMyFeeInvoices } from "@/modules/billing/queries";
 import { getBillingProfile } from "@/modules/billing/profile";
 import { ensureReferences } from "@/modules/billing/reference";
-import { FEE_INVOICE_STATUS } from "@/modules/billing/types";
+import { FEE_INVOICE_STATUS, feeOpenCents } from "@/modules/billing/types";
 import { feeInvoiceTitle, isStandaloneFeeInvoice } from "@/modules/billing/fee-title";
 import { localizedFeeInvoiceTitle } from "../fee-title-i18n";
 import { CopyField } from "@/modules/billing/ui/copy-field";
@@ -35,7 +35,7 @@ export default async function BillingPage() {
   // Offene Rechnungen erhalten bei QR-IBAN ihre Referenz (ältere Rechnungen werden nachgeführt).
   const open = await ensureReferences("FEE", all.filter((i) => i.status === "OPEN"), ctx.tenant.id);
   const done = all.filter((i) => i.status !== "OPEN");
-  const openTotal = open.reduce((a, i) => a + i.amountCents, 0);
+  const openTotal = open.reduce((a, i) => a + feeOpenCents(i), 0);
 
   return (
     <div>
@@ -58,8 +58,9 @@ export default async function BillingPage() {
                   <div className="min-w-0">
                     <div className="font-semibold">{titleOf(i)}</div>
                     <div className="text-xs text-ink-3">{i.number}{isStandaloneFeeInvoice(i) ? "" : ` · ${i.categoryName}`} · {t("money.due.dueOn", { date: day(i.dueAt) })}</div>
+                    {i.paidCents ? <div className="text-xs text-ink-3">{t("club.part.of", { paid: formatMoney(i.paidCents, i.currency), total: formatMoney(i.amountCents, i.currency) })}</div> : null}
                   </div>
-                  <div className="text-right shrink-0"><div className="text-lg font-semibold tabular-nums">{formatMoney(i.amountCents, i.currency)}</div><Badge tone="warn">{t("money.due.open")}</Badge></div>
+                  <div className="text-right shrink-0"><div className="text-lg font-semibold tabular-nums">{formatMoney(feeOpenCents(i), i.currency)}</div><Badge tone="warn">{t("money.due.open")}</Badge></div>
                 </div>
                 {profile.iban && profile.qrIban && !i.reference ? (
                   <p className="text-xs text-ink-3">{t("money.payee.useQrBillShort")}</p>
@@ -71,7 +72,7 @@ export default async function BillingPage() {
                     ) : (
                       <CopyField locale={locale} label={t("money.payee.purposeMessage")} value={`${feeInvoiceTitle(i, `Mitgliederbeitrag ${i.year}`)} ${i.number}`} mono={false} />
                     )}
-                    <CopyField locale={locale} label={t("money.payee.amount")} value={(i.amountCents / 100).toFixed(2)} display={formatMoney(i.amountCents, i.currency)} />
+                    <CopyField locale={locale} label={t("money.payee.amount")} value={(feeOpenCents(i) / 100).toFixed(2)} display={formatMoney(feeOpenCents(i), i.currency)} />
                   </div>
                 ) : (
                   <p className="text-xs text-ink-3">{t("money.payee.onInvoice")}</p>

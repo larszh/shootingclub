@@ -14,9 +14,18 @@ module.exports = {
       args: `start -p ${port}`,
       cwd: __dirname,
       instances: 1,
-      exec_mode: "fork",
+      // Cluster mit einer Instanz: Beim Reload startet zuerst der neue Prozess, dann endet der alte.
+      // Im Fork-Modus wäre der Port dazwischen kurz geschlossen (nginx: 502).
+      exec_mode: "cluster",
+      // So lange wartet PM2 auf den neuen Prozess, bevor es den alten beendet (Standard 3 s ist knapp).
+      listen_timeout: 30_000,
+      // So lange darf der alte Prozess laufende Anfragen noch fertig beantworten.
+      kill_timeout: 8_000,
       autorestart: true,
-      max_memory_restart: "512M",
+      // Ohne Grenze räumt Node erst spät auf und wächst unter Last auf über 700 MB. Mit Grenze blieb die App
+      // im Lasttest bei 400 bis 570 MB; der Neustart durch PM2 ist nur noch die Notbremse.
+      node_args: "--max-old-space-size=512",
+      max_memory_restart: "900M",
       env: {
         NODE_ENV: "production",
         PORT: port,

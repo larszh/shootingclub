@@ -555,6 +555,7 @@ model Payment {
   booking    Booking?        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   feeInvoice FeeInvoice?     @relation(fields: [feeInvoiceId], references: [id], onDelete: Cascade)
   refunds    PaymentRefund[]
+  feePayment FeePayment?
 
   @@index([feeInvoiceId])
   @@index([bookingId])
@@ -568,6 +569,7 @@ model PaymentRefund {
   amountCents   Int
   currency      String
   status        String    @default("PENDING") // PENDING (Antwort des Anbieters unklar) | DONE | FAILED
+  toDebtors     Boolean   @default(false) // Teilzahlung an eine noch offene Rechnung: der Betrag ist wieder geschuldet
   reason        String?
   providerRef   String? // Kennung der Erstattung beim Anbieter
   error         String?   @db.Text
@@ -687,6 +689,7 @@ model FeeInvoice {
   categoryName  String
   amountCents   Int
   currency      String    @default("CHF")
+  paidCents     Int       @default(0) // Summe der Teilzahlungen (FeePayment)
   issuedAt      DateTime  @default(now())
   dueAt         DateTime
   status        String    @default("OPEN") // OPEN | PAID | CANCELLED
@@ -698,17 +701,40 @@ model FeeInvoice {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  run        FeeRun?            @relation(fields: [runId], references: [id], onDelete: SetNull)
-  membership Membership?        @relation(fields: [membershipId], references: [id], onDelete: SetNull)
-  user       User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
-  category   FeeCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  payments   Payment[]
-  members    FeeInvoiceMember[]
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  run          FeeRun?            @relation(fields: [runId], references: [id], onDelete: SetNull)
+  membership   Membership?        @relation(fields: [membershipId], references: [id], onDelete: SetNull)
+  user         User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  category     FeeCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  payments     Payment[]
+  partPayments FeePayment[]
+  members      FeeInvoiceMember[]
 
   @@unique([tenantId, number])
   @@index([tenantId, year, status])
   @@index([userId])
+}
+
+// Teilzahlung an eine Beitragsrechnung. Wer alles auf einmal zahlt, braucht keine: dann genügen Status und paidAt.
+model FeePayment {
+  id            String   @id @default(cuid())
+  tenantId      String
+  feeInvoiceId  String
+  amountCents   Int
+  paidAt        DateTime
+  method        String   @default("BANK") // BANK | CASH | OTHER | ONLINE
+  note          String?
+  importKey     String? // Kennung der Bankgutschrift, damit dieselbe Datei nichts doppelt verbucht
+  paymentId     String?  @unique // Online-Zahlung (nur ONLINE)
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime @default(now())
+
+  feeInvoice FeeInvoice @relation(fields: [feeInvoiceId], references: [id], onDelete: Cascade)
+  payment    Payment?   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, importKey])
+  @@index([feeInvoiceId])
 }
 
 // Mitglieder, die eine (Haushalts-)Beitragsrechnung abdeckt

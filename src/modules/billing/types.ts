@@ -6,6 +6,16 @@ export const FEE_INVOICE_STATUS: Record<string, { label: string; tone: "neutral"
   CANCELLED: { label: "Storniert", tone: "outline" },
 };
 
+/** Offener Betrag einer Beitragsrechnung nach Abzug der Teilzahlungen (0, wenn sie nicht offen ist). */
+export function feeOpenCents(i: { status: string; amountCents: number; paidCents: number }) {
+  return i.status === "OPEN" ? Math.max(0, i.amountCents - i.paidCents) : 0;
+}
+
+/** Bereits bezahlt: der ganze Betrag oder die Teilzahlungen einer offenen Rechnung. */
+export function feePaidCents(i: { status: string; amountCents: number; paidCents: number }) {
+  return i.status === "PAID" ? i.amountCents : i.status === "OPEN" ? Math.min(i.paidCents, i.amountCents) : 0;
+}
+
 export const categorySchema = z.object({
   name: z.string().trim().min(2, "Name zu kurz").max(60),
   amountCents: z.coerce.number().int().min(0).max(100_000_00),

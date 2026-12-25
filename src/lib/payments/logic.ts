@@ -49,14 +49,19 @@ export function settlementDecision(
   return "MARK_PAID";
 }
 
-export type FeeInvoiceSettlement = { action: "MARK_PAID" } | { action: "NOTE_ONLY"; note: string };
+export type FeeInvoiceSettlement = { action: "MARK_PAID"; note?: string } | { action: "PART" } | { action: "NOTE_ONLY"; note: string };
 
 /**
  * Was mit der Beitragsrechnung geschieht, wenn eine Online-Zahlung eingeht: offen → bezahlt;
  * bereits bezahlt (z.B. zusätzlich per Bank) oder storniert → nur ein Hinweis zur Rückerstattung.
  */
-export function feeInvoiceSettlement(invoice: { status: string }, providerName: string): FeeInvoiceSettlement {
-  if (invoice.status === "OPEN") return { action: "MARK_PAID" };
+export function feeInvoiceSettlement(invoice: { status: string }, providerName: string, amounts?: { openCents: number; receivedCents: number }): FeeInvoiceSettlement {
+  if (invoice.status === "OPEN") {
+    // Während der Bezahlung hat sich der offene Betrag geändert (Teilzahlung erfasst oder entfernt)
+    if (amounts && amounts.receivedCents < amounts.openCents) return { action: "PART" };
+    if (amounts && amounts.receivedCents > amounts.openCents) return { action: "MARK_PAID", note: `Online (${providerName}) mehr bezahlt als offen war – Rückerstattung prüfen` };
+    return { action: "MARK_PAID" };
+  }
   if (invoice.status === "PAID") return { action: "NOTE_ONLY", note: `Doppelt bezahlt: Online (${providerName}) – Rückerstattung prüfen` };
   return { action: "NOTE_ONLY", note: `Online (${providerName}) nach Storno bezahlt – Rückerstattung prüfen` };
 }

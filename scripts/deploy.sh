@@ -65,9 +65,31 @@ case "$APP_DIR/" in "${RELEASE_DIR%/}/"*) echo "RELEASE_DIR darf nicht der Proje
 case "${RELEASE_DIR%/}/" in "$APP_DIR/"*) echo "RELEASE_DIR darf nicht im Projektordner liegen." >&2; exit 1 ;; esac
 PM2="npx --yes pm2"
 
+# Modus (fork/cluster) der laufenden Instanz bzw. der Konfiguration; leer, wenn nicht feststellbar.
+running_mode() {
+  $PM2 jlist 2> /dev/null | node -e '
+    let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+      try {
+        const app = JSON.parse(s.slice(s.indexOf("[{"))).find((p) => p.name === "standchef");
+        process.stdout.write(app.pm2_env.exec_mode.replace("_mode", ""));
+      } catch {}
+    })' || true
+}
+config_mode() {
+  node -e 'try { process.stdout.write("\n" + require("./ecosystem.config.cjs").apps[0].exec_mode) } catch {}' 2> /dev/null | tail -n 1 || true
+}
+
 pm2_reload() {
+  local running wanted
   if $PM2 describe standchef > /dev/null 2>&1; then
-    $PM2 reload ecosystem.config.cjs --update-env
+    running="$(running_mode)" wanted="$(config_mode)"
+    if [ -n "$running" ] && [ -n "$wanted" ] && [ "$running" != "$wanted" ]; then
+      # reload behält den alten Modus bei: für den Wechsel einmal neu anlegen (rund eine Sekunde Unterbruch).
+      echo "  Wechsel von $running zu $wanted"
+      $PM2 delete standchef > /dev/null && $PM2 start ecosystem.config.cjs || return 1
+    else
+      $PM2 reload ecosystem.config.cjs --update-env || return 1
+    fi
   else
     $PM2 start ecosystem.config.cjs
   fi

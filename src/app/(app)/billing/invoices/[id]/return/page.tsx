@@ -7,6 +7,7 @@ import { Card, LinkButton, PageHeader } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import { getRequestLocale, getT } from "@/lib/i18n";
 import { localizeMessage } from "@/modules/billing/ui/i18n";
+import { feeOpenCents } from "@/modules/billing/types";
 import { verifyFeeInvoicePayment } from "@/modules/billing/payments";
 import { localizedFeeInvoiceTitle } from "../../../fee-title-i18n";
 import { PaymentStatusPoller } from "@/lib/payments/ui/status-poller";
@@ -43,7 +44,7 @@ export default async function FeeInvoiceReturnPage({ params, searchParams }: { p
           {refund ? <Clock className="h-8 w-8" /> : paid ? <CheckCircle2 className="h-8 w-8" /> : failed ? <XCircle className="h-8 w-8" /> : <Clock className="h-8 w-8" />}
         </div>
         <div className="font-semibold">{title} · {inv.number}</div>
-        <div className="text-sm tabular-nums text-ink-3">{formatMoney(inv.amountCents, inv.currency)}</div>
+        <div className="text-sm tabular-nums text-ink-3">{formatMoney(inv.status === "OPEN" ? feeOpenCents(inv) : inv.amountCents, inv.currency)}</div>
         <p className="mt-3 text-ink-2">
           {refund
             ? t(inv.status === "CANCELLED" ? "money.return.t.refundCancelled" : "money.return.t.refundPaid")

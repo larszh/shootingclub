@@ -239,6 +239,50 @@ export const ADMIN_FAQ: FaqSource[] = [
     },
   },
   {
+    id: "teilzahlungen",
+    audience: "admin",
+    de: {
+      q: "Jemand zahlt den Beitrag in Raten. Wie halte ich das fest?",
+      keywords: "Teilzahlung Rate Raten Ratenzahlung Anzahlung Rest offen Beitrag Rechnung bar",
+      a: [
+        { p: "Tippe unter [Beiträge](/admin/billing) bei der Rechnung auf «Teilzahlung» und erfasse Betrag, Datum und Zahlungsart. Sobald der ganze Betrag da ist, gilt die Rechnung als bezahlt." },
+        { p: "Bis dahin zeigen QR-Rechnung, Mahnung und Online-Zahlung nur noch den offenen Rest. In der Buchhaltung steht jede Rate an ihrem Tag." },
+        { p: "Beim [Bankimport](/admin/billing/import) erkennt Standchef kleinere Beträge selbst und schlägt sie als Teilzahlung vor. Dieselbe Datei zweimal einzulesen verbucht nichts doppelt." },
+        { p: "Vertippt? Entferne die Teilzahlung auf derselben Seite, dann ist der Betrag wieder offen." },
+      ],
+    },
+    fr: {
+      q: "Quelqu’un paie sa cotisation en plusieurs fois. Comment le noter ?",
+      keywords: "acompte paiement partiel plusieurs fois échelonné solde cotisation facture espèces",
+      a: [
+        { p: "Sous [Cotisations](/admin/billing), appuie sur « Acompte » à côté de la facture et saisis le montant, la date et le moyen de paiement. Dès que tout le montant est arrivé, la facture est considérée comme payée." },
+        { p: "D’ici là, la QR-facture, le rappel et le paiement en ligne n’affichent que le solde. Dans la comptabilité, chaque acompte figure à sa date." },
+        { p: "Lors de l’[import bancaire](/admin/billing/import), Standchef reconnaît les montants plus petits et les propose comme acomptes. Lire deux fois le même fichier n’enregistre rien en double." },
+        { p: "Une erreur ? Supprime l’acompte sur la même page, le montant est alors de nouveau dû." },
+      ],
+    },
+    it: {
+      q: "Qualcuno paga la quota a rate. Come lo registro?",
+      keywords: "acconto rata rate pagamento parziale resto quota fattura contanti",
+      a: [
+        { p: "In [Quote](/admin/billing) tocca «Acconto» accanto alla fattura e inserisci importo, data e metodo di pagamento. Quando è arrivato tutto l’importo, la fattura risulta pagata." },
+        { p: "Fino ad allora QR-fattura, sollecito e pagamento online mostrano solo il resto. Nella contabilità ogni acconto compare nel suo giorno." },
+        { p: "Con l’[importazione bancaria](/admin/billing/import) Standchef riconosce gli importi più piccoli e li propone come acconti. Leggere due volte lo stesso file non registra nulla in doppio." },
+        { p: "Un errore? Rimuovi l’acconto nella stessa pagina e l’importo torna da pagare." },
+      ],
+    },
+    en: {
+      q: "Someone pays their fee in instalments. How do I record that?",
+      keywords: "part payment instalment installments deposit rest open fee invoice cash",
+      a: [
+        { p: "Under [Fees](/admin/billing), tap “Part payment” next to the invoice and enter the amount, date and payment method. Once the full amount has arrived, the invoice counts as paid." },
+        { p: "Until then the QR bill, reminder and online payment only show the rest. In the accounts each instalment appears on its own day." },
+        { p: "During the [bank import](/admin/billing/import), Standchef recognises smaller amounts and suggests them as part payments. Reading the same file twice books nothing twice." },
+        { p: "Made a mistake? Remove the part payment on the same page and the amount is open again." },
+      ],
+    },
+  },
+  {
     id: "rechnungsprofil",
     audience: "admin",
     de: {

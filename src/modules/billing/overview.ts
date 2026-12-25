@@ -9,6 +9,7 @@ import { ensureReference } from "./reference";
 import { isOverdue } from "./dates";
 import { feeInvoiceSourceLabel, feeInvoiceTitle, isStandaloneFeeInvoice } from "./fee-title";
 import { getOnlineFeeProviderKey } from "./payments";
+import { feeOpenCents } from "./types";
 import { canPayFeeInvoiceOnline, feeInvoicePayPath, sourceAllowsOnlinePayment } from "@/lib/payments/logic";
 import { providerLabel as paymentProviderLabel, providerMethods } from "@/lib/payments/catalog";
 import { bookingInvoiceStatus, normalizeInvoiceStatus, partnerInvoiceItem, partnerInvoiceWhere, partnerPaymentItem, toPaymentPayee, type PaymentPayee } from "./partner-items";
@@ -46,7 +47,10 @@ export type PaymentItem = {
   title: string;
   detail: string | null;
   memberName: string | null;
+  /** Bei offenen Posten der offene Betrag (nach Teilzahlungen) */
   amountCents: number;
+  /** Schon als Teilzahlung eingegangen (nur offene Beitragsrechnungen) */
+  partPaidCents?: number;
   currency: string;
   /** Rohstatus für die Anzeige: OPEN | PAID | CANCELLED | REFUNDED */
   status: "OPEN" | "PAID" | "CANCELLED" | "REFUNDED";
@@ -174,7 +178,7 @@ export async function listMyPayments(ctx: TenantCtx, now: Date): Promise<MyPayme
     src.fee
       ? db.feeInvoice.findMany({
           where: { tenantId, userId },
-          select: { id: true, tenantId: true, number: true, year: true, categoryName: true, amountCents: true, currency: true, status: true, issuedAt: true, dueAt: true, paidAt: true, reference: true, runId: true, membershipId: true, run: { select: { title: true } } },
+          select: { id: true, tenantId: true, number: true, year: true, categoryName: true, amountCents: true, paidCents: true, currency: true, status: true, issuedAt: true, dueAt: true, paidAt: true, reference: true, runId: true, membershipId: true, run: { select: { title: true } } },
           orderBy: { issuedAt: "desc" },
           take: 200,
         })
@@ -211,7 +215,7 @@ export async function listMyPayments(ctx: TenantCtx, now: Date): Promise<MyPayme
     items.push({
       key: `FEE:${f.id}`, source: "FEE", sourceLabel: feeInvoiceSourceLabel(f), id: f.id, number: f.number,
       title: feeInvoiceTitle(f, `Mitgliederbeitrag ${f.year}`), detail: isStandaloneFeeInvoice(f) ? null : f.categoryName, memberName: null,
-      amountCents: f.amountCents, currency: f.currency, status, group: groupOf(status),
+      amountCents: status === "OPEN" ? feeOpenCents(f) : f.amountCents, partPaidCents: status === "OPEN" ? f.paidCents : 0, currency: f.currency, status, group: groupOf(status),
       issuedAt: f.issuedAt, dueAt: f.dueAt, paidAt: f.paidAt,
       overdue: status === "OPEN" && isOverdue(f.dueAt, now), reference,
       href: `/billing/invoices/${f.id}/print`, external: true,
@@ -281,7 +285,7 @@ export async function summarizeMyOpenPayments(ctx: TenantCtx, now: Date) {
   const userId = ctx.user.id;
   const src = enabledSources(ctx);
   const [fees, invoices, ammo] = await Promise.all([
-    src.fee ? db.feeInvoice.findMany({ where: { tenantId, userId, status: "OPEN" }, select: { id: true, status: true, amountCents: true, currency: true, dueAt: true }, orderBy: { dueAt: "asc" } }) : Promise.resolve([]),
+    src.fee ? db.feeInvoice.findMany({ where: { tenantId, userId, status: "OPEN" }, select: { id: true, status: true, amountCents: true, paidCents: true, currency: true, dueAt: true }, orderBy: { dueAt: "asc" } }) : Promise.resolve([]),
     src.booking ? db.invoice.findMany({ where: { tenantId, status: "OPEN", booking: { userId } }, select: { amountCents: true, currency: true, dueAt: true } }) : Promise.resolve([]),
     src.ammo
       ? db.ammoOrder.findMany({ where: { tenantId, userId, status: "ISSUED", paymentStatus: "UNPAID", invoiceNumber: { not: null } }, select: { totalCents: true, currency: true, dueAt: true } })
@@ -290,7 +294,7 @@ export async function summarizeMyOpenPayments(ctx: TenantCtx, now: Date) {
   // Offene Rechnungen von Partnervereinen (gemeinsame Anlage), unabhängig vom eigenen Modul.
   const partnerOpen = await db.invoice.findMany({ where: partnerInvoiceWhere(tenantId, userId, { status: "OPEN" }), select: { amountCents: true, currency: true, dueAt: true } });
   const rows = [
-    ...fees,
+    ...fees.map((f) => ({ amountCents: feeOpenCents(f), currency: f.currency, dueAt: f.dueAt })),
     ...invoices,
     ...partnerOpen,
     ...ammo.map((a) => ({ amountCents: a.totalCents, currency: a.currency, dueAt: a.dueAt })),
@@ -381,7 +385,7 @@ export async function listOpenItems(ctx: TenantCtx, now: Date): Promise<OpenItem
     src.fee
       ? db.feeInvoice.findMany({
           where: { tenantId, status: "OPEN" },
-          select: { id: true, number: true, year: true, memberName: true, categoryName: true, amountCents: true, currency: true, issuedAt: true, dueAt: true, reference: true, runId: true, membershipId: true, run: { select: { title: true } } },
+          select: { id: true, number: true, year: true, memberName: true, categoryName: true, amountCents: true, paidCents: true, currency: true, issuedAt: true, dueAt: true, reference: true, runId: true, membershipId: true, run: { select: { title: true } } },
           orderBy: { dueAt: "asc" },
           take: 5000,
         })
@@ -410,7 +414,7 @@ export async function listOpenItems(ctx: TenantCtx, now: Date): Promise<OpenItem
     ...fees.map<PaymentItem>((f) => ({
       key: `FEE:${f.id}`, source: "FEE", sourceLabel: feeInvoiceSourceLabel(f), id: f.id, number: f.number,
       title: feeInvoiceTitle(f, `Mitgliederbeitrag ${f.year}`), detail: isStandaloneFeeInvoice(f) ? null : f.categoryName, memberName: f.memberName,
-      amountCents: f.amountCents, currency: f.currency, status: "OPEN", group: "open",
+      amountCents: feeOpenCents({ ...f, status: "OPEN" }), partPaidCents: f.paidCents, currency: f.currency, status: "OPEN", group: "open",
       issuedAt: f.issuedAt, dueAt: f.dueAt, paidAt: null, overdue: isOverdue(f.dueAt, now), reference: ref(f.reference),
       href: `/billing/invoices/${f.id}/print`, external: true,
     })),

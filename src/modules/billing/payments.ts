@@ -5,6 +5,7 @@ import { getActiveProvider, isProviderKey, PaymentError, type PaymentProviderKey
 import { beginCheckout, refreshPaymentStatus } from "@/lib/payments/settle";
 import { canPayFeeInvoiceOnline, feeInvoiceReturnPath, paymentReviewFromDetails, PENDING_STALE_MINUTES } from "@/lib/payments/logic";
 import { feeInvoiceTitle } from "./fee-title";
+import { feeOpenCents } from "./types";
 
 /**
  * Online-Zahlung von Beitragsrechnungen (FeeInvoice: Jahresbeitrag, Ersatzabgabe, Schützenstube …).
@@ -55,7 +56,7 @@ export async function startFeeInvoicePayment(viewer: Viewer, invoiceId: string):
   try {
     const { redirectUrl, paymentData } = await beginCheckout(provider, { kind: "FEE_INVOICE", feeInvoiceId: inv.id }, {
       tenantId: viewer.tenantId,
-      amountCents: inv.amountCents,
+      amountCents: feeOpenCents(inv),
       currency: inv.currency,
       reference: inv.number,
       description: `${title} ${inv.number}${tenant?.name ? ` · ${tenant.name}` : ""}`.trim(),

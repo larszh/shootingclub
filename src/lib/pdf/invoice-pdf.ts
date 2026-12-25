@@ -63,7 +63,7 @@ async function prepareQrBill({ doc: p, qrMessage }: InvoicePdfInput) {
     return new SwissQRBill(
       {
         currency: p.currency as "CHF" | "EUR",
-        amount: p.totalCents / 100,
+        amount: (p.totalCents - (p.paidCents ?? 0)) / 100,
         creditor: { ...qrAddress(p.payee), account: compactCode(p.payee.iban) },
         ...(d.name && d.street && d.zip && d.city ? { debtor: qrAddress(d) } : {}),
         ...(p.reference ? { reference: compactCode(p.reference) } : {}),
@@ -231,6 +231,15 @@ export async function renderInvoicePdf(input: InvoicePdfInput): Promise<Buffer> 
   ensureRow(18);
   put(t("invoice.total"), LEFT, y + 1, labelWidth, { bold: true });
   y += put(money(p.totalCents), amountX - mm(10), y, AMOUNT_WIDTH + mm(10), { size: 12, bold: true, align: "right" }) + 4;
+  if (p.paidCents) {
+    ensureRow(44);
+    put(`- ${money(p.paidCents)}`, amountX - mm(10), y, AMOUNT_WIDTH + mm(10), { align: "right" });
+    y += put(t("club.part.already"), LEFT, y, labelWidth, { color: INK_2 }) + 6;
+    rule(y, "#e5e5e5");
+    y += 8;
+    put(t("club.part.open"), LEFT, y + 1, labelWidth, { bold: true });
+    y += put(money(p.totalCents - p.paidCents), amountX - mm(10), y, AMOUNT_WIDTH + mm(10), { size: 12, bold: true, align: "right" }) + 4;
+  }
 
   // --- Status, Hinweis, Zahlungsangaben ---------------------------------------------
   if (p.status === "PAID" || p.status === "CANCELLED") {
