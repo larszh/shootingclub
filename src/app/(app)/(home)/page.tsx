@@ -106,8 +106,11 @@ async function loadScores(ctx: TenantCtx, locale: Locale) {
     listMatches(ctx, { status: "FINISHED", limit: 3, locale }),
     userStats(ctx, { locale }),
   ]);
+  const favorites = programs.filter((p) => p.favorite).slice(0, 4);
+  // Ohne Favoriten: die zuletzt selbst geschossenen Programme zum Nochmal-Starten
+  const lastIds = new Set(recent.filter((m) => m.participants.some((p) => p.userId === ctx.user.id)).map((m) => m.program.id));
   return {
-    favorites: programs.filter((p) => p.favorite).slice(0, 4),
+    quickStart: favorites.length ? favorites : programs.filter((p) => lastIds.has(p.id)),
     openMine,
     recent,
     stats,
@@ -212,7 +215,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {sp.module ? (
         <div className="mb-4">
-          <Alert tone="warn">{t("shell.home.moduleOff", { club: ctx.tenant.name })}{isAdmin ? <> {t("shell.home.moduleOffAdmin")} <Link href="/admin" className="font-semibold underline underline-offset-2">{t("shell.nav.group.club")}</Link>{t("shell.home.moduleOffAdminEnd")}</> : null}</Alert>
+          <Alert tone="warn">{t("shell.home.moduleOff", { club: ctx.tenant.name })}{isAdmin ? <> {t("shell.home.moduleOffAdmin")} <Link href="/admin/modules" className="font-semibold underline underline-offset-2">{t("adm1.home.title")} → {t("adm1.home.modules")}</Link>{t("shell.home.moduleOffAdminEnd")}</> : null}</Alert>
         </div>
       ) : null}
       {sp.denied ? (
@@ -223,6 +226,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       <PushPrompt className="mb-4" />
       <TwoFactorHint className="mb-4" />
+
+      <SetupHomeCard ctx={ctx} />
 
       {/* Schnellaktionen */}
       {actions.length ? (
@@ -239,15 +244,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             >
               <a.icon className={cn("h-6 w-6", a.primary ? "" : "text-accent")} />
               <span className="flex items-center justify-between gap-2 text-[15px] font-semibold leading-tight">
-                {t(a.label)}
+                <span className="min-w-0 hyphens-auto break-words">{t(a.label)}</span>
                 <ChevronRight className={cn("h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5", a.primary ? "opacity-80" : "text-ink-3")} aria-hidden />
               </span>
             </Link>
           ))}
         </nav>
       ) : null}
-
-      <SetupHomeCard ctx={ctx} />
 
       {/* Offene Rechnungen (Beiträge, Reservationen, Munition) */}
       {invoices && invoices.count > 0 ? (
@@ -356,15 +359,27 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             </>
           ) : null}
 
-          {/* Favoriten */}
-          <SectionTitle action={<Link href="/scores/programs" className="text-xs text-ink-3 hover:text-ink">{t("shell.home.scores.allPrograms")}</Link>}>{t("shell.home.scores.quickStart")}</SectionTitle>
-          {scores.favorites.length ? (
+          {/* Noch nie geschossen: eine Karte statt mehrerer leerer Abschnitte */}
+          {!scores.quickStart.length && !scores.recent.length && !scores.openMine.length ? (
+            <EmptyState
+              className="mt-7"
+              illustration={<TargetIllustration size={80} />}
+              title={t("club.hub.start.title")}
+              text={t("club.hub.start.text")}
+              action={<LinkButton href="/scores/matches/new" size="sm"><Crosshair className="h-4 w-4" /> {t("shell.home.quick.startMatch")}</LinkButton>}
+            />
+          ) : null}
+
+          {/* Schnellstart: Favoriten, sonst zuletzt geschossene Programme */}
+          {scores.quickStart.length ? (
+            <>
+            <SectionTitle action={<Link href="/scores/programs" className="text-xs text-ink-3 hover:text-ink">{t("shell.home.scores.allPrograms")}</Link>}>{t("shell.home.scores.quickStart")}</SectionTitle>
             <div className="stagger grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {scores.favorites.map((p) => (
+              {scores.quickStart.map((p) => (
                 <Link key={p.id} href={`/scores/matches/new?programId=${p.id}`} className="press rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
                   <Card className="flex h-full items-center gap-3 p-4 transition-colors hover:border-ink/30">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
-                      <Star className="h-5 w-5 fill-current" />
+                      {p.favorite ? <Star className="h-5 w-5 fill-current" /> : <Crosshair className="h-5 w-5" />}
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{p.name}</div>
@@ -378,14 +393,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 </Link>
               ))}
             </div>
-          ) : (
-            <EmptyState
-              illustration={<TargetIllustration size={80} />}
-              title={t("shell.home.scores.noFavorites")}
-              text={t("shell.home.scores.noFavoritesText")}
-              action={<LinkButton href="/scores/programs" variant="secondary" size="sm">{t("shell.home.scores.viewPrograms")}</LinkButton>}
-            />
-          )}
+            </>
+          ) : null}
 
           {/* Statistik */}
           {scores.stats.matches > 0 ? (
@@ -420,8 +429,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           ) : null}
 
           {/* Letzte Durchgänge */}
-          <SectionTitle action={<Link href="/scores/matches" className="text-xs text-ink-3 hover:text-ink">{t("shell.home.scores.all")}</Link>}>{t("shell.home.scores.recent")}</SectionTitle>
           {scores.recent.length ? (
+            <>
+          <SectionTitle action={<Link href="/scores/matches" className="text-xs text-ink-3 hover:text-ink">{t("shell.home.scores.all")}</Link>}>{t("shell.home.scores.recent")}</SectionTitle>
             <div className="stagger space-y-2.5">
               {scores.recent.map((m) => (
                 <Link key={m.id} href={`/scores/matches/${m.id}`} className="press block rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
@@ -451,14 +461,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 </Link>
               ))}
             </div>
-          ) : scores.openMine.length ? null : (
-            <EmptyState
-              icon={<Trophy className="h-5 w-5" />}
-              title={t("shell.home.scores.nothingYet")}
-              text={t("shell.home.scores.nothingYetText")}
-              action={<LinkButton href="/scores/matches/new" size="sm"><Crosshair className="h-4 w-4" /> {t("shell.home.quick.startMatch")}</LinkButton>}
-            />
-          )}
+            </>
+          ) : null}
         </>
       ) : null}
 
@@ -491,10 +495,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       ) : null}
 
       {/* Nächste Reservation */}
-      {bookingsOn ? (
+      {nextBookings.length ? (
         <>
           <SectionTitle action={<Link href="/bookings" className="text-xs text-ink-3 hover:text-ink">{t("shell.home.quick.book")}</Link>}>{t("shell.home.bookings.next")}</SectionTitle>
-          {nextBookings.length ? (
             <div className="stagger space-y-2.5">
               {nextBookings.map((b) => (
                 <Link key={b.id} href={`/bookings/${b.id}`} className="press block rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
@@ -514,14 +517,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 </Link>
               ))}
             </div>
-          ) : (
-            <EmptyState
-              icon={<CalendarDays className="h-5 w-5" />}
-              title={t("shell.home.bookings.none")}
-              text={t("shell.home.bookings.noneText")}
-              action={<LinkButton href="/bookings" variant="secondary" size="sm">{t("shell.home.bookings.bookNow")}</LinkButton>}
-            />
-          )}
         </>
       ) : null}
 

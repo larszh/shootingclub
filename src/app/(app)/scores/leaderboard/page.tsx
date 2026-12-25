@@ -7,6 +7,8 @@ import { listPrograms } from "@/modules/scores/queries";
 import { getLeaderboard, programUsageCounts } from "@/modules/scores/insights";
 import { parsePeriod, type Period } from "@/modules/scores/analytics";
 import { formatScore } from "@/lib/utils";
+import { ShowMore } from "@/components/show-more";
+import { showLimit, showMoreHref } from "@/lib/show-more";
 import { LeaderboardList, Podium } from "@/modules/scores/ui/leaderboard";
 import { PeriodTabs } from "@/modules/scores/ui/period-tabs";
 import { QuerySelect } from "@/modules/scores/ui/query-select";
@@ -16,6 +18,8 @@ import { periodLabelText } from "@/modules/scores/ui/labels";
 export async function generateMetadata(): Promise<Metadata> {
   return { title: getT(await getRequestLocale())("shooting.common.leaderboard") };
 }
+
+const STEP = 50;
 
 function one(v: string | string[] | undefined) {
   return Array.isArray(v) ? v[0] : v;
@@ -42,6 +46,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
     );
   }
 
+  const show = showLimit(sp.show, STEP);
   const board = await getLeaderboard(ctx, programId, period, locale);
   const href = (p: Period) => `/scores/leaderboard?${new URLSearchParams({ programId, period: p }).toString()}`;
   const options = byUsage.map((p) => ({ value: p.id, label: usage[p.id] ? `${p.name} (${usage[p.id]})` : p.name }));
@@ -87,12 +92,13 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
           </Card>
 
           <SectionTitle>{board.program.name} · {periodLabel}</SectionTitle>
-          <LeaderboardList board={board} locale={locale} />
+          <LeaderboardList board={board} entries={board.entries.slice(0, show)} locale={locale} />
+          <ShowMore href={showMoreHref("/scores/leaderboard", { programId, period }, show + STEP)} remaining={board.entries.length - show} locale={locale} />
 
           {board.guests.length ? (
             <>
               <SectionTitle>{t("shooting.board.guests")}</SectionTitle>
-              <LeaderboardList board={board} entries={board.guests} locale={locale} />
+              <LeaderboardList board={board} entries={board.guests.slice(0, show)} locale={locale} />
             </>
           ) : null}
         </>

@@ -38,16 +38,16 @@ export function TenantSwitcher({ activeId, tenants, labels }: { activeId: string
           </button>
         );
       })}
-      <Link href="/onboarding?force=1" className="flex items-center gap-3 px-4 h-13 text-ink-2 hover:bg-surface-2">
-        <span className="flex h-6 w-6 items-center justify-center rounded-full border border-dashed border-line"><Plus className="h-3.5 w-3.5" /></span>
+      <Link href="/onboarding?force=1" className="flex min-h-13 items-center gap-3 px-4 py-2 text-ink-2 hover:bg-surface-2">
+        <Plus className="h-5 w-5 shrink-0" aria-hidden />
         <span className="font-medium">{labels.join}</span>
       </Link>
-      <Link href="/help" className="flex items-center gap-3 px-4 h-13 text-ink-2 hover:bg-surface-2">
-        <HelpCircle className="h-5 w-5" aria-hidden /><span className="font-medium">{labels.help}</span>
+      <Link href="/help" className="flex min-h-13 items-center gap-3 px-4 py-2 text-ink-2 hover:bg-surface-2">
+        <HelpCircle className="h-5 w-5 shrink-0" aria-hidden /><span className="font-medium">{labels.help}</span>
       </Link>
       {/* Bewusst ein normaler Link, damit der Service Worker die Offline-Übersicht ausliefern kann. */}
-      <a href="/offline" className="flex items-center gap-3 px-4 h-13 text-ink-2 hover:bg-surface-2">
-        <CloudOff className="h-5 w-5" aria-hidden /><span className="font-medium">{labels.offline}</span>
+      <a href="/offline" className="flex min-h-13 items-center gap-3 px-4 py-2 text-ink-2 hover:bg-surface-2">
+        <CloudOff className="h-5 w-5 shrink-0" aria-hidden /><span className="font-medium">{labels.offline}</span>
       </a>
     </Card>
   );

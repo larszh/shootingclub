@@ -1,4 +1,4 @@
-import { Card, ChecklistItem, LinkButton, ProgressBar, SectionTitle } from "@/components/ui";
+import { Card, ChecklistItem, LinkButton, ProgressBar } from "@/components/ui";
 import { getRequestLocale, getT } from "@/lib/i18n";
 import type { ActiveTenant, AppContext } from "@/lib/tenant";
 import { SetupHideButton } from "./hide-button";
@@ -14,9 +14,7 @@ export async function SetupHomeCard({ ctx }: { ctx: AppContext & { tenant: Activ
   if (p.complete) return null;
   const t = getT(await getRequestLocale());
   return (
-    <>
-      <SectionTitle>{t("club.setup.title")}</SectionTitle>
-      <Card className="animate-rise p-4">
+    <Card className="animate-rise mb-5 p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="font-semibold">{t("shell.home.setup.heading", { club: ctx.tenant.name })}</h2>
@@ -30,9 +28,9 @@ export async function SetupHomeCard({ ctx }: { ctx: AppContext & { tenant: Activ
         </ul>
         <div className="mt-2 flex flex-wrap gap-2">
           <LinkButton href="/admin/setup" variant="secondary">{t("club.setup.all")}</LinkButton>
+          <LinkButton href="/admin/modules" variant="secondary">{t("club.hub.chooseModules")}</LinkButton>
           <SetupHideButton hidden={false} />
         </div>
-      </Card>
-    </>
+    </Card>
   );
 }

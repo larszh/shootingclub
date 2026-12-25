@@ -81,3 +81,24 @@ test("Sprache wechseln auf den Anmeldeseiten", async ({ page }) => {
   await page.getByRole("button", { name: "Deutsch" }).click();
   await expect(page.getByRole("button", { name: "Anmelden", exact: true })).toBeVisible();
 });
+
+test("Einstellungen: Modul ausschalten und wieder ein, Profil über «Mehr»", async ({ browser }) => {
+  const page = await adminPage(browser);
+  await page.goto("/admin");
+  await page.getByRole("main").getByRole("link", { name: /^Module/ }).click();
+  await expect(page).toHaveURL(/\/admin\/modules$/);
+  await setSwitch(page, /Kurse/, false);
+  try {
+    await page.goto("/me");
+    await expect(page.getByRole("main").getByRole("link", { name: "Kurse" })).toHaveCount(0);
+  } finally {
+    await page.goto("/admin/modules");
+    await setSwitch(page, /Kurse/, true);
+  }
+  await page.goto("/me");
+  await expect(page.getByRole("main").getByRole("link", { name: "Kurse" })).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: /Profil und Darstellung/ }).first().click();
+  await expect(page).toHaveURL(/\/me\/profile$/);
+  await expect(page.getByLabel("Anzeigename")).toBeVisible();
+  await page.context().close();
+});

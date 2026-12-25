@@ -7,6 +7,8 @@ import { anyPaymentModule, listOpenItems, type PaymentSource } from "@/modules/b
 import { nowDate } from "@/modules/billing/dates";
 import { PaymentRow, SourceIcon, formatTotals } from "@/modules/billing/ui/payment-rows";
 import { cn } from "@/lib/utils";
+import { ShowMore } from "@/components/show-more";
+import { showLimit, showMoreHref } from "@/lib/show-more";
 import { getRequestLocale, getT } from "@/lib/i18n";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -23,6 +25,8 @@ const SOURCE_ADMIN: Record<PaymentSource, { href: string; label: string }> = {
 const SOURCE_PARAM = ["all", "FEE", "BOOKING", "AMMO"] as const;
 type SourceParam = (typeof SOURCE_PARAM)[number];
 
+const STEP = 50;
+
 function query(source: SourceParam, overdue: boolean) {
   const p = new URLSearchParams();
   if (source !== "all") p.set("source", source);
@@ -31,7 +35,7 @@ function query(source: SourceParam, overdue: boolean) {
   return s ? `?${s}` : "";
 }
 
-export default async function AdminPaymentsPage({ searchParams }: { searchParams: Promise<{ source?: string; overdue?: string }> }) {
+export default async function AdminPaymentsPage({ searchParams }: { searchParams: Promise<{ source?: string; overdue?: string; show?: string }> }) {
   const ctx = await requirePermission("tenant.manage");
   const sp = await searchParams;
   const locale = await getRequestLocale();
@@ -46,7 +50,7 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
           icon={<Wallet className="h-5 w-5" />}
           title={t("adm1.pay.noModules")}
           text={t("adm1.pay.noModulesText")}
-          action={<LinkButton href="/admin" variant="secondary" size="sm">{t("adm1.pay.viewModules")}</LinkButton>}
+          action={<LinkButton href="/admin/modules" variant="secondary" size="sm">{t("adm1.pay.viewModules")}</LinkButton>}
         />
       </div>
     );
@@ -55,6 +59,7 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
   const data = await listOpenItems(ctx, nowDate());
   const source: SourceParam = SOURCE_PARAM.includes(sp.source as SourceParam) && data.bySource.some((b) => b.source === sp.source) ? (sp.source as SourceParam) : "all";
   const overdueOnly = sp.overdue === "1";
+  const show = showLimit(sp.show, STEP);
   const visible = data.items.filter((i) => (source === "all" || i.source === source) && (!overdueOnly || i.overdue));
   const importAvailable = ctx.hasModule("billing") || ctx.hasModule("bookings") || ctx.hasModule("ammo");
 
@@ -162,11 +167,14 @@ export default async function AdminPaymentsPage({ searchParams }: { searchParams
       ) : null}
 
       {visible.length ? (
+        <>
         <Card className="animate-rise mt-3 divide-y divide-line overflow-hidden">
-          {visible.map((i) => (
+          {visible.slice(0, show).map((i) => (
             <PaymentRow key={i.key} item={i} showMember locale={locale} />
           ))}
         </Card>
+        <ShowMore href={showMoreHref("/admin/payments", { source: source === "all" ? null : source, overdue: overdueOnly ? "1" : null }, show + STEP)} remaining={visible.length - show} locale={locale} />
+        </>
       ) : (
         <EmptyState
           className="mt-3"

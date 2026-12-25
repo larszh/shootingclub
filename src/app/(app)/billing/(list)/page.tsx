@@ -114,7 +114,7 @@ export default async function BillingPage() {
       {all.length === 0 ? (
         <EmptyState icon={<FileText className="h-5 w-5" />} title={t("money.billing.empty.title")} text={t("money.billing.empty.text")} />
       ) : null}
-      {!ctx.user.street ? <p className="mt-4 text-xs text-ink-3">{t("money.tip.addressBefore")}<Link href="/me" className="underline">{t("money.tip.addressLink")}</Link>{t("money.tip.addressAfterSingular")}</p> : null}
+      {!ctx.user.street ? <p className="mt-4 text-xs text-ink-3">{t("money.tip.addressBefore")}<Link href="/me/profile" className="underline">{t("money.tip.addressLink")}</Link>{t("money.tip.addressAfterSingular")}</p> : null}
     </div>
   );
 }

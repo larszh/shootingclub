@@ -3,6 +3,8 @@ import Link from "next/link";
 import { CalendarDays, FileDown, Plus, Users } from "lucide-react";
 import { Alert, Card, EmptyState, LinkButton, PageHeader, SectionTitle } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { ShowMore } from "@/components/show-more";
+import { showLimit, showMoreHref } from "@/lib/show-more";
 import { getBaseUrl, getCalendarTokens, listEventsForAdmin, requireEventsPermission, seatsOf, tenantFeedPath, type EventListItem } from "@/modules/events/queries";
 import { whenLabelL } from "@/modules/events/ui/i18n";
 import { getRequestLocale, getT, type Locale, type TFunction } from "@/lib/i18n";
@@ -13,6 +15,8 @@ import { TenantFeedAdmin } from "@/modules/events/ui/calendar-subscribe";
 export async function generateMetadata(): Promise<Metadata> {
   return { title: getT(await getRequestLocale())("misc.events.manageTitle") };
 }
+
+const STEP = 30;
 
 function AdminRow({ e, t, locale }: { e: EventListItem; t: TFunction; locale: Locale }) {
   const seats = seatsOf(e.counts);
@@ -40,10 +44,11 @@ function AdminRow({ e, t, locale }: { e: EventListItem; t: TFunction; locale: Lo
   );
 }
 
-export default async function AdminEventsPage({ searchParams }: { searchParams: Promise<{ series?: string }> }) {
+export default async function AdminEventsPage({ searchParams }: { searchParams: Promise<{ series?: string; show?: string }> }) {
   const ctx = await requireEventsPermission("events.manage");
   const sp = await searchParams;
   const [{ upcoming, past }, tokens, base] = await Promise.all([listEventsForAdmin(ctx), getCalendarTokens(ctx), getBaseUrl()]);
+  const show = showLimit(sp.show, STEP, 500);
   const series = Number(sp.series);
   const locale = await getRequestLocale();
   const t = getT(locale);
@@ -57,7 +62,10 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
 
       <SectionTitle>{t("misc.events.upcoming", { n: upcoming.length })}</SectionTitle>
       {upcoming.length ? (
-        <div className="stagger space-y-2.5">{upcoming.map((e) => <AdminRow key={e.id} e={e} t={t} locale={locale} />)}</div>
+        <>
+          <div className="stagger space-y-2.5">{upcoming.slice(0, show).map((e) => <AdminRow key={e.id} e={e} t={t} locale={locale} />)}</div>
+          <ShowMore href={showMoreHref("/admin/events", {}, show + STEP)} remaining={upcoming.length - show} locale={locale} />
+        </>
       ) : (
         <EmptyState icon={<CalendarDays className="h-5 w-5" />} title={t("misc.events.noUpcoming")} text={t("misc.events.noUpcomingText")}
           action={<LinkButton href="/admin/events/new" size="sm"><Plus className="h-4 w-4" /> {t("misc.events.create")}</LinkButton>} />

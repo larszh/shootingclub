@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Card, ChecklistItem, PageHeader, ProgressBar, SectionTitle } from "@/components/ui";
+import { Card, ChecklistItem, LinkButton, PageHeader, ProgressBar, SectionTitle } from "@/components/ui";
 import { db } from "@/lib/db";
 import { getRequestLocale, getT } from "@/lib/i18n";
 import { requirePermission } from "@/lib/tenant";
@@ -16,6 +16,12 @@ export default async function SetupPage() {
   const [steps, tenant, locale] = await Promise.all([loadSetupSteps(ctx), db.tenant.findUniqueOrThrow({ where: { id: ctx.tenant.id }, select: { setupDismissedAt: true } }), getRequestLocale()]);
   const t = getT(locale);
   const p = setupProgress(steps);
+  const moduleNote = (
+    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <p className="min-w-0 flex-1 basis-60 text-sm text-ink-3">{t("club.setup.moduleNote")}</p>
+      <LinkButton href="/admin/modules" variant="secondary">{t("club.hub.chooseModules")}</LinkButton>
+    </div>
+  );
   return (
     <div>
       <PageHeader title={t("club.setup.title")} subtitle={t("club.setup.sub")} back={{ href: "/admin", label: t("adm1.home.title") }} />
@@ -29,10 +35,10 @@ export default async function SetupPage() {
           <section key={g} className="mt-6">
             <SectionTitle>{t(`club.setup.group.${g}`)}</SectionTitle>
             <Card className="p-2"><ul>{list.map((s) => <ChecklistItem key={s.key} done={s.done} href={s.href} title={t(`club.setup.${s.key}.title`)} text={t(`club.setup.${s.key}.text`)} statusLabel={t(s.done ? "club.setup.done" : "club.setup.open")} />)}</ul></Card>
+            {g === "modules" ? moduleNote : null}
           </section>
-        ) : null;
+        ) : g === "modules" ? <div key={g}>{moduleNote}</div> : null;
       })}
-      <p className="mt-4 text-sm text-ink-3">{t("club.setup.moduleNote")}</p>
       <SetupHideButton hidden={!!tenant.setupDismissedAt} className="mt-2" />
     </div>
   );

@@ -11,7 +11,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       a: [
         {
           ol: [
-            "Unter [Verein](/admin) das Logo hochladen (quadratisch wirkt am besten, PNG oder JPG).",
+            "Unter [Einstellungen → Erscheinungsbild](/admin/branding) das Logo hochladen (quadratisch wirkt am besten, PNG oder JPG).",
             "Akzentfarbe und optional Zweitfarbe wählen. Die App passt Knöpfe, Hervorhebungen und die Browserleiste an – hell und dunkel.",
           ],
         },
@@ -24,7 +24,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       a: [
         {
           ol: [
-            "Sous [Société](/admin), télécharge le logo (un format carré rend le mieux, PNG ou JPG).",
+            "Sous [Paramètres → Apparence](/admin/branding), télécharge le logo (un format carré rend le mieux, PNG ou JPG).",
             "Choisis la couleur d’accent et, si tu veux, une deuxième couleur. L’app adapte les boutons, les mises en évidence et la barre du navigateur – en clair comme en sombre.",
           ],
         },
@@ -37,7 +37,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       a: [
         {
           ol: [
-            "In [Società](/admin) carica il logo (un formato quadrato rende meglio, PNG o JPG).",
+            "In [Impostazioni → Aspetto](/admin/branding) carica il logo (un formato quadrato rende meglio, PNG o JPG).",
             "Scegli il colore d’accento e, se vuoi, un secondo colore. L’app adatta pulsanti, evidenziazioni e la barra del browser – in chiaro e in scuro.",
           ],
         },
@@ -50,7 +50,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       a: [
         {
           ol: [
-            "Upload the logo under [Club](/admin) (square works best, PNG or JPG).",
+            "Upload the logo under [Settings → Appearance](/admin/branding) (square works best, PNG or JPG).",
             "Choose an accent colour and optionally a secondary colour. The app adapts buttons, highlights and the browser bar – light and dark.",
           ],
         },
@@ -65,7 +65,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       q: "Wie lade ich Mitglieder ein und vergebe Rollen?",
       keywords: "Mitglieder einladen Beitrittscode Link teilen Rollen Admin Trainer Inhaber Mitglied entfernen",
       a: [
-        { p: "Unter [Verein](/admin) findest du Beitrittscode und Einladungslink zum Teilen (z.B. per WhatsApp oder E-Mail). Unter [Mitglieder](/admin/members) fügst du bestehende Konten per E-Mail hinzu und vergibst Rollen." },
+        { p: "Unter [Einstellungen](/admin) findest du Beitrittscode und Einladungslink zum Teilen (z.B. per WhatsApp oder E-Mail). Unter [Mitglieder](/admin/members) fügst du bestehende Konten per E-Mail hinzu und vergibst Rollen." },
         {
           ul: [
             "**Mitglied**: eigene Resultate, Scheiben, Reservationen.",
@@ -81,7 +81,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       q: "Comment inviter des membres et attribuer des rôles ?",
       keywords: "inviter des membres code d’adhésion partager le lien rôles admin entraîneur propriétaire retirer un membre",
       a: [
-        { p: "Sous [Société](/admin), tu trouves le code d’adhésion et le lien d’invitation à partager (p. ex. par WhatsApp ou e-mail). Sous [Membres](/admin/members), tu ajoutes des comptes existants par e-mail et tu attribues des rôles." },
+        { p: "Sous [Paramètres](/admin), tu trouves le code d’adhésion et le lien d’invitation à partager (p. ex. par WhatsApp ou e-mail). Sous [Membres](/admin/members), tu ajoutes des comptes existants par e-mail et tu attribues des rôles." },
         {
           ul: [
             "**Membre** : ses propres résultats, cibles, réservations.",
@@ -97,7 +97,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       q: "Come invito i membri e assegno i ruoli?",
       keywords: "invitare membri codice di adesione condividere link ruoli admin allenatore titolare rimuovere membro",
       a: [
-        { p: "In [Società](/admin) trovi il codice di adesione e il link d’invito da condividere (p. es. via WhatsApp o e-mail). In [Membri](/admin/members) aggiungi account esistenti per e-mail e assegni i ruoli." },
+        { p: "In [Impostazioni](/admin) trovi il codice di adesione e il link d’invito da condividere (p. es. via WhatsApp o e-mail). In [Membri](/admin/members) aggiungi account esistenti per e-mail e assegni i ruoli." },
         {
           ul: [
             "**Membro**: i propri risultati, bersagli, prenotazioni.",
@@ -113,7 +113,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       q: "How do I invite members and assign roles?",
       keywords: "invite members join code share link roles admin trainer owner member remove",
       a: [
-        { p: "Under [Club](/admin) you will find the join code and invitation link to share (e.g. via WhatsApp or email). Under [Members](/admin/members) you add existing accounts by email and assign roles." },
+        { p: "Under [Settings](/admin) you will find the join code and invitation link to share (e.g. via WhatsApp or email). Under [Members](/admin/members) you add existing accounts by email and assign roles." },
         {
           ul: [
             "**Member**: own results, targets, bookings.",
@@ -503,7 +503,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       a: [
         {
           ol: [
-            "Modul «Munition» unter [Verein](/admin) einschalten und das [Rechnungsprofil](/admin/billing/settings) mit IBAN ausfüllen.",
+            "Modul «Munition» unter [Einstellungen → Module](/admin/modules) einschalten und das [Rechnungsprofil](/admin/billing/settings) mit IBAN ausfüllen.",
             "Unter [Munition verwalten](/admin/ammo) das Sortiment mit Kaliber, Verkaufseinheit und Preis erfassen, optional mit Bestand.",
             "In den Einstellungen festlegen, ob Bestellungen freigegeben werden müssen und ob bei der Abgabe der Ausweis geprüft wird.",
           ],
@@ -517,7 +517,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       a: [
         {
           ol: [
-            "Active le module « Munitions » sous [Société](/admin) et remplis le [profil de facturation](/admin/billing/settings) avec l’IBAN.",
+            "Active le module « Munitions » sous [Paramètres → Modules](/admin/modules) et remplis le [profil de facturation](/admin/billing/settings) avec l’IBAN.",
             "Sous [Gérer les munitions](/admin/ammo), saisis l’assortiment avec calibre, unité de vente et prix, si tu veux avec le stock.",
             "Dans les réglages, définis si les commandes doivent être validées et si la pièce d’identité est vérifiée lors de la remise.",
           ],
@@ -531,7 +531,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       a: [
         {
           ol: [
-            "Attiva il modulo «Munizioni» in [Società](/admin) e compila il [profilo di fatturazione](/admin/billing/settings) con l’IBAN.",
+            "Attiva il modulo «Munizioni» in [Impostazioni → Moduli](/admin/modules) e compila il [profilo di fatturazione](/admin/billing/settings) con l’IBAN.",
             "In [Gestire le munizioni](/admin/ammo) registra l’assortimento con calibro, unità di vendita e prezzo, se vuoi con le scorte.",
             "Nelle impostazioni stabilisci se gli ordini devono essere approvati e se alla consegna si verifica il documento d’identità.",
           ],
@@ -545,7 +545,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       a: [
         {
           ol: [
-            "Switch on the “Ammunition” module under [Club](/admin) and fill in the [billing profile](/admin/billing/settings) with the IBAN.",
+            "Switch on the “Ammunition” module under [Settings → Modules](/admin/modules) and fill in the [billing profile](/admin/billing/settings) with the IBAN.",
             "Under [Manage ammunition](/admin/ammo), enter the range of products with calibre, sales unit and price, optionally with stock.",
             "In the settings, decide whether orders must be approved and whether the ID is checked when the ammunition is issued.",
           ],
@@ -1297,7 +1297,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       q: "Welche Module gibt es und wie schalte ich sie ein?",
       keywords: "Module einschalten ausschalten Punkteerfassung Zielscheiben Anlässe Reservationen Mitgliederbeiträge Dateiablage Chat Munition Bundesübungen Standbetrieb Vereinswaffen Helfereinsätze Kurse Jahresmeisterschaft Schützenstube",
       a: [
-        { p: "Unter [Verein](/admin) schaltest du Module pro Verein ein oder aus: Punkteerfassung, Zielscheiben, Anlässe & News, Reservationen, Mitgliederbeiträge, Dateiablage, Chat, Munition, Bundesübungen, Standbetrieb, Vereinswaffen, Helfereinsätze, Kurse, Jahresmeisterschaft und Schützenstube. Ausgeschaltete Module verschwinden für alle Mitglieder aus dem Menü – Daten bleiben erhalten." },
+        { p: "Unter [Einstellungen → Module](/admin/modules) schaltest du Module pro Verein ein oder aus: Punkteerfassung, Zielscheiben, Anlässe & News, Reservationen, Mitgliederbeiträge, Dateiablage, Chat, Munition, Bundesübungen, Standbetrieb, Vereinswaffen, Helfereinsätze, Kurse, Jahresmeisterschaft und Schützenstube. Ausgeschaltete Module verschwinden für alle Mitglieder aus dem Menü – Daten bleiben erhalten." },
         { p: "Mobil liegen weniger genutzte Module unter «Mehr», auf dem Computer in der Seitenleiste unter «Schiessen» und «Verein»." },
       ],
     },
@@ -1305,7 +1305,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       q: "Quels modules existent et comment les activer ?",
       keywords: "modules activer désactiver saisie des résultats cibles manifestations réservations cotisations fichiers chat munitions tirs fédéraux exploitation du stand armes de la société engagements bénévoles cours championnat annuel buvette",
       a: [
-        { p: "Sous [Société](/admin), tu actives ou désactives les modules par société : saisie des résultats, cibles, manifestations & actualités, réservations, cotisations, fichiers, chat, munitions, tirs fédéraux, exploitation du stand, armes de la société, engagements bénévoles, cours, championnat annuel et buvette. Les modules désactivés disparaissent du menu pour tous les membres – les données sont conservées." },
+        { p: "Sous [Paramètres → Modules](/admin/modules), tu actives ou désactives les modules par société : saisie des résultats, cibles, manifestations & actualités, réservations, cotisations, fichiers, chat, munitions, tirs fédéraux, exploitation du stand, armes de la société, engagements bénévoles, cours, championnat annuel et buvette. Les modules désactivés disparaissent du menu pour tous les membres – les données sont conservées." },
         { p: "Sur mobile, les modules moins utilisés se trouvent sous « Plus », sur l’ordinateur dans la barre latérale sous « Tir » et « Société »." },
       ],
     },
@@ -1313,7 +1313,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       q: "Quali moduli esistono e come li attivo?",
       keywords: "moduli attivare disattivare registrazione punti bersagli eventi prenotazioni quote sociali archivio file chat munizioni tiri federali gestione dello stand armi della società turni di volontariato corsi campionato annuale buvette",
       a: [
-        { p: "In [Società](/admin) attivi o disattivi i moduli per società: registrazione punti, bersagli, eventi e notizie, prenotazioni, quote sociali, archivio file, chat, munizioni, tiri federali, gestione dello stand, armi della società, turni di volontariato, corsi, campionato annuale e buvette. I moduli disattivati scompaiono dal menu per tutti i membri – i dati restano conservati." },
+        { p: "In [Impostazioni → Moduli](/admin/modules) attivi o disattivi i moduli per società: registrazione punti, bersagli, eventi e notizie, prenotazioni, quote sociali, archivio file, chat, munizioni, tiri federali, gestione dello stand, armi della società, turni di volontariato, corsi, campionato annuale e buvette. I moduli disattivati scompaiono dal menu per tutti i membri – i dati restano conservati." },
         { p: "Su mobile i moduli meno usati si trovano in «Altro», sul computer nella barra laterale in «Tiro» e «Società»." },
       ],
     },
@@ -1321,7 +1321,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       q: "Which modules are there and how do I switch them on?",
       keywords: "modules switch on switch off score recording targets events bookings membership fees file storage chat ammunition federal exercises range operations club weapons volunteer shifts courses annual championship clubhouse",
       a: [
-        { p: "Under [Club](/admin) you switch modules on or off per club: score recording, targets, events & news, bookings, membership fees, file storage, chat, ammunition, federal exercises, range operations, club weapons, volunteer shifts, courses, annual championship and clubhouse. Switched-off modules disappear from the menu for all members – data is kept." },
+        { p: "Under [Settings → Modules](/admin/modules) you switch modules on or off per club: score recording, targets, events & news, bookings, membership fees, file storage, chat, ammunition, federal exercises, range operations, club weapons, volunteer shifts, courses, annual championship and clubhouse. Switched-off modules disappear from the menu for all members – data is kept." },
         { p: "On mobile, less used modules are under “More”; on the computer, in the sidebar under “Shooting” and “Club”." },
       ],
     },

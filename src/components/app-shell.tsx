@@ -102,18 +102,17 @@ function adminLinks(a: ShellAdmin | null | undefined, modules: ModuleKey[]): Nav
   if (a.settings) out.push({ href: "/admin", label: "shell.admin.settings", icon: Settings });
   if (a.members) out.push({ href: "/admin/members", label: "shell.admin.members", icon: Users });
   if (a.requests != null) out.push({ href: "/admin/members/requests", label: "shell.admin.requests", icon: UserPlus, count: a.requests });
-  if (a.membersManage) {
-    out.push({ href: "/admin/members/import", label: "shell.admin.import", icon: FileUp });
-    out.push({ href: "/admin/members/households", label: "shell.admin.households", icon: House });
+  // Wer die Einstellungen öffnen darf, findet alles Weitere dort. Die übrigen bekommen ihre Seiten einzeln.
+  if (!a.settings) {
+    if (a.membersManage) {
+      out.push({ href: "/admin/members/import", label: "shell.admin.import", icon: FileUp });
+      out.push({ href: "/admin/members/households", label: "shell.admin.households", icon: House });
+    }
+    if (a.kiosk && on("kiosk")) out.push({ href: "/admin/kiosk", label: "shell.admin.kiosk", icon: Coffee });
+    if (a.accounting) out.push({ href: "/admin/accounting", label: "shell.admin.accounting", icon: BookOpenCheck });
+    if (a.aiManage) out.push({ href: "/admin/ai", label: "misc.nav.adminAi", icon: Bot });
+    if (a.audit) out.push({ href: "/admin/audit", label: "shell.admin.audit", icon: History });
   }
-  if (a.settings && on("bookings")) out.push({ href: "/admin/bookings/partners", label: "shell.admin.partners", icon: Handshake });
-  if (a.kiosk && on("kiosk")) out.push({ href: "/admin/kiosk", label: "shell.admin.kiosk", icon: Coffee });
-  if (a.accounting) out.push({ href: "/admin/accounting", label: "shell.admin.accounting", icon: BookOpenCheck });
-  if (a.aiManage) out.push({ href: "/admin/ai", label: "misc.nav.adminAi", icon: Bot });
-  if (a.settings) out.push({ href: "/admin/reports", label: "misc.nav.adminReports", icon: FileText });
-  if (a.settings) out.push({ href: "/admin/embed", label: "shell.admin.embed", icon: Code2 });
-  if (a.settings) out.push({ href: "/admin/association", label: "shell.admin.association", icon: Landmark });
-  if (a.audit) out.push({ href: "/admin/audit", label: "shell.admin.audit", icon: History });
   if (a.associationArea) out.push({ href: "/association", label: "shell.admin.associationArea", icon: Landmark });
   if (a.system) out.push({ href: "/super/associations", label: "shell.admin.associations", icon: Landmark });
   if (a.system) out.push({ href: "/super/translations", label: "misc.nav.superTranslations", icon: Languages });
