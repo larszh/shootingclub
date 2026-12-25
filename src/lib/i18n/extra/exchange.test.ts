@@ -2,7 +2,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { getT } from "../core";
-import dict, { exchangeMsgKey, translateExchangeMsg } from "./exchange";
+import dict from "./exchange";
+import { exchangeMsgKey, translateExchangeMsg } from "../exchange-msg";
 
 const ROOT = join(__dirname, "../../../..");
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();

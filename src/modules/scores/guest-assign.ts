@@ -5,7 +5,9 @@
  * userId + guestName zusammen heisst also «zugeordneter Gast»; damit lässt sich die Zuordnung
  * jederzeit rückgängig machen. Anzeigen verwenden überall zuerst den Namen des Mitglieds.
  */
-import { baseText, LOCALES } from "@/lib/i18n/core";
+
+/** «shooting.common.guest» in allen Sprachen, fest hinterlegt: im Browser ist nur eine Sprache geladen (getestet). */
+export const PLACEHOLDER_GUESTS = ["gast", "invité", "ospite", "guest"] as const;
 
 /** Vergleichsform eines Gästenamens (Gross-/Kleinschreibung und Leerzeichen egal, Akzente zählen). */
 export function guestNameKey(name: string | null | undefined): string {
@@ -15,7 +17,7 @@ export function guestNameKey(name: string | null | undefined): string {
 /** Vorgabenamen («Gast», «Invité» …) stehen für beliebige Personen: nie gemeinsam zuordnen. */
 export function isPlaceholderGuest(name: string | null | undefined): boolean {
   const key = guestNameKey(name);
-  return !key || key === "gast" || LOCALES.some((l) => guestNameKey(baseText(l, "shooting.common.guest")) === key);
+  return !key || (PLACEHOLDER_GUESTS as readonly string[]).includes(key);
 }
 
 export type GuestCandidate = { id: string; matchId: string; isOfficial: boolean };

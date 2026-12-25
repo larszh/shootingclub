@@ -124,7 +124,7 @@ export function OfflineMatch() {
           <ExternalLink className="h-4 w-4" /> {t("shell.offline.backOnline")}
         </a>
       ) : null}
-      <ScoreEntry match={view} storageKey={entry.key} tenantId={entry.tenantId} userId={entry.userId} persistView={false} onStatusChange={(s) => setLiveStatus({ key: entry.key, status: s })} />
+      <ScoreEntry match={view} storageKey={entry.key} tenantId={entry.tenantId} userId={entry.userId} persistView={false} onStatusChange={(s) => setLiveStatus({ key: entry.key, status: s })} locale={locale} />
     </div>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { DEFAULT_LOCALE, getT, isLocale, normalizeLocale, type Locale, type TFunction } from "@/lib/i18n/core";
+import { hasDictionary, loadDictionary, useDictUrls } from "@/lib/i18n/dictionaries";
 
 /**
  * Sprache der aktuellen Seite für Client-Komponenten. Das Root-Layout setzt sie aus
@@ -55,6 +56,18 @@ const noopSubscribe = () => () => undefined;
  * Sprache aus dem Browser, sonst die Browsersprache. Serverseitig und beim ersten Rendern Deutsch.
  */
 export function StoredLocaleProvider({ children }: { children: React.ReactNode }) {
-  const locale = useSyncExternalStore(noopSubscribe, readStoredLocale, () => DEFAULT_LOCALE);
+  const stored = useSyncExternalStore(noopSubscribe, readStoredLocale, () => DEFAULT_LOCALE);
+  const urls = useDictUrls();
+  const [loaded, setLoaded] = useState<Locale | null>(null);
+  // Bis die Texte da sind, bleibt es beim vorgerenderten Deutsch. Ohne sie (nie geladen, offline) auch.
+  useEffect(() => {
+    if (!urls || hasDictionary(stored)) return;
+    let active = true;
+    loadDictionary(stored, urls[stored]).then(() => active && setLoaded(stored), () => undefined);
+    return () => {
+      active = false;
+    };
+  }, [stored, urls]);
+  const locale = loaded === stored || hasDictionary(stored) ? stored : DEFAULT_LOCALE;
   return <LocaleContext.Provider value={locale}>{children}</LocaleContext.Provider>;
 }

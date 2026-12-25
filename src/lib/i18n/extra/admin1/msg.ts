@@ -4,8 +4,7 @@
  * «adm1.»-Schlüssel, dessen deutscher Text der Meldung entspricht – exakt oder als Muster mit
  * Platzhaltern ({n}, {name} …). Unbekannte Meldungen bleiben unverändert.
  */
-import type { TFunction } from "@/lib/i18n/core";
-import dict from "../admin1";
+import { baseEntries, type TFunction } from "@/lib/i18n/core";
 
 type Pattern = { key: string; re: RegExp; names: string[]; literal: number };
 
@@ -22,10 +21,11 @@ const NUMERIC = new Set(["n", "count", "rows", "created", "updated", "skipped", 
 const placeholderRe = (name: string) => (name === "year" ? "(\\d{4})" : NUMERIC.has(name) ? "([-+−]?\\d[\\d'’.,]*)" : "(.+?)");
 
 function build() {
+  const entries = baseEntries("de", "adm1.");
+  if (!entries.length) return; // Browser: Deutsch noch nicht geladen
   exact = new Map();
   patterns = [];
-  for (const [key, text] of Object.entries(dict.de)) {
-    if (!key.startsWith("adm1.")) continue;
+  for (const [key, text] of entries) {
     if (text.includes("{")) {
       const names: string[] = [];
       const src = text.split(/(\{[a-zA-Z0-9_]+\})/).map((part) => {
@@ -49,7 +49,8 @@ function build() {
 /** Schlüssel zu einer deutschen Meldung (mit erkannten Platzhalterwerten) oder null. */
 export function msgKey(msg: string): { key: string; vars: Record<string, string> } | null {
   if (!exact) build();
-  const k = exact!.get(msg);
+  if (!exact) return null;
+  const k = exact.get(msg);
   if (k) return { key: k, vars: {} };
   for (const p of patterns) {
     const m = p.re.exec(msg);

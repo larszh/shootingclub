@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getT } from "@/lib/i18n/core";
-import { exchangeMsgKey } from "@/lib/i18n/extra/exchange";
+import { exchangeMsgKey } from "@/lib/i18n/exchange-msg";
 import { fsAwardExample } from "@/modules/scores/presets";
 import {
   awardFor,

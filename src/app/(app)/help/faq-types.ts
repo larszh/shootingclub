@@ -1,5 +1,5 @@
 import type { Locale } from "@/lib/i18n/locales";
-import { frenchSpacing } from "@/lib/i18n/extra/shell";
+import { frenchSpacing } from "@/lib/i18n/typography";
 
 /**
  * Hilfe-Inhalte als Daten (serialisierbar, damit sie an die Client-Komponente gehen können).

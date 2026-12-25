@@ -15,7 +15,7 @@
  * ohne Angabe beim Schützen nur Limiten ohne Waffenkategorie.
  */
 import type { TFunction } from "@/lib/i18n/core";
-import { translateExchangeMsg } from "@/lib/i18n/extra/exchange";
+import { translateExchangeMsg } from "@/lib/i18n/exchange-msg";
 import { toCsv } from "@/modules/scores/analytics";
 
 export const AWARD_EXAMPLE_HINT = "Beispiel, bitte prüfen";

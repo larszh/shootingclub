@@ -5,7 +5,7 @@
  * Auf Deutsch bleibt jede Meldung genau, wie sie ist.
  */
 import type { TFunction } from "@/lib/i18n/core";
-import { exchangeMsgKey } from "@/lib/i18n/extra/exchange";
+import { exchangeMsgKey } from "@/lib/i18n/exchange-msg";
 import { trMsg } from "@/lib/i18n/extra/admin1/msg";
 
 const PREFIX = "exchange.mimp.";

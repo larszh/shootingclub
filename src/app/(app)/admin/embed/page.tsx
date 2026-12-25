@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import { Info } from "lucide-react";
 import { PageHeader } from "@/components/ui";
 import { db } from "@/lib/db";
-import { getRequestLocale, getT, normalizeLocale } from "@/lib/i18n";
+import { getRequestLocale, getT, LOCALES, normalizeLocale, type Locale } from "@/lib/i18n";
 import { requirePermission } from "@/lib/tenant";
 import { EVENT_KINDS } from "@/modules/events/types";
 import { kindLabel } from "@/modules/events/ui/i18n";
 import { getBaseUrl } from "@/modules/events/queries";
 import { listChampionships, listSelectablePrograms } from "@/modules/championship/queries";
+import { WIDGET_KEYS, type WidgetKey } from "@/modules/embed/logic";
 import { EmbedAdmin } from "@/modules/embed/ui/embed-admin";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -38,6 +39,7 @@ export default async function EmbedAdminPage() {
         kinds={EVENT_KINDS.map((k) => ({ key: k, label: kindLabel(k, locale, true) }))}
         programs={programs.map((pr) => ({ id: pr.id, label: pr.name }))}
         defaultLocale={normalizeLocale(tenant?.defaultLocale)}
+        widgetTitles={Object.fromEntries(LOCALES.map((l) => [l, Object.fromEntries(WIDGET_KEYS.map((w) => [w, getT(l)(`exchange.embed.w.${w}`)]))])) as Record<Locale, Record<WidgetKey, string>>}
         championships={championships.map((c) => ({ id: c.id, label: `${c.name} (${c.year})` }))}
       />
       <p className="mt-6 flex gap-2 text-xs text-ink-3">
