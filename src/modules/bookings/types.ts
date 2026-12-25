@@ -87,6 +87,7 @@ export const settingsSchema = z.object({
   minLeadMinutes: z.coerce.number().int().min(0).max(24 * 60 * 30),
   maxAdvanceDays: z.coerce.number().int().min(1).max(730),
   cancellationHours: z.coerce.number().int().min(0).max(24 * 60),
+  autoRefund: z.boolean().default(false),
   invoiceDueDays: z.coerce.number().int().min(1).max(365),
   invoicePrefix: z.string().trim().max(10),
   invoiceNote: z.string().trim().max(500).optional(),

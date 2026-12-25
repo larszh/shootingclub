@@ -202,6 +202,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       keywords: "Rückerstattung zurückerstatten erstatten Geld zurück Storno Teilbetrag doppelt bezahlt Payrexx TWINT Stripe SumUp Saferpay",
       a: [
         { p: "Öffne die Zahlung unter [Zahlungsanbieter](/admin/bookings/payments) oder tippe auf der Reservation oder Einzelrechnung auf «Zurückerstatten». Betrag prüfen, bestätigen, fertig. Teilbeträge gehen auch." },
+        { p: "Stornierst du eine online bezahlte Reservation, kannst du das Geld im selben Schritt zurückgeben. Unter [Einstellungen](/admin/bookings/settings) lässt sich einschalten, dass Mitglieder es beim fristgerechten Stornieren automatisch bekommen." },
         { p: "Das Geld geht auf demselben Weg zurück, wie es bezahlt wurde. Die Person bekommt eine Nachricht, und die Buchhaltung bucht die Rückerstattung am richtigen Tag." },
         { p: "Steht dort «Ausgang unklar», hat der Anbieter nicht geantwortet. Schau im Konto beim Anbieter nach und halte das Ergebnis fest. Vorher ist keine weitere Rückerstattung möglich, damit nichts doppelt zurückgeht." },
         { p: "Per Bank bezahlte Beträge überweist du von Hand zurück. Das geht nicht über den Anbieter." },
@@ -212,6 +213,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       keywords: "remboursement rembourser argent annulation montant partiel payé deux fois Payrexx TWINT Stripe SumUp Saferpay",
       a: [
         { p: "Ouvre le paiement sous [Prestataire de paiement](/admin/bookings/payments) ou appuie sur « Rembourser » dans la réservation ou la facture individuelle. Vérifie le montant, confirme, c’est fait. Un montant partiel est aussi possible." },
+        { p: "Si tu annules une réservation payée en ligne, tu peux rembourser l’argent dans la même étape. Sous [Réglages](/admin/bookings/settings), tu peux activer le remboursement automatique pour les membres qui annulent dans le délai." },
         { p: "L’argent repart par le même moyen que le paiement. La personne reçoit un message, et la comptabilité enregistre le remboursement au bon jour." },
         { p: "Si « Issue incertaine » s’affiche, le prestataire n’a pas répondu. Vérifie dans le compte du prestataire et note le résultat. En attendant, aucun autre remboursement n’est possible, pour que rien ne parte deux fois." },
         { p: "Les montants payés par banque se remboursent par virement manuel. Cela ne passe pas par le prestataire." },
@@ -222,6 +224,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       keywords: "rimborso rimborsare denaro annullamento importo parziale pagato due volte Payrexx TWINT Stripe SumUp Saferpay",
       a: [
         { p: "Apri il pagamento in [Fornitore di pagamento](/admin/bookings/payments) oppure tocca «Rimborsa» nella prenotazione o nella fattura singola. Controlla l’importo, conferma, fatto. È possibile anche un importo parziale." },
+        { p: "Se annulli una prenotazione pagata online, puoi rimborsare il denaro nello stesso passaggio. In [Impostazioni](/admin/bookings/settings) puoi attivare il rimborso automatico per i membri che annullano entro il termine." },
         { p: "Il denaro torna con lo stesso metodo usato per pagare. La persona riceve un messaggio e la contabilità registra il rimborso nel giorno giusto." },
         { p: "Se compare «Esito incerto», il fornitore non ha risposto. Controlla nel conto del fornitore e registra il risultato. Prima non è possibile un altro rimborso, così nulla parte due volte." },
         { p: "Gli importi pagati tramite banca si rimborsano con un bonifico manuale. Non passano dal fornitore." },
@@ -232,6 +235,7 @@ export const ADMIN_FAQ: FaqSource[] = [
       keywords: "refund money back cancellation partial amount paid twice Payrexx TWINT Stripe SumUp Saferpay",
       a: [
         { p: "Open the payment under [Payment providers](/admin/bookings/payments) or tap “Refund” on the booking or single invoice. Check the amount, confirm, done. Partial amounts work too." },
+        { p: "If you cancel a booking that was paid online, you can return the money in the same step. Under [Settings](/admin/bookings/settings) you can switch on automatic refunds for members who cancel in time." },
         { p: "The money goes back the same way it was paid. The person gets a message, and the accounts record the refund on the right day." },
         { p: "If it says “Outcome unclear”, the provider did not answer. Check in your account with the provider and record the result. Until then no further refund is possible, so nothing goes out twice." },
         { p: "Amounts paid by bank you transfer back yourself. That does not go through the provider." },

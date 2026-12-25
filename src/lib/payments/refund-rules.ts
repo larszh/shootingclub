@@ -11,6 +11,10 @@ export function refundableCents(payment: { status: string; amountCents: number }
   return Math.max(0, payment.amountCents - refunds.reduce((a, r) => a + (r.status === "FAILED" ? 0 : r.amountCents), 0));
 }
 
+/** Was von mehreren Online-Zahlungen jetzt zurückgehen kann. Zahlungen mit unklarer Erstattung zählen nicht: zuerst klären. */
+export const onlineRefundableCents = (payments: Array<{ status: string; amountCents: number; refunds: RefundState[] }>) =>
+  payments.reduce((a, p) => a + (p.refunds.some((r) => r.status === "PENDING") ? 0 : refundableCents(p, p.refunds)), 0);
+
 export type RefundBlock = "notPaid" | "open" | "manual" | "amount";
 
 /** Warum eine Rückerstattung nicht möglich ist (null = möglich). */

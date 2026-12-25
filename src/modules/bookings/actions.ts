@@ -16,6 +16,7 @@ import { expectedTotalSchema, isCalendarDate, PERSONS_LIMIT, resourceSchema, set
 import { ensureInvoiceForBooking } from "./invoice";
 import { startOnlinePayment } from "./payment-flow";
 import { notifyBooking } from "./notify";
+import { cancelBooking } from "./cancel";
 import { createBookingIfFree, SLOT_TAKEN } from "./create";
 import { checkBookingWindow } from "@/modules/range/booking-window";
 import { bookingAccess, guestMayCancel } from "@/modules/sharing/logic";
@@ -23,6 +24,7 @@ import { audit } from "@/lib/audit";
 import { recordAccountingEvent } from "@/modules/accounting/events";
 import { accessStatusWhere } from "@/lib/membership-access";
 import { getRequestLocale, getT, type TFunction } from "@/lib/i18n";
+import { formatMoneyLocale } from "@/lib/i18n/core";
 import { slotReasonLabel } from "./i18n";
 
 /** Hinweis bei Reservationen der Verwaltung ausserhalb der bewilligten Schiesszeiten (Modul «range»). */
@@ -153,11 +155,13 @@ export async function createBookingAction(_prev: ActionResult | null, formData: 
   redirect(windowNote ? `/bookings/${booking.id}?created=1&outsideWindow=1` : `/bookings/${booking.id}`);
 }
 
-export async function cancelBookingAction(bookingId: string): Promise<ActionResult> {
+/** `refund` gilt nur für die Verwaltung; bei Mitgliedern entscheidet die Einstellung des Vereins. */
+export async function cancelBookingAction(bookingId: string, refund?: boolean): Promise<ActionResult<{ refundFailed: boolean }>> {
   // Kein requireModule: das Mitglied eines Partnervereins storniert beim Eigentümer, auch wenn der
   // eigene Verein das Modul inzwischen ausgeschaltet hat. Im eigenen Verein gilt das Modul (unten).
   const ctx = await requireTenant();
-  const t = getT(await getRequestLocale());
+  const locale = await getRequestLocale();
+  const t = getT(locale);
   if (typeof bookingId !== "string" || !bookingId || bookingId.length > 40) return fail(t("bookings.err.notFound"));
   const b = await db.booking.findUnique({ where: { id: bookingId } });
   if (!b) return fail(t("bookings.err.notFound"));
@@ -167,26 +171,26 @@ export async function cancelBookingAction(bookingId: string): Promise<ActionResu
   if (access !== "guest" && !ctx.hasModule("bookings")) redirect("/?module=bookings");
   const isAdmin = access === "admin" || (access === "owner" && ctx.can("tenant.manage"));
   if (!["PENDING", "CONFIRMED"].includes(b.status)) return fail(t("bookings.err.ended"));
+  let withRefund = isAdmin && refund === true;
   if (!isAdmin) {
     // Regeln des Vereins, dem die Anlage gehört (bei Partnerbuchungen der Eigentümer).
     const settings = await getBookingSettings(b.tenantId);
     const allowed = guestMayCancel(b, settings.cancellationHours);
     if (!allowed.ok) return fail(t("bookings.err.cancelDeadline", { hours: settings.cancellationHours }));
+    withRefund = settings.autoRefund;
   }
-  const refundNote = b.paymentStatus === "PAID" ? "Rückerstattung prüfen." : null;
-  // Offene Zahlungen entfallen mit der Stornierung; bezahlte bleiben sichtbar (Rückerstattung).
-  const paymentStatus = ["UNPAID", "PENDING", "FAILED"].includes(b.paymentStatus) ? "NOT_REQUIRED" : b.paymentStatus;
-  await db.$transaction([
-    db.booking.update({ where: { id: bookingId }, data: { status: "CANCELLED", cancelledAt: new Date(), paymentStatus, adminNote: refundNote ? [b.adminNote, refundNote].filter(Boolean).join(" ").slice(-191) : b.adminNote } }),
-    db.invoice.updateMany({ where: { bookingId, status: "OPEN" }, data: { status: "CANCELLED", cancelledAt: new Date() } }),
-  ]);
+  const res = await cancelBooking(bookingId, ctx.user, { refund: withRefund });
+  if (!res.ok) return fail(t("bookings.err.ended"));
   if (access === "guest") void audit({ tenantId: b.tenantId, actorId: ctx.user.id, actorName: ctx.user.name, action: "booking.partner.cancel", entity: "Booking", entityId: b.id, detail: `Storniert durch Mitglied eines Partnervereins (${ctx.tenant.name})` });
   // Storniert die Verwaltung eine fremde Buchung, wird das Mitglied informiert; bei der eigenen
   // Stornierung erhält es eine Bestätigung per E-Mail (notifyBooking unterscheidet).
   if (b.userId) void notifyBooking(bookingId, "cancelled", ctx.user).catch(() => undefined);
   revalidatePath("/bookings");
-  revalidatePath("/admin/bookings");
-  return ok(undefined, t("bookings.msg.cancelled"));
+  revalidatePath("/admin/bookings", "layout");
+  if (res.refund === "done") return ok({ refundFailed: false }, t("club.cancel.done", { amount: formatMoneyLocale(res.amountCents, locale, b.currency) }));
+  if (res.refund === "open" && !isAdmin) return ok({ refundFailed: false }, t("club.cancel.open"));
+  if (res.refund === "open" && withRefund) return ok({ refundFailed: true }, t("club.cancel.failed"));
+  return ok({ refundFailed: false }, t("bookings.msg.cancelled"));
 }
 
 /** Startet die Online-Zahlung und leitet zur Zahlungsseite weiter. */
@@ -289,6 +293,7 @@ export async function saveBookingSettingsAction(_prev: ActionResult | null, form
     minLeadMinutes: formData.get("minLeadMinutes") || 0,
     maxAdvanceDays: formData.get("maxAdvanceDays") || 60,
     cancellationHours: formData.get("cancellationHours") || 0,
+    autoRefund: formData.get("autoRefund") === "on",
     invoiceDueDays: formData.get("invoiceDueDays") || 30,
     invoicePrefix: formData.get("invoicePrefix") ?? "R-",
     invoiceNote: formData.get("invoiceNote") || undefined,
@@ -321,6 +326,7 @@ export async function saveBookingSettingsAction(_prev: ActionResult | null, form
     minLeadMinutes: s.minLeadMinutes,
     maxAdvanceDays: s.maxAdvanceDays,
     cancellationHours: s.cancellationHours,
+    autoRefund: s.autoRefund,
     invoiceDueDays: s.invoiceDueDays,
     invoicePrefix: s.invoicePrefix,
     invoiceNote: s.invoiceNote ?? null,

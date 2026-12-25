@@ -29,6 +29,8 @@ export type BookingSettingsView = {
   minLeadMinutes: number;
   maxAdvanceDays: number;
   cancellationHours: number;
+  /** Online Bezahltes beim Stornieren durch das Mitglied automatisch zurückerstatten. */
+  autoRefund: boolean;
   invoiceDueDays: number;
   invoicePrefix: string;
   invoiceNote: string | null;
@@ -49,7 +51,7 @@ export async function getBookingSettings(tenantId: string): Promise<BookingSetti
     return {
       currency: "CHF", slotStepMinutes: 30, durationOptions: DEFAULT_DURATIONS, openingHours: DEFAULT_OPENING_HOURS,
       approvalRequired: false, allowInvoice: true, allowOnline: false, onlineProvider: "NONE",
-      lastMinuteDiscountPercent: 0, lastMinuteWindowHours: 24, minLeadMinutes: 60, maxAdvanceDays: 60, cancellationHours: 24,
+      lastMinuteDiscountPercent: 0, lastMinuteWindowHours: 24, minLeadMinutes: 60, maxAdvanceDays: 60, cancellationHours: 24, autoRefund: false,
       invoiceDueDays: 30, invoicePrefix: "R-", invoiceNote: null,
       personPricing: false, maxPersons: 1, flatExclusive: true, capacityPerPerson: false, exists: false,
     };
@@ -145,7 +147,7 @@ const bookingInclude = {
   tenant: { select: { id: true, name: true, slug: true } },
   user: { select: { id: true, name: true, email: true, avatarPath: true, updatedAt: true, street: true, zip: true, city: true } },
   invoice: true,
-  payments: { orderBy: { createdAt: "desc" as const } },
+  payments: { orderBy: { createdAt: "desc" as const }, include: { refunds: { select: { status: true, amountCents: true } } } },
 };
 
 /**

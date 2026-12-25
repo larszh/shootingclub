@@ -157,6 +157,7 @@ export function BookingSettingsForm({ settings, providers }: { settings: Booking
   const [durations, setDurations] = useState<DurationRow[]>(toRows(settings.durationOptions));
   const [hours, setHours] = useState<OpeningHours>(settings.openingHours);
   const [allowOnline, setAllowOnline] = useState(settings.allowOnline);
+  const [autoRefund, setAutoRefund] = useState(settings.autoRefund);
   const [approval, setApproval] = useState(settings.approvalRequired);
   const [personPricing, setPersonPricing] = useState(settings.personPricing);
   const [maxPersonsText, setMaxPersonsText] = useState(String(settings.maxPersons));
@@ -273,6 +274,9 @@ export function BookingSettingsForm({ settings, providers }: { settings: Booking
             {PAYMENT_PROVIDERS.map((p) => <option key={p.key} value={p.key} disabled={!enabledProviders.includes(p.key)}>{p.label}{enabledProviders.includes(p.key) ? "" : ` (${t("adm1.bk.pay.notSetUp")})`}</option>)}
           </Select>
         </Field>
+        {allowOnline ? (
+          <Switch name="autoRefund" checked={autoRefund} onChange={setAutoRefund} label={t("club.cancel.auto")} description={t(autoRefund ? "club.cancel.autoOn" : "club.cancel.autoOff")} />
+        ) : autoRefund ? <input type="hidden" name="autoRefund" value="on" /> : null}
         <p className="text-xs text-ink-3">{t("adm1.bk.set.bothHint")}</p>
       </Card>
 

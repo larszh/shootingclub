@@ -115,6 +115,9 @@ Details im README.
 - **Teilzahlungen bei Beitragsrechnungen** (`src/modules/billing/part-payments.ts`): Raten von Hand, aus dem Bankimport oder online; QR-Rechnung, Mahnung und Online-Zahlung verlangen nur noch den Rest, das Journal bucht jede Rate an ihrem Tag.
 - **Deployment ohne Unterbruch** (`ecosystem.config.cjs`, `scripts/deploy.sh`): PM2 im Cluster-Modus mit einer Instanz, der neue Prozess übernimmt, bevor der alte endet. Das Script wechselt einmalig selbst vom alten Modus und schaltet bei Fehlern weiterhin zurück.
 
+### Welle I: Weniger Handarbeit bei Geld und Mitgliedern (in Arbeit)
+- **Rückerstattung beim Stornieren** (`src/modules/bookings/cancel.ts`): die Verwaltung wählt im Storno-Dialog, ob online bezahltes Geld gleich zurückgeht; für Mitglieder lässt es sich in den Einstellungen automatisch einschalten (Standard aus). Bleibt Geld beim Verein liegen, bekommt die Verwaltung eine Nachricht.
+
 ## Nächste Wellen
 
 - **Live-Import aus elektronischen Trefferanzeigen**: Resultate während des Schiessens übernehmen (Meyton/SIUS, später Polytronic). Braucht Zugang zu den Herstellerschnittstellen und eine Anlage mit echter Hardware zum Testen; der Datei-Import deckt den Ablauf nach dem Schiessen ab.
@@ -125,12 +128,11 @@ Details im README.
 ### Produkt
 - **Vereinsmeisterschaft**: Vergleich mit dem eigenen Schnitt (die Wertung selbst ist mit der Jahresmeisterschaft umgesetzt).
 - **Scheiben-Druck**: Vektor-PDF serverseitig (z.B. mit `pdf-lib`) statt Browser-Druck.
-- **Reservationen, nächste Schritte** (Serien, Bestätigung und Erinnerung sind mit Welle D umgesetzt): Rückerstattung direkt beim Stornieren auslösen (heute ein eigener Schritt), Gästebuchungen ohne Konto mit Bezahlung.
+- **Reservationen, nächste Schritte** (Serien, Bestätigung und Erinnerung sind mit Welle D umgesetzt): Gästebuchungen ohne Konto mit Bezahlung.
 - **Mitgliederbeiträge, nächste Schritte**: Familienrabatte, pro-rata-Beitrag bei Austritt.
 
 ### Technik
 - **Datenbank**: MySQL/MariaDB bleibt (CloudPanel). Bei Bedarf später PostgreSQL mit Row-Level-Security pro Tenant als zweite Verteidigungslinie; das Schema ist dafür vorbereitet.
 - **Rate-Limiting** über mehrere Instanzen (heute In-Memory pro Prozess, ebenso TOTP-Wiederholschutz, Chat-Präsenz und Push-Verzögerung), optional Passkeys. Sitzungen mit Gerätename/User-Agent (Schema-Erweiterung).
 - **Storage-Adapter** für S3/Cloudflare R2 statt lokalem Dateisystem.
-- **Deploy ohne Ausfall**: in ein separates `distDir` bauen und umschalten, damit ein abgebrochener Build nie ein halbes `.next` hinterlässt.
 - **Caching**: Programme und Scheiben pro Tenant mit `unstable_cache`/Tags, Invalidierung über Actions.

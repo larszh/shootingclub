@@ -91,11 +91,14 @@ export async function settlePayment(paymentId: string, reported: { amountCents?:
     let review: PaymentReview | null = null;
     if (p.booking) {
       // Zahlung nach (automatischer) Stornierung: Geld ist eingegangen, Platz aber nicht mehr reserviert.
-      lateBooking = ["CANCELLED", "REJECTED"].includes(p.booking.status);
+      // Sperrend lesen: Eine Stornierung im selben Moment wäre im vorher gelesenen Stand nicht sichtbar.
+      const [cur] = await tx.$queryRaw<{ status: string; adminNote: string | null }[]>`SELECT status, adminNote FROM \`Booking\` WHERE id = ${p.booking.id} FOR UPDATE`;
+      const booking = cur ?? p.booking;
+      lateBooking = ["CANCELLED", "REJECTED"].includes(booking.status);
       const lateNote = lateBooking ? "Zahlung nach Stornierung eingegangen – Rückerstattung prüfen." : null;
       await tx.booking.update({
         where: { id: p.booking.id },
-        data: { paymentStatus: "PAID", paidAt: now, ...(lateNote ? { adminNote: [p.booking.adminNote, lateNote].filter(Boolean).join(" ").slice(-191) } : {}) },
+        data: { paymentStatus: "PAID", paidAt: now, ...(lateNote ? { adminNote: [booking.adminNote, lateNote].filter(Boolean).join(" ").slice(-191) } : {}) },
       });
       if (lateNote) review = { kind: "REFUND", note: lateNote };
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import { confirmDialog, Dialog } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/form";
 import { isNavigationError, isNetworkError, toast } from "@/lib/ui-feedback";
 import { useState, useTransition } from "react";
@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { Check, CreditCard, RotateCcw, X, XCircle } from "lucide-react";
 import { cancelBookingAction, decideBookingAction, markBookingPaidAction, markBookingRefundedAction, payBookingAction } from "@/modules/bookings/actions";
 import { Alert, Button, Field, Textarea } from "@/components/ui";
+import { Switch } from "@/components/ui/controls";
 import { getT, type Locale, type TFunction } from "@/lib/i18n/core";
 import { useT } from "@/components/locale";
 
@@ -17,25 +18,54 @@ function failureMessage(err: unknown, t: TFunction = getT("de")) {
   return isNetworkError(err) ? t("bookings.common.offline") : t("bookings.common.failed");
 }
 
-export function CancelBookingButton({ bookingId, locale = "de" }: { bookingId: string; locale?: Locale }) {
+/** Was der Storno-Dialog zum schon bezahlten Geld sagt bzw. anbietet. */
+export type CancelMoney =
+  | { kind: "none" }
+  | { kind: "text"; text: string }
+  /** Verwaltung: Wahl, ob der Betrag gleich zurückgeht */
+  | { kind: "choice"; amount: string };
+
+export function CancelBookingButton({ bookingId, money = { kind: "none" }, locale = "de" }: { bookingId: string; money?: CancelMoney; locale?: Locale }) {
   const t = getT(locale);
   const [pending, start] = useTransition();
+  const [open, setOpen] = useState(false);
+  const [refund, setRefund] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const router = useRouter();
+  const cancel = () => start(async () => {
+    try {
+      const r = await cancelBookingAction(bookingId, money.kind === "choice" && refund);
+      if (!r.ok) setErr(r.error);
+      else {
+        setErr(null);
+        if (r.message) (r.data?.refundFailed ? toast.error : toast.success)(r.message);
+        router.refresh();
+      }
+    } catch (e) {
+      setErr(failureMessage(e, t));
+    }
+    setOpen(false);
+  });
   return (
     <div>
-      <Button type="button" variant="ghost" size="sm" disabled={pending} className="text-ink-3"
-        onClick={async () => { if ((await confirmDialog({ title: t("bookings.cancel.confirm"), tone: "danger", confirmLabel: t("bookings.cancel.button"), cancelLabel: t("bookings.common.keep") }))) start(async () => {
-          try {
-            const r = await cancelBookingAction(bookingId);
-            if (!r.ok) setErr(r.error);
-            else { setErr(null); router.refresh(); }
-          } catch (e) {
-            setErr(failureMessage(e, t));
-          }
-        }); }}>
+      <Button type="button" variant="ghost" disabled={pending} className="text-ink-3" onClick={() => { setRefund(true); setErr(null); setOpen(true); }}>
         <XCircle className="h-4 w-4" /> {t("bookings.cancel.button")}
       </Button>
+      <Dialog
+        open={open}
+        onClose={() => { if (!pending) setOpen(false); }}
+        title={t("bookings.cancel.confirm")}
+        description={money.kind === "text" ? money.text : undefined}
+        dismissible={!pending}
+        footer={
+          <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
+            <Button type="button" variant="secondary" disabled={pending} onClick={() => setOpen(false)}>{t("bookings.common.keep")}</Button>
+            <Button type="button" variant="danger" disabled={pending} onClick={cancel}>{pending ? <Spinner /> : null} {t("bookings.cancel.button")}</Button>
+          </div>
+        }
+      >
+        {money.kind === "choice" ? <Switch checked={refund} onChange={setRefund} disabled={pending} label={t("club.cancel.refund", { amount: money.amount })} description={t("club.cancel.refundHint")} /> : null}
+      </Dialog>
       {err ? <div className="mt-2"><Alert>{err}</Alert></div> : null}
     </div>
   );

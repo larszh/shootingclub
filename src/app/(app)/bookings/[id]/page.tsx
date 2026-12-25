@@ -13,8 +13,10 @@ import { cancellationInfo, getBooking, getBookingSettings } from "@/modules/book
 import { formatDuration, providerLabel } from "@/modules/bookings/types";
 import { bookingStatusView, discountReasonLabel, formatDateL, formatDateTimeL, formatTimeRangeL, paymentMethodLabel, paymentStatusViewT } from "@/modules/bookings/i18n";
 import { displayUserName, getRequestLocale, getT } from "@/lib/i18n";
-import { CancelBookingButton, DecideButtons, PaidToggle, PayNowButton, RefundedButton } from "@/modules/bookings/ui/booking-actions";
+import { CancelBookingButton, DecideButtons, PaidToggle, PayNowButton, RefundedButton, type CancelMoney } from "@/modules/bookings/ui/booking-actions";
+import { onlineRefundableCents } from "@/lib/payments/refund-rules";
 import { formatMoney } from "@/lib/money";
+import { formatMoneyLocale } from "@/lib/i18n/core";
 import { personsSuffix } from "@/modules/bookings/pricing";
 import { partnerNameMap, resolveGuestShare } from "@/modules/sharing/queries";
 import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
@@ -59,6 +61,12 @@ export default async function BookingDetailPage({ params, searchParams }: { para
   const persons = personsSuffix(b, t);
 
   const refundPayment = b.paymentStatus === "REFUNDED" ? undefined : b.payments.find((p) => p.status === "PAID");
+
+  const refundable = b.paymentStatus === "PAID" ? onlineRefundableCents(b.payments) : 0;
+  const amount = formatMoneyLocale(refundable, locale, b.currency);
+  const cancelMoney: CancelMoney = b.paymentStatus !== "PAID" ? { kind: "none" }
+    : isAdmin ? (refundable ? { kind: "choice", amount } : { kind: "text", text: t(b.payments.some((p) => p.status === "PAID") ? "club.refund.err.open" : "club.cancel.byHand") })
+      : { kind: "text", text: refundable && settings.autoRefund ? t("club.cancel.back", { amount }) : t("club.cancel.clubDecides") };
 
   return (
     <div>
@@ -130,7 +138,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
             {isAdmin && b.totalCents > 0 && (b.status === "PENDING" || b.status === "CONFIRMED") && b.paymentStatus !== "REFUNDED" ? <PaidToggle bookingId={b.id} paid={b.paymentStatus === "PAID"} /> : null}
             {isAdmin && b.status === "CANCELLED" && b.paymentStatus === "PAID" ? <RefundedButton bookingId={b.id} /> : null}
             {isAdmin && refundPayment ? <LinkButton href={`/admin/bookings/payments/${refundPayment.id}`} variant={b.status === "CANCELLED" ? "primary" : "secondary"}><Undo2 className="h-4 w-4" /> {t("club.refund.title")}</LinkButton> : null}
-            {canCancel ? <CancelBookingButton bookingId={b.id} locale={locale} /> : null}
+            {canCancel ? <CancelBookingButton bookingId={b.id} money={cancelMoney} locale={locale} /> : null}
           </div>
           {!isAdmin && active && !canCancel ? <p className="text-xs text-ink-3 mt-2">{t("bookings.err.cancelDeadline", { hours: settings.cancellationHours })}</p> : null}
         </>
