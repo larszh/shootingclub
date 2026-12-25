@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireBillingAdmin } from "@/modules/billing/guard";
+import { db } from "@/lib/db";
+import { feeInvoiceToday } from "@/modules/billing/fee-run";
+import { RecalculateButton } from "@/modules/billing/ui/recalculate-button";
 import { getInvoiceWithParts } from "@/modules/billing/queries";
 import { feeInvoiceTitle } from "@/modules/billing/fee-title";
 import { FEE_INVOICE_STATUS, feeOpenCents, feePaidCents } from "@/modules/billing/types";
 import { PartPaymentForm, RemovePartButton } from "@/modules/billing/ui/part-payment-form";
 import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
-import { Badge, Card, PageHeader, SectionTitle } from "@/components/ui";
+import { Alert, Badge, Card, PageHeader, SectionTitle } from "@/components/ui";
 import { displayUserName, formatDate, formatMoneyLocale } from "@/lib/i18n/core";
 import { getRequestLocale, getT } from "@/lib/i18n";
 import { todayZurich } from "@/lib/time";
@@ -27,6 +30,13 @@ export default async function InvoicePaymentsPage({ params }: { params: Promise<
   const open = feeOpenCents(inv);
   const share = inv.amountCents ? Math.round((paid / inv.amountCents) * 100) : 0;
   const editable = inv.status === "OPEN" || (inv.status === "PAID" && inv.paidCents >= inv.amountCents);
+  // Austritt, neue Kategorie oder geänderte Regeln: Was wäre die Rechnung heute?
+  const today = await feeInvoiceToday(db, ctx.tenant.id, inv);
+  const untouched = inv.status === "OPEN" && inv.paidCents === 0;
+  // Mit eingegangenem Geld interessiert nur, ob jemand zu viel bezahlt hat (Austritt unter dem Jahr).
+  const changed = today && today.totalCents !== inv.amountCents && (untouched || (today.totalCents < inv.amountCents && today.partial)) ? today : null;
+  const online = inv.payments.filter((p) => p.status === "PAID" && !inv.partPayments.some((x) => x.paymentId === p.id));
+  const over = changed ? paid - online.reduce((s, p) => s + p.refundedCents, 0) - changed.totalCents : 0;
   const back = inv.run ? { href: `/admin/billing/runs/${inv.run.id}`, label: inv.run.title } : { href: `/admin/billing/invoices?year=${inv.year}`, label: t("adm1.bill.tab.invoices") };
 
   return (
@@ -50,6 +60,24 @@ export default async function InvoicePaymentsPage({ params }: { params: Promise<
           <InvoicePdfLink kind="fee" id={inv.id} number={inv.number} className="text-sm" />
         </div>
       </Card>
+
+      {inv.detail ? <p className="mt-3 px-1 text-sm text-ink-2">{inv.detail}</p> : null}
+
+      {changed && (untouched || over > 0) ? (
+        <Card className="animate-rise mt-3 space-y-3 p-4">
+          <div>
+            <h3 className="font-semibold">{t("club.fee.recalc.title")}</h3>
+            <p className="mt-1 text-sm text-ink-2">{t("club.fee.recalc.text", { amount: money(changed.totalCents), old: money(inv.amountCents) })}</p>
+            {changed.plan.length === 1 && changed.plan[0]!.detail ? <p className="text-sm text-ink-3">{changed.plan[0]!.detail}</p> : null}
+          </div>
+          {untouched ? <RecalculateButton invoiceId={inv.id} number={inv.number} amount={changed.totalCents > 0 ? money(changed.totalCents) : null} /> : (
+            <>
+              <Alert tone="info">{t("club.fee.recalc.over", { amount: money(over) })}</Alert>
+              {online[0] ? <Link href={`/admin/bookings/payments/${online[0].id}`} className="press inline-flex h-11 items-center rounded-control border border-line px-3 text-sm font-medium">{t("club.part.refund")}</Link> : null}
+            </>
+          )}
+        </Card>
+      ) : null}
 
       {open > 0 ? (
         <>

@@ -6,15 +6,16 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireBillingAdmin } from "./guard";
 import type { ActionResult } from "@/lib/action-result";
+import { fail as plainFail, ok as plainOk } from "@/lib/action-result";
 import { lfail as fail, lok as ok } from "@/lib/i18n/extra/admin1/action-result";
 import { parseMoneyToCents } from "@/lib/money";
 import { z } from "zod";
-import { categorySchema, feeOpenCents, isValidIban, joinNoteLines, profileSchema, reminderCount, runSchema, withReminderCount } from "./types";
+import { appendPaymentNote, categorySchema, feeOpenCents, isValidIban, joinNoteLines, profileSchema, reminderCount, runSchema, withReminderCount } from "./types";
 import { ensureReference, tenantQrIban } from "./reference";
 import { isQrIban } from "@/lib/qr-reference";
 import { todayZurich, zurichParts } from "@/lib/time";
 import { dueDateInDays } from "./dates";
-import { backfillHouseholdInvoiceMembers, feeInvoicesToCreate, householdInvoiceCovering, householdMemberAuditRows, householdMemberRows, type FeeSnapshot } from "./fee-run";
+import { backfillHouseholdInvoiceMembers, feeInvoicesToCreate, feeInvoiceToday, householdInvoiceCovering, householdMemberAuditRows, householdMemberRows, singleFeeInvoice, type FeeSnapshot } from "./fee-run";
 import { audit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { feeReminderAttachRef, invoiceAttachRef } from "@/lib/pdf/attachment";
@@ -182,7 +183,7 @@ async function createInvoiceFor(tx: Tx, tenantId: string, run: { id: string; yea
       return await tx.feeInvoice.create({
         data: {
           tenantId, runId: run.id, membershipId: m.id, userId: m.userId, categoryId: m.categoryId, year: run.year, number,
-          memberName: m.name, memberEmail: m.email || null, memberAddress: m.address, categoryName: m.categoryName, amountCents: m.amountCents,
+          memberName: m.name, memberEmail: m.email || null, memberAddress: m.address, categoryName: m.categoryName, detail: m.detail?.slice(0, 191) ?? null, amountCents: m.amountCents,
           currency: billing.currency, dueAt: run.dueAt,
         },
       });
@@ -282,6 +283,8 @@ export async function createSingleInvoiceAction(membershipId: string, year: numb
   if (covered) return fail(covered.number ? `Bereits in der Haushaltsrechnung ${covered.number} enthalten.` : "Bereits in einer Haushaltsrechnung enthalten.");
   const amount = m.feeAmountOverrideCents ?? m.feeCategory?.amountCents ?? null;
   if (amount === null || amount <= 0) return fail("Kein Beitrag definiert (Kategorie oder individueller Betrag).");
+  // Durch Austritt vor dem Jahr, Familienrabatt oder Höchstbetrag kann nichts mehr geschuldet sein.
+  if (!(await singleFeeInvoice(db, ctx.tenant.id, m.id, year)).length) return fail(getT(await getRequestLocale())("club.fee.dropped"));
   const profile = await db.billingProfile.findUnique({ where: { tenantId: ctx.tenant.id } });
   if (!profile?.payeeName || !profile.iban) return fail("Bitte zuerst das Rechnungsprofil ausfüllen.");
   // Titel und Bezeichnung erscheinen auf der Rechnung: in der Sprache des Vereins.
@@ -292,23 +295,75 @@ export async function createSingleInvoiceAction(membershipId: string, year: numb
     update: {},
   });
   const dueAt = dueDateInDays(run.dueDays);
-  const snapshot: MemberSnapshot = {
-    id: m.id, userId: m.userId, name: m.user.name, email: m.user.email,
-    address: [m.user.street, [m.user.zip, m.user.city].filter(Boolean).join(" ")].filter(Boolean).join("\n") || null,
-    categoryId: m.feeCategoryId, categoryName: m.feeCategory?.name ?? memberFee, amountCents: amount,
-  };
   const created = await createInvoicesLocked(ctx.tenant.id, ctx.user, { ...run, dueAt }, async (tx) => {
     // Innerhalb der Sperre nochmals prüfen, ob inzwischen eine Rechnung entstanden ist.
     const exists = await tx.feeInvoice.count({ where: { membershipId: m.id, year, status: { not: "CANCELLED" } } });
-    return exists || (await householdInvoiceCovering(tx, ctx.tenant.id, m.id, year)) ? [] : [snapshot];
+    return exists || (await householdInvoiceCovering(tx, ctx.tenant.id, m.id, year)) ? [] : singleFeeInvoice(tx, ctx.tenant.id, m.id, year);
   });
   if (!created.length) return fail("Für dieses Jahr existiert bereits eine Rechnung.");
   await audit({
     tenantId: ctx.tenant.id, actorId: ctx.user.id, actorName: ctx.user.name, action: "billing.invoice.create", entity: "Membership", entityId: m.id,
-    detail: `${m.user.name}: Rechnung ${created[0]!.number} (${snapshot.categoryName} ${year})`,
+    detail: `${m.user.name}: Rechnung ${created[0]!.number} (${created[0]!.categoryName} ${year})`,
   });
   revalidate();
   return ok(undefined, "Rechnung erstellt.");
+}
+
+/**
+ * Offene Rechnung nach heutigem Stand neu berechnen: alte stornieren, neue ausstellen (oder nur stornieren,
+ * wenn nichts mehr geschuldet ist). Rechnungen mit Zahlungen bleiben unangetastet.
+ */
+export async function recalculateFeeInvoiceAction(id: string): Promise<ActionResult<{ id: string | null }>> {
+  const ctx = await requireBillingAdmin();
+  const t = getT(await getRequestLocale());
+  const found = await db.feeInvoice.findFirst({ where: { id: String(id), tenantId: ctx.tenant.id }, include: { run: true } });
+  if (!found?.run) return plainFail(t("club.fee.recalc.err"));
+  const tt = getT(await getTenantLocale(ctx.tenant.id));
+  let cancelled = false;
+  const created = await createInvoicesLocked(ctx.tenant.id, ctx.user, { ...found.run, dueAt: dueDateInDays(found.run.dueDays) }, async (tx) => {
+    await tx.$queryRaw`SELECT id FROM \`FeeInvoice\` WHERE id = ${found.id} FOR UPDATE`;
+    const inv = await tx.feeInvoice.findUniqueOrThrow({ where: { id: found.id } });
+    if (inv.status !== "OPEN" || inv.paidCents > 0) return [];
+    const now = await feeInvoiceToday(tx, ctx.tenant.id, inv);
+    if (!now || now.totalCents === inv.amountCents) return [];
+    await tx.feeInvoice.update({ where: { id: inv.id }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+    cancelled = true;
+    const replaces = tt("club.fee.detail.replaces", { number: inv.number });
+    return now.plan.map((p) => ({ ...p, detail: [p.detail, replaces].filter(Boolean).join(" · ") }));
+  });
+  if (!cancelled) return plainFail(t("club.fee.recalc.err"));
+  const numbers = created.map((i) => i.number).join(", ");
+  await db.feeInvoice.update({ where: { id: found.id }, data: { paymentNote: appendPaymentNote(found.paymentNote, created.length ? tt("club.fee.replaced", { number: numbers }) : tt("club.fee.dropped")) } });
+  await recordAccountingEvent({ tenantId: ctx.tenant.id, kind: "cancel", entity: "FeeInvoice", entityId: found.id, actorId: ctx.user.id, actorName: ctx.user.name });
+  await audit({
+    tenantId: ctx.tenant.id, actorId: ctx.user.id, actorName: ctx.user.name, action: "billing.invoice.recalculate", entity: "FeeInvoice", entityId: found.id,
+    detail: `${found.number} storniert${numbers ? `, ersetzt durch ${numbers}` : ", kein Beitrag geschuldet"}`,
+  });
+  revalidate();
+  return plainOk({ id: created[0]?.id ?? null }, created.length ? t("club.fee.recalc.done", { number: numbers }) : t("club.fee.recalc.cancelled"));
+}
+
+const feeRulesSchema = z.object({
+  familyDiscountPercent: z.coerce.number().int().min(0).max(100),
+  familyDiscountFrom: z.coerce.number().int().min(1).max(6),
+});
+
+export async function saveFeeRulesAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const ctx = await requireBillingAdmin();
+  const t = getT(await getRequestLocale());
+  const parsed = feeRulesSchema.safeParse({ familyDiscountPercent: formData.get("familyDiscountPercent") || 0, familyDiscountFrom: formData.get("familyDiscountFrom") || 2 });
+  if (!parsed.success) return plainFail(t("club.fee.err.percent"));
+  const rawMax = String(formData.get("familyMax") ?? "").trim();
+  const familyMaxCents = rawMax ? parseMoneyToCents(rawMax) : null;
+  if (familyMaxCents !== null && !(familyMaxCents > 0 && familyMaxCents <= 100_000_00)) return plainFail(t("club.fee.err.max"));
+  const data = { ...parsed.data, familyMaxCents, proRataJoin: formData.get("proRataJoin") === "on", proRataLeave: formData.get("proRataLeave") === "on" };
+  await db.billingProfile.upsert({ where: { tenantId: ctx.tenant.id }, create: { tenantId: ctx.tenant.id, ...data }, update: data });
+  await audit({
+    tenantId: ctx.tenant.id, actorId: ctx.user.id, actorName: ctx.user.name, action: "billing.rules", entity: "BillingProfile", entityId: ctx.tenant.id,
+    detail: `Familienrabatt ${data.familyDiscountPercent} % ab Person ${data.familyDiscountFrom}, Höchstbetrag ${familyMaxCents === null ? "keiner" : (familyMaxCents / 100).toFixed(2)}, anteilig bei Eintritt ${data.proRataJoin ? "ja" : "nein"}, bei Austritt ${data.proRataLeave ? "ja" : "nein"}`,
+  });
+  revalidate();
+  return plainOk(undefined, t("club.fee.saved"));
 }
 
 export async function setFeeInvoiceStatusAction(id: string, status: "OPEN" | "PAID" | "CANCELLED", note?: string): Promise<ActionResult> {

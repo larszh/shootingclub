@@ -243,6 +243,50 @@ export const ADMIN_FAQ: FaqSource[] = [
     },
   },
   {
+    id: "familienrabatt",
+    audience: "admin",
+    de: {
+      q: "Wie funktionieren Familienrabatt und anteilige Beiträge?",
+      keywords: "Familie Rabatt Haushalt Höchstbetrag Austritt Eintritt unter dem Jahr anteilig pro rata Monate neu berechnen",
+      a: [
+        { p: "Unter [Beiträge, Kategorien](/admin/billing/categories) legst du fest, wie viel Rabatt es ab der zweiten oder dritten Person gibt und was eine Familie höchstens zahlt. Als Familie zählt, wer im selben [Haushalt](/admin/members/households) eingetragen ist." },
+        { p: "Am selben Ort schaltest du ein, dass bei Ein- oder Austritt im Lauf des Jahres nur die Monate der Mitgliedschaft zählen. Angebrochene Monate zählen voll." },
+        { p: "Tritt jemand aus, der die Rechnung schon hat, öffne sie und tippe auf «Neu berechnen». Die alte wird storniert, die neue verschickt. Ist sie schon bezahlt, siehst du, wie viel zurückgeht." },
+        { p: "Abzug und Monate stehen auf der Rechnung." },
+      ],
+    },
+    fr: {
+      q: "Comment fonctionnent le rabais famille et les cotisations au prorata ?",
+      keywords: "famille rabais ménage montant maximal départ arrivée en cours d’année prorata mois recalculer",
+      a: [
+        { p: "Sous [Cotisations, catégories](/admin/billing/categories), tu fixes le rabais dès la deuxième ou la troisième personne et le montant maximal par famille. Forment une famille les membres du même [ménage](/admin/members/households)." },
+        { p: "Au même endroit, tu peux ne compter que les mois d’affiliation en cas d’arrivée ou de départ en cours d’année. Un mois entamé compte en entier." },
+        { p: "Si quelqu’un part après avoir reçu sa facture, ouvre-la et touche « Recalculer ». L’ancienne est annulée, la nouvelle envoyée. Si elle est déjà payée, tu vois le montant à rembourser." },
+        { p: "Le rabais et les mois figurent sur la facture." },
+      ],
+    },
+    it: {
+      q: "Come funzionano lo sconto famiglia e le quote proporzionali?",
+      keywords: "famiglia sconto economia domestica importo massimo uscita entrata durante l’anno proporzionale mesi ricalcolare",
+      a: [
+        { p: "In [Quote, categorie](/admin/billing/categories) stabilisci lo sconto dalla seconda o terza persona e l’importo massimo per famiglia. Formano una famiglia i membri della stessa [economia domestica](/admin/members/households)." },
+        { p: "Nello stesso punto puoi far contare solo i mesi di appartenenza quando qualcuno entra o esce durante l’anno. Un mese iniziato conta per intero." },
+        { p: "Se qualcuno esce dopo aver ricevuto la fattura, aprila e tocca «Ricalcola». La vecchia viene annullata, la nuova inviata. Se è già pagata, vedi quanto va restituito." },
+        { p: "Lo sconto e i mesi sono indicati sulla fattura." },
+      ],
+    },
+    en: {
+      q: "How do the family discount and partial-year fees work?",
+      keywords: "family discount household maximum leaving joining during the year pro rata months recalculate",
+      a: [
+        { p: "Under [Fees, categories](/admin/billing/categories) you set the discount from the second or third person on, and the most a family pays. Members of the same [household](/admin/members/households) count as a family." },
+        { p: "In the same place you can choose to charge only the months of membership when someone joins or leaves during the year. A started month counts in full." },
+        { p: "If someone leaves after getting the invoice, open it and tap “Recalculate”. The old one is cancelled and the new one sent. If it is already paid, you see how much to give back." },
+        { p: "The discount and the months are shown on the invoice." },
+      ],
+    },
+  },
+  {
     id: "teilzahlungen",
     audience: "admin",
     de: {

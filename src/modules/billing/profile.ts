@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { NO_FEE_RULES, type FeeRules } from "./fee-rules";
 import { isQrIban } from "@/lib/qr-reference";
 
 export type BillingProfileView = {
@@ -16,6 +17,11 @@ export async function getBillingProfile(tenantId: string, tenantName?: string): 
   const p = await db.billingProfile.findUnique({ where: { tenantId } });
   const v = { payeeName: p?.payeeName ?? tenantName ?? null, payeeStreet: p?.payeeStreet ?? null, payeeZip: p?.payeeZip ?? null, payeeCity: p?.payeeCity ?? null, iban: p?.iban ?? null, currency: p?.currency ?? "CHF" };
   return { ...v, qrReady: !!(v.payeeName && v.payeeStreet && v.payeeZip && v.payeeCity && v.iban), qrIban: isQrIban(v.iban), attachInvoicePdf: p?.attachInvoicePdf ?? true };
+}
+
+export async function getFeeRules(tenantId: string): Promise<FeeRules> {
+  const p = await db.billingProfile.findUnique({ where: { tenantId }, select: { familyDiscountPercent: true, familyDiscountFrom: true, familyMaxCents: true, proRataJoin: true, proRataLeave: true } });
+  return p ?? NO_FEE_RULES;
 }
 
 export function profileToCreditor(p: BillingProfileView, fallbackName: string) {

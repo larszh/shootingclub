@@ -3,7 +3,7 @@
  * Mit «Haushalte zusammenfassen» erhalten Mitglieder desselben Haushalts EINE Rechnung an den
  * Zahler (Summe der Beiträge, Bezeichnung «Familie Muster (3 Mitglieder)»).
  */
-import { getT } from "@/lib/i18n/core";
+import { formatMoneyLocale, getT } from "@/lib/i18n/core";
 import { hasTenantAccess } from "@/lib/membership-access";
 import { HOUSEHOLD_INVOICE_RE, householdInvoiceLabel } from "../members/types";
 
@@ -11,6 +11,8 @@ export type FeeSnapshot = {
   id: string; userId: string; name: string; email: string; address: string | null; categoryId: string | null; categoryName: string; amountCents: number;
   /** Nur Haushaltsrechnung: die darin verrechneten Mitgliedschaften (wird beim Anlegen festgehalten). */
   covers?: Array<{ membershipId: string; name: string }>;
+  /** Zusatz auf der Rechnung: Monate bei anteiligem Beitrag, Familienrabatt */
+  detail?: string | null;
 };
 
 export type FeeCandidateInvoice = {
@@ -38,6 +40,11 @@ export type FeeCandidate = {
   /** Beitrag (Überschreibung oder Kategorie), null = keiner */
   amountCents: number | null;
   householdId: string | null;
+  joinedAt?: Date | null;
+  leftAt?: Date | null;
+  /** Nur nach Anwendung der Beitragsregeln: verrechnete Monate (unter 12) und abgezogener Familienrabatt */
+  months?: number;
+  discountCents?: number;
   /** Erfasst am – nur für ältere Haushaltsrechnungen ohne festgehaltene Mitglieder. */
   createdAt?: Date;
   /** Nicht stornierte Rechnungen dieses Jahres auf diese Mitgliedschaft */
@@ -91,18 +98,40 @@ export type FeeHousehold = { id: string; name: string; payerUserId: string | nul
 
 const hasFee = (c: FeeCandidate) => c.amountCents !== null && c.amountCents > 0;
 
-function single(c: FeeCandidate, locale?: string | null): FeeSnapshot {
+/** «Kind: 6 von 12 Monaten · Familienrabatt CHF 15.00», leer = null. */
+function feeDetail(members: FeeCandidate[], locale?: string | null, currency = "CHF"): string | null {
+  const t = getT(locale);
+  const parts = members.filter((m) => m.months !== undefined).map((m) => {
+    const text = t(m.months === 1 ? "club.fee.detail.months.one" : "club.fee.detail.months.other", { n: m.months! });
+    return members.length > 1 ? `${m.name}: ${text}` : text;
+  });
+  const discount = members.reduce((s, m) => s + (m.discountCents ?? 0), 0);
+  // Der Rabatt steht zuletzt; bei sehr grossen Familien fällt eher eine Monatsangabe weg als er.
+  const last = discount ? t("club.fee.detail.discount", { amount: formatMoneyLocale(discount, locale, currency) }) : null;
+  while (parts.length && [...parts, last].filter(Boolean).join(" · ").length > 150) parts.pop();
+  return [...parts, last].filter(Boolean).join(" · ") || null;
+}
+
+export type PlanOptions = {
+  /** Nur diese Mitgliedschaften verrechnen (die übrigen zählen für die Wahl des Zahlers mit). */
+  only?: ReadonlySet<string>;
+  /** Ausgetretene, die trotzdem eine Rechnung erhalten. */
+  include?: ReadonlySet<string>;
+  currency?: string;
+};
+
+function single(c: FeeCandidate, locale?: string | null, currency?: string): FeeSnapshot {
   // Ohne Kategorie (nur individueller Betrag): Bezeichnung in der Sprache des Vereins.
-  return { id: c.membershipId, userId: c.userId, name: c.name, email: c.email, address: c.address, categoryId: c.categoryId, categoryName: c.categoryName ?? getT(locale)("invoice.memberFee"), amountCents: c.amountCents! };
+  return { id: c.membershipId, userId: c.userId, name: c.name, email: c.email, address: c.address, categoryId: c.categoryId, categoryName: c.categoryName ?? getT(locale)("invoice.memberFee"), amountCents: c.amountCents!, detail: feeDetail([c], locale, currency) };
 }
 
 /** `locale`: Sprache des Vereins für die Bezeichnung der Haushaltsrechnung (Standard Deutsch). */
-export function planFeeInvoices(candidates: FeeCandidate[], households: FeeHousehold[], combineHouseholds: boolean, locale?: string | null): FeeSnapshot[] {
+export function planFeeInvoices(candidates: FeeCandidate[], households: FeeHousehold[], combineHouseholds: boolean, locale?: string | null, opts: PlanOptions = {}): FeeSnapshot[] {
   // Bereits verrechnet: eigene Rechnung oder durch eine Haushaltsrechnung abgedeckt (auch über Ausgetretene).
   const covered = householdCoverage(candidates);
-  const billed = (c: FeeCandidate) => c.invoices.length > 0 || covered.has(c.membershipId);
+  const billed = (c: FeeCandidate) => c.invoices.length > 0 || covered.has(c.membershipId) || (opts.only !== undefined && !opts.only.has(c.membershipId));
   // Ausgetretene und Beitritte, die noch auf Freigabe warten, erhalten keine Rechnung.
-  const active = candidates.filter((c) => hasTenantAccess(c.status));
+  const active = candidates.filter((c) => hasTenantAccess(c.status) || (c.status !== "PENDING" && opts.include?.has(c.membershipId)));
   const out: FeeSnapshot[] = [];
   const hh = new Map(households.map((h) => [h.id, h]));
   const groups = new Map<string, FeeCandidate[]>();
@@ -114,17 +143,18 @@ export function planFeeInvoices(candidates: FeeCandidate[], households: FeeHouse
       groups.set(c.householdId, g);
       continue;
     }
-    if (!billed(c) && hasFee(c)) out.push(single(c, locale));
+    if (!billed(c) && hasFee(c)) out.push(single(c, locale, opts.currency));
   }
 
   for (const [householdId, members] of groups) {
     const household = hh.get(householdId)!;
     const sorted = [...members].sort((a, b) => a.name.localeCompare(b.name, "de-CH"));
     const payer = sorted.find((m) => m.userId === household.payerUserId) ?? sorted.find(hasFee) ?? sorted[0]!;
-    const open = sorted.filter((m) => !billed(m) && hasFee(m));
-    if (!open.length) continue;
+    // Wer durch Rabatt oder Höchstbetrag auf null kommt, gehört trotzdem auf die Familienrechnung (und gilt als verrechnet).
+    const open = sorted.filter((m) => !billed(m) && (hasFee(m) || !!m.discountCents));
+    if (!open.some(hasFee)) continue;
     if (open.length === 1) {
-      out.push(single(open[0]!, locale));
+      out.push(single(open[0]!, locale, opts.currency));
       continue;
     }
     const sum = open.reduce((s, m) => s + m.amountCents!, 0);
@@ -138,6 +168,7 @@ export function planFeeInvoices(candidates: FeeCandidate[], households: FeeHouse
       categoryId: categories.size === 1 ? open[0]!.categoryId : null,
       categoryName: householdInvoiceLabel(household.name, open.length, locale),
       amountCents: sum,
+      detail: feeDetail(open, locale, opts.currency),
       covers: open.map((m) => ({ membershipId: m.membershipId, name: m.name })),
     });
   }

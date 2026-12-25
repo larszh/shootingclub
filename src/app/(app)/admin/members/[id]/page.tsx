@@ -5,8 +5,10 @@ import { Crosshair, History, Home, Receipt } from "lucide-react";
 import { requirePermission } from "@/lib/tenant";
 import { db } from "@/lib/db";
 import { Avatar, userAvatarUrl } from "@/components/avatar";
-import { Badge, Card, PageHeader, SectionTitle, StatCard } from "@/components/ui";
+import { Alert, Badge, Card, PageHeader, SectionTitle, StatCard } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
+import { formatMoneyLocale } from "@/lib/i18n/core";
+import { leaverInvoiceToday } from "@/modules/billing/fee-run";
 import { todayZurich } from "@/lib/time";
 import { formatDate, formatDateTime, getRequestLocale, getT } from "@/lib/i18n";
 import { profileManagedByTenant } from "@/modules/members/ownership";
@@ -44,6 +46,7 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
   ]);
   // Personendaten gehören der Person: nur bei Konten, die dieser Verein allein verwaltet, hier änderbar.
   const profileEditable = ctx.user.isSuperAdmin || managedHere;
+  const leaver = m.leftAt && ctx.can("tenant.manage") && ctx.hasModule("billing") ? await leaverInvoiceToday(ctx.tenant.id, m.id, m.leftAt.getUTCFullYear()) : null;
   const openCount = openInvoices.fees + openInvoices.bookings + openInvoices.ammo;
   const email = displayEmail(u.email);
 
@@ -71,6 +74,13 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
         <StatCard label={t("adm1.member.results")} value={results.length ? results.length + (results.length === 5 ? "+" : "") : "–"} hint={results[0] ? t("adm1.member.lastOn", { date: formatDate(results[0].match.date, locale) }) : undefined} icon={<Crosshair className="h-4 w-4" />} />
         <StatCard label={t("adm1.member.since")} value={m.joinedAt ? String(m.joinedAt.getUTCFullYear()) : String(m.createdAt.getFullYear())} hint={m.leftAt ? t("adm1.member.leftOn", { date: isoDate(dateOnly(m.leftAt)) }) : undefined} />
       </div>
+
+      {leaver ? (
+        <Alert tone="info" className="mt-4">
+          <p>{t("club.fee.recalc.member", { year: leaver.year, old: formatMoneyLocale(leaver.amountCents, locale, leaver.currency), amount: formatMoneyLocale(leaver.todayCents, locale, leaver.currency) })}</p>
+          <Link href={`/admin/billing/invoices/${leaver.id}`} className="inline-flex min-h-11 items-center font-medium underline underline-offset-2">{t("club.fee.recalc.open")}</Link>
+        </Alert>
+      ) : null}
 
       {canManage ? (
         <>

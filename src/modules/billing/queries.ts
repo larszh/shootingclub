@@ -125,12 +125,16 @@ export async function feeStats(tenantId: string, year: number) {
  * Mitglieder noch offen sind und wie viele Rechnungen mit bzw. ohne «Haushalte zusammenfassen» entstehen.
  */
 export async function feeRunPreview(tenantId: string, year: number) {
-  const { candidates, households } = await loadFeeCandidates(db, tenantId, year);
-  const separate = planFeeInvoices(candidates, [], false).length;
+  const { candidates, households, currency } = await loadFeeCandidates(db, tenantId, year);
+  const plan = planFeeInvoices(candidates, [], false);
+  const separate = plan.length;
+  // Wer durch den Rabatt auf null kommt, hat keine eigene Rechnung, gehört aber zur Rabattsumme.
+  const billedIds = householdCoverage(candidates);
+  const due = candidates.filter((c) => hasTenantAccess(c.status) && !c.invoices.length && !billedIds.has(c.membershipId));
   const combined = planFeeInvoices(candidates, households, true).length;
   const covered = householdCoverage(candidates);
   const alreadyInvoiced = candidates.filter((c) => hasTenantAccess(c.status) && (c.invoices.length > 0 || covered.has(c.membershipId))).length;
-  return { members: separate, invoicesCombined: combined, invoicesSeparate: separate, alreadyInvoiced };
+  return { members: separate, invoicesCombined: combined, invoicesSeparate: separate, alreadyInvoiced, discountCents: due.reduce((s, c) => s + (c.discountCents ?? 0), 0), currency, partial: due.filter((c) => c.months !== undefined).length };
 }
 
 /**
@@ -189,6 +193,7 @@ export async function getInvoiceWithParts(tenantId: string, id: string) {
     include: {
       run: { select: { id: true, title: true } },
       partPayments: { where: { amountCents: { gt: 0 } }, orderBy: [{ paidAt: "asc" }, { createdAt: "asc" }] },
+      payments: { where: { status: { in: ["PAID", "REFUNDED"] } }, select: { id: true, status: true, refundedCents: true } },
     },
   });
 }
