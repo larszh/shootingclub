@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { PaymentError, type CheckoutInput, type PaymentProvider, type StatusResult } from "./types";
+import { asLookupError, asRefundError, PaymentError, REFUND_TIMEOUT_MS, RefundRejectedError, type CheckoutInput, type PaymentProvider, type RefundInput, type StatusResult } from "./types";
 
 /**
  * Payrexx (Schweizer Zahlungsdienst mit TWINT, PostFinance, Karten).
@@ -138,6 +138,13 @@ export function mapPayrexxGateway(g: PayrexxGateway): StatusResult {
   return { status: "PENDING", amountCents, currency, details };
 }
 
+/** Transaktion eines Gateways, die zurückerstattet werden kann (auch schon teilweise erstattete). */
+export function refundableTransactionId(g: PayrexxGateway): string | null {
+  const txs = (Array.isArray(g.invoices) ? g.invoices : []).flatMap((i) => (Array.isArray(i.transactions) ? i.transactions : []));
+  const tx = txs.find((t) => t.status === "confirmed" || t.status === "partially-refunded");
+  return tx?.id != null && /^\d+$/.test(String(tx.id)) ? String(tx.id) : null;
+}
+
 /** Verschachtelte Formularfelder (`transaction[invoice][paymentRequestId]=…`) in ein Objekt wandeln. */
 function parseBracketForm(raw: string): Record<string, unknown> {
   const root: Record<string, unknown> = {};
@@ -205,16 +212,18 @@ export class PayrexxProvider implements PaymentProvider {
     return `${PAYREXX_API_BASE}${path}?instance=${encodeURIComponent(this.instance)}${query ? "&" + query : ""}`;
   }
 
-  private async call<T>(method: "GET" | "POST", path: string, params: Record<string, QueryValue> = {}): Promise<ApiResponse<T>> {
+  private async call<T>(method: "GET" | "POST", path: string, params: Record<string, QueryValue> = {}, timeoutMs?: number): Promise<ApiResponse<T>> {
     const signed = signedQuery(params, this.creds.apiSecret);
     const res = await fetch(method === "GET" ? this.url(path, signed) : this.url(path), {
       method,
       headers: { Accept: "application/json", ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
       body: method === "POST" ? signed : undefined,
       cache: "no-store",
+      signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
     });
     const json = (await res.json().catch(() => ({}))) as ApiResponse<T>;
-    if (!res.ok || json.status !== "success") throw new PaymentError(`Payrexx: ${String(json.message ?? res.status)}`, json);
+    // Payrexx meldet Fehler teils mit HTTP 200 und status «error»: das ist eine klare Antwort (wie 400).
+    if (!res.ok || json.status !== "success") throw new PaymentError(`Payrexx: ${String(json.message ?? res.status)}`, json, res.ok ? (json.status === "error" ? 400 : undefined) : res.status);
     return json;
   }
 
@@ -231,6 +240,24 @@ export class PayrexxProvider implements PaymentProvider {
     const g = r.data?.[0];
     if (!g) return { status: "PENDING", amountCents: null, currency: null };
     return mapPayrexxGateway(g);
+  }
+
+  async refund(input: RefundInput) {
+    if (!/^\d+$/.test(input.providerRef)) throw new RefundRejectedError("Payrexx: ungültige Gateway-ID");
+    let txId: string | null;
+    try {
+      const g = await this.call<PayrexxGateway>("GET", `Gateway/${input.providerRef}/`, {}, REFUND_TIMEOUT_MS);
+      txId = g.data?.[0] ? refundableTransactionId(g.data[0]) : null;
+    } catch (e) {
+      throw asLookupError(e);
+    }
+    if (!txId) throw new RefundRejectedError("Payrexx: keine erstattbare Transaktion gefunden");
+    try {
+      const r = await this.call<PayrexxTransaction>("POST", `Transaction/${txId}/refund/`, { amount: input.amountCents }, REFUND_TIMEOUT_MS);
+      return { ref: r.data?.[0]?.id != null ? String(r.data[0].id) : txId };
+    } catch (e) {
+      throw asRefundError(e);
+    }
   }
 
   /** Signatur und Instanz prüfen (GET /SignatureCheck/). */

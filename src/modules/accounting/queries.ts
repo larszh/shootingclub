@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { addDays, formatDateZurich, zurichToUtc } from "@/lib/time";
 import { feeInvoiceTitle, isStandaloneFeeInvoice } from "@/modules/billing/fee-title";
 import { buildJournal, feeInvoiceKind, isPaidOnline, journalTotals, kioskCashDocuments, ONLINE_SETTLE_WINDOW_MS, reversalDate, summarizeAccounts, type JournalDocument, type OnlinePayment } from "./journal";
+import { paymentReviewFromDetails } from "@/lib/payments/logic";
 import { ACCOUNT_LABEL, toAccountPlan, type AccountPlan } from "./types";
 import { eventKey, loadAccountingEventDates } from "./events";
 
@@ -24,12 +25,14 @@ export function periodBounds(from: string, to: string) {
 
 const PAYMENT_DONE = ["PAID", "REFUNDED"];
 
-type PaymentRow = { id: string; provider: string; status: string; amountCents: number; currency: string; createdAt: Date; updatedAt: Date };
+type PaymentRow = { id: string; provider: string; status: string; amountCents: number; currency: string; createdAt: Date; updatedAt: Date; paidAt: Date | null; detailsJson: string | null; refunds: Array<{ amountCents: number; doneAt: Date | null; createdAt: Date }> };
+
+/** Verbucht am (ältere Zahlungen ohne Spalte: letzte Änderung bzw. Erstellung). */
+const settledAt = (p: PaymentRow) => p.paidAt ?? (p.status === "REFUNDED" ? p.createdAt : p.updatedAt);
 
 /**
- * Online-Zahlung normalisieren. Zahlungsdatum: Verbuchung (letzte Änderung, PAID wird danach nicht mehr
- * geändert) bzw. Erstellung bei REFUNDED. Erstattet: letzte Änderung der Zahlung (REFUNDED) oder das
- * Erstattungsdatum der Reservation (`refundedAt`), denn erstattet wird heute auf der Reservation.
+ * Online-Zahlung normalisieren. Erstattungen über den Anbieter stehen einzeln in `refunds`; eine von Hand
+ * als erstattet vermerkte Reservation (`refundedAt`) gilt für den Rest.
  */
 function toOnlinePayment(p: PaymentRow, refundedAt: Date | null = null): OnlinePayment {
   const refunded = p.status === "REFUNDED";
@@ -38,8 +41,10 @@ function toOnlinePayment(p: PaymentRow, refundedAt: Date | null = null): OnlineP
     provider: p.provider,
     amountCents: p.amountCents,
     currency: p.currency,
-    paidAt: refunded ? p.createdAt : p.updatedAt,
+    paidAt: settledAt(p),
     refundedAt: refunded ? p.updatedAt : refundedAt,
+    refunds: p.refunds.map((r) => ({ amountCents: r.amountCents, at: r.doneAt ?? r.createdAt })),
+    surplus: paymentReviewFromDetails(p.detailsJson)?.kind === "REFUND",
   };
 }
 
@@ -48,8 +53,8 @@ function paidByOnline(invoicePaidAt: Date | null, payments: PaymentRow[]) {
   if (!invoicePaidAt) return false;
   const t = invoicePaidAt.getTime();
   return payments.some((p) =>
-    p.status === "PAID"
-      ? isPaidOnline(invoicePaidAt, [p.updatedAt])
+    p.paidAt || p.status === "PAID"
+      ? isPaidOnline(invoicePaidAt, [settledAt(p)])
       : t >= p.createdAt.getTime() - ONLINE_SETTLE_WINDOW_MS && t <= p.updatedAt.getTime() + ONLINE_SETTLE_WINDOW_MS,
   );
 }
@@ -68,7 +73,9 @@ function invoiceStatus(s: string): "OPEN" | "PAID" | "CANCELLED" {
   return s === "PAID" ? "PAID" : s === "CANCELLED" ? "CANCELLED" : "OPEN";
 }
 
-const paymentSelect = { id: true, provider: true, status: true, amountCents: true, currency: true, createdAt: true, updatedAt: true } as const;
+const paymentSelect = { id: true, provider: true, status: true, amountCents: true, currency: true, createdAt: true, updatedAt: true, paidAt: true, detailsJson: true,
+  refunds: { where: { status: "DONE" }, select: { amountCents: true, doneAt: true, createdAt: true }, orderBy: { createdAt: "asc" } },
+} as const;
 
 export async function loadJournalDocuments(tenantId: string, from: string, to: string, opts?: { includeKioskCash?: boolean }): Promise<JournalDocument[]> {
   const { start, end } = periodBounds(from, to);
@@ -188,7 +195,7 @@ export async function loadJournalDocuments(tenantId: string, from: string, to: s
 
   for (const i of bookingInvoices) {
     const refundedAt = bookingRefundedAt(i.booking, events);
-    const onlinePaid = i.booking.payments.some((p) => p.status === "PAID");
+    const onlinePaid = i.booking.payments.length > 0;
     docs.push({
       type: "invoice", source: "BOOKING", id: i.id, number: i.number, kind: "booking",
       label: `Reservation ${i.booking.resource.name} ${shortDate(i.booking.startsAt)}`,

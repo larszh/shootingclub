@@ -111,6 +111,7 @@ Details im README.
 ### Welle H: Anlässe und Geld rund machen (in Arbeit)
 - **Warteliste** (`src/modules/events/waitlist*.ts`): gemeinsame Reihenfolge für Mitglieder und Personen ohne Konto; nachgerückt wird sofort nach jeder Abmeldung, der stündliche Job fängt den Rest auf und gibt auch die Plätze Ausgetretener frei. Gruppen, die nicht hineinpassen, werden übersprungen und behalten ihren Rang. Abmelden geht neu auch nach der Anmeldefrist bis zum Beginn.
 - **Papierkorb für Durchgänge** (`/scores/trash`, `src/modules/scores/trash.ts`): gelöschte Durchgänge liegen 30 Tage als Kopie in `TrashItem` und kommen mit allen Resultaten und derselben Adresse zurück.
+- **Rückerstattung beim Zahlungsanbieter** (`src/lib/payments/refund*.ts`): Payrexx, Stripe, Saferpay und SumUp, ganz oder teilweise, mit Schutz vor doppelter Auszahlung, Nachricht ans Mitglied und Buchung im Journal (Doppelzahlungen gegen Debitoren). Gegen nachgebaute Antworten getestet; ein Test mit echtem Konto steht aus.
 
 ## Nächste Wellen
 
@@ -122,7 +123,7 @@ Details im README.
 ### Produkt
 - **Vereinsmeisterschaft**: Vergleich mit dem eigenen Schnitt (die Wertung selbst ist mit der Jahresmeisterschaft umgesetzt).
 - **Scheiben-Druck**: Vektor-PDF serverseitig (z.B. mit `pdf-lib`) statt Browser-Druck.
-- **Reservationen, nächste Schritte** (Serien, Bestätigung und Erinnerung sind mit Welle D umgesetzt): automatische Rückerstattung bei Storno (Stripe-Refund-API), Gästebuchungen ohne Konto mit Bezahlung.
+- **Reservationen, nächste Schritte** (Serien, Bestätigung und Erinnerung sind mit Welle D umgesetzt): Rückerstattung direkt beim Stornieren auslösen (heute ein eigener Schritt), Gästebuchungen ohne Konto mit Bezahlung.
 - **Mitgliederbeiträge, nächste Schritte**: Teilzahlungen, Familienrabatte, pro-rata-Beitrag bei Austritt.
 
 ### Technik

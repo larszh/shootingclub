@@ -28,6 +28,36 @@ describe("feeInvoiceKind", () => {
   });
 });
 
+describe("Teilerstattungen", () => {
+  const at = (d: string) => new Date(`${d}T10:00:00Z`);
+  const pay = { id: "p1", provider: "STRIPE", amountCents: 12000, currency: "CHF", paidAt: at("2026-02-03"), refundedAt: null };
+  const refunds = (e: JournalEntry[]) => e.filter((x) => x.type === "refund").map((x) => [x.date, x.debit, x.credit, x.amountCents]);
+
+  it("bucht jede Rückerstattung einzeln an ihrem Datum gegen den Ertrag", () => {
+    const e = buildJournal([invoice({ status: "PAID", paidAt: at("2026-02-03"), paidOnline: true, onlinePayments: [{ ...pay, refunds: [{ amountCents: 2000, at: at("2026-02-10") }, { amountCents: 3000, at: at("2026-04-01") }] }] })], A, YEAR);
+    expect(refunds(e)).toEqual([["2026-02-10", "3000", "1020", 2000], ["2026-04-01", "3000", "1020", 3000]]);
+    expect(balanceOf(e, "1020")).toBe(7000);
+    expect(balanceOf(e, "1100")).toBe(0);
+  });
+
+  it("doppelt bezahlt: die Rückerstattung gleicht die Debitoren aus, der Ertrag bleibt", () => {
+    const e = buildJournal([invoice({ status: "PAID", paidAt: at("2026-02-02"), onlinePayments: [{ ...pay, surplus: true, refunds: [{ amountCents: 12000, at: at("2026-02-10") }] }] })], A, YEAR);
+    expect(refunds(e)).toEqual([["2026-02-10", "1100", "1020", 12000]]);
+    expect(balanceOf(e, "1100")).toBe(0);
+    expect(balanceOf(e, "3000")).toBe(-12000);
+    expect(balanceOf(e, "1020")).toBe(12000);
+  });
+
+  it("von Hand als erstattet vermerkt: nur der Rest wird zusätzlich gebucht", () => {
+    const doc = (refunded: number): PaymentDoc => ({
+      type: "payment", source: "ONLINE", id: "p1", number: "ONL-1", kind: "booking", label: "Reservation Bahn 1",
+      payment: { ...pay, refundedAt: at("2026-03-01"), refunds: [{ amountCents: refunded, at: at("2026-02-10") }] },
+    });
+    expect(refunds(buildJournal([doc(5000)], A, YEAR)).map((r) => r[3])).toEqual([5000, 7000]);
+    expect(refunds(buildJournal([doc(12000)], A, YEAR)).map((r) => r[3])).toEqual([12000]);
+  });
+});
+
 describe("buildJournal", () => {
   it("bucht offene Rechnung: Debitoren an Beiträge", () => {
     const e = buildJournal([invoice()], A, YEAR);

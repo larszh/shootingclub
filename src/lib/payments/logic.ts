@@ -43,7 +43,8 @@ export function settlementDecision(
   payment: { status: string; amountCents: number; currency: string },
   reported: { amountCents?: number | null; currency?: string | null },
 ): SettlementDecision {
-  if (payment.status === "PAID") return "ALREADY_PAID";
+  // Auch erstattete Zahlungen waren bezahlt: Ein später Webhook darf sie nicht nochmals verbuchen
+  if (payment.status === "PAID" || payment.status === "REFUNDED") return "ALREADY_PAID";
   if (!amountMatches(payment, reported)) return "MISMATCH";
   return "MARK_PAID";
 }
@@ -101,6 +102,17 @@ export function paymentDetailsJson(details: unknown, review?: PaymentReview | nu
   return JSON.stringify(review ? { [REVIEW_KEY]: review, details: details ?? null } : (details ?? null));
 }
 
+/** Anbieterdaten aus detailsJson, ohne Prüfhinweis. */
+export function providerDetails(detailsJson: string | null | undefined): unknown {
+  if (!detailsJson) return null;
+  try {
+    const v: unknown = JSON.parse(detailsJson);
+    return v && typeof v === "object" && REVIEW_KEY in v ? ((v as { details?: unknown }).details ?? null) : v;
+  } catch {
+    return null;
+  }
+}
+
 /** Prüfhinweis aus detailsJson lesen (null, wenn keiner da oder unlesbar). */
 export function paymentReviewFromDetails(detailsJson: string | null | undefined): PaymentReview | null {
   if (!detailsJson) return null;
@@ -118,10 +130,11 @@ export function paymentReviewFromDetails(detailsJson: string | null | undefined)
 }
 
 /** Hinweis für die Zahlungslisten: Rückerstattung prüfen (bezahlt) bzw. Betrag weicht ab (offen). */
-export function paymentReviewBadge(payment: { status: string; detailsJson?: string | null }): { label: string; tone: "warn" | "accent" } | null {
+export function paymentReviewBadge(payment: { status: string; detailsJson?: string | null; refundedCents?: number }): { label: string; tone: "warn" | "accent" } | null {
   const r = paymentReviewFromDetails(payment.detailsJson);
   if (!r) return null;
-  if (r.kind === "REFUND" && payment.status === "PAID") return { label: "Rückerstattung prüfen", tone: "accent" };
+  // Mit der ersten Rückerstattung hat sich jemand darum gekümmert
+  if (r.kind === "REFUND" && payment.status === "PAID" && !payment.refundedCents) return { label: "Rückerstattung prüfen", tone: "accent" };
   if (r.kind === "AMOUNT_MISMATCH" && payment.status === "PENDING") return { label: "Betrag weicht ab", tone: "warn" };
   return null;
 }

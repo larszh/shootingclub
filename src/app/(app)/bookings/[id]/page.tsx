@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { CalendarPlus, FileText, Repeat } from "lucide-react";
+import { CalendarPlus, FileText, Repeat, Undo2 } from "lucide-react";
 import { requireTenant } from "@/lib/tenant";
-import { Alert, Badge, Card, PageHeader, SectionTitle } from "@/components/ui";
+import { Alert, Badge, Card, LinkButton, PageHeader, SectionTitle } from "@/components/ui";
 import { Avatar, userAvatarUrl } from "@/components/avatar";
 import { ResourceIcon } from "@/modules/bookings/ui/resource-icon";
 import { repeatTarget } from "@/modules/bookings/repeat";
@@ -57,6 +57,8 @@ export default async function BookingDetailPage({ params, searchParams }: { para
   const longDate = formatDateL(b.startsAt, locale, { weekday: "long" });
   const timeRange = formatTimeRangeL(b.startsAt, b.endsAt, locale);
   const persons = personsSuffix(b, t);
+
+  const refundPayment = b.paymentStatus === "REFUNDED" ? undefined : b.payments.find((p) => p.status === "PAID");
 
   return (
     <div>
@@ -115,7 +117,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
         <>
           <SectionTitle>{t("bookings.detail.attempts")}</SectionTitle>
           <Card className="animate-rise divide-y divide-line overflow-hidden">
-            {b.payments.map((p) => <Row key={p.id} k={`${providerLabel(p.provider)} · ${formatDateTimeL(p.createdAt, locale)}`} v={<span className="font-mono text-xs break-all">{p.status} · {p.providerRef}</span>} />)}
+            {b.payments.map((p) => <Row key={p.id} k={`${providerLabel(p.provider)} · ${formatDateTimeL(p.createdAt, locale)}`} v={<Link href={`/admin/bookings/payments/${p.id}`} className="underline underline-offset-2">{t(`adm1.bk.pay.status.${p.status}`)}{p.refundedCents && p.status === "PAID" ? ` · ${t("club.refund.partly")}` : ""}</Link>} />)}
           </Card>
         </>
       ) : null}
@@ -127,6 +129,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
             {isAdmin && b.status === "PENDING" ? <DecideButtons bookingId={b.id} /> : null}
             {isAdmin && b.totalCents > 0 && (b.status === "PENDING" || b.status === "CONFIRMED") && b.paymentStatus !== "REFUNDED" ? <PaidToggle bookingId={b.id} paid={b.paymentStatus === "PAID"} /> : null}
             {isAdmin && b.status === "CANCELLED" && b.paymentStatus === "PAID" ? <RefundedButton bookingId={b.id} /> : null}
+            {isAdmin && refundPayment ? <LinkButton href={`/admin/bookings/payments/${refundPayment.id}`} variant={b.status === "CANCELLED" ? "primary" : "secondary"}><Undo2 className="h-4 w-4" /> {t("club.refund.title")}</LinkButton> : null}
             {canCancel ? <CancelBookingButton bookingId={b.id} locale={locale} /> : null}
           </div>
           {!isAdmin && active && !canCancel ? <p className="text-xs text-ink-3 mt-2">{t("bookings.err.cancelDeadline", { hours: settings.cancellationHours })}</p> : null}

@@ -68,7 +68,7 @@ export async function settlePayment(paymentId: string, reported: { amountCents?:
     const prev = paymentReviewFromDetails(p.detailsJson);
     if (prev?.kind === "AMOUNT_MISMATCH" && prev.note === note) return "MISMATCH";
     const marked = await db.payment.updateMany({
-      where: { id: p.id, status: { not: "PAID" }, detailsJson: p.detailsJson },
+      where: { id: p.id, status: { notIn: ["PAID", "REFUNDED"] }, detailsJson: p.detailsJson },
       data: { detailsJson: paymentDetailsJson(details, { kind: "AMOUNT_MISMATCH", note }) },
     });
     if (marked.count) {
@@ -83,7 +83,7 @@ export async function settlePayment(paymentId: string, reported: { amountCents?:
   type FeeEffect = { kind: "paid" | "note"; note?: string } | null;
   const result = await db.$transaction(async (tx) => {
     // Bedingtes Update: nur der erste Aufruf (Webhook oder Rücksprung) verbucht.
-    const res = await tx.payment.updateMany({ where: { id: p.id, status: { not: "PAID" } }, data: { status: "PAID", detailsJson: JSON.stringify(details ?? null) } });
+    const res = await tx.payment.updateMany({ where: { id: p.id, status: { notIn: ["PAID", "REFUNDED"] } }, data: { status: "PAID", paidAt: now, detailsJson: JSON.stringify(details ?? null) } });
     if (res.count === 0) return { settled: false as const, lateBooking: false, fee: null as FeeEffect };
 
     let lateBooking = false;
@@ -209,7 +209,7 @@ export type RefreshResult = { status: "PAID" | "PENDING" | "FAILED"; error?: str
 export async function refreshPaymentStatus(paymentId: string): Promise<RefreshResult> {
   const p = await db.payment.findUnique({ where: { id: paymentId }, include: paymentInclude });
   if (!p) return { status: "PENDING" };
-  if (p.status === "PAID") return { status: "PAID" };
+  if (p.status === "PAID" || p.status === "REFUNDED") return { status: "PAID" };
   const tenantId = paymentTenantId(p);
   if (!tenantId) return { status: "PENDING" };
   const provider = await getActiveProvider(tenantId, p.provider);

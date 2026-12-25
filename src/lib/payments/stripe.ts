@@ -1,5 +1,5 @@
 import Stripe from "stripe";
-import { PaymentError, type CheckoutInput, type PaymentProvider, type StatusResult } from "./types";
+import { asLookupError, PaymentError, REFUND_TIMEOUT_MS, RefundRejectedError, type CheckoutInput, type PaymentProvider, type RefundInput, type StatusResult } from "./types";
 
 export type StripeCredentials = { secretKey: string; webhookSecret?: string };
 
@@ -31,6 +31,35 @@ export class StripeProvider implements PaymentProvider {
     if (s.payment_status === "paid") return { status: "PAID", ...amount, details: { paymentIntent: s.payment_intent } };
     if (s.status === "expired") return { status: "FAILED", ...amount };
     return { status: "PENDING", ...amount };
+  }
+
+  async refund(input: RefundInput) {
+    const intent = await this.paymentIntentOf(input);
+    let r: Stripe.Refund;
+    try {
+      r = await this.client.refunds.create({ payment_intent: intent, amount: input.amountCents }, { idempotencyKey: input.idempotencyKey, timeout: REFUND_TIMEOUT_MS });
+    } catch (e) {
+      // Keine Verbindung, Fehler bei Stripe oder 409 (erster Versuch läuft noch): unklar. Alles andere ist eine klare Ablehnung.
+      if (e instanceof Stripe.errors.StripeError && e.statusCode !== 409 && !(e instanceof Stripe.errors.StripeConnectionError) && !(e instanceof Stripe.errors.StripeAPIError)) throw new RefundRejectedError(`Stripe: ${e.message}`, { code: e.code });
+      throw e;
+    }
+    if (r.status === "failed" || r.status === "canceled") throw new RefundRejectedError(`Stripe: ${r.failure_reason ?? r.status}`);
+    if (r.status === "requires_action") throw new PaymentError("Stripe: Die Rückerstattung braucht eine Bestätigung im Stripe-Dashboard.");
+    return { ref: r.id };
+  }
+
+  /** Vor dem eigentlichen Auftrag: Fehler hier heissen, dass sicher kein Geld bewegt wurde. */
+  private async paymentIntentOf(input: RefundInput): Promise<string> {
+    const stored = (input.details as { paymentIntent?: unknown } | null)?.paymentIntent;
+    if (typeof stored === "string") return stored;
+    try {
+      const s = await this.client.checkout.sessions.retrieve(input.providerRef);
+      const id = typeof s.payment_intent === "string" ? s.payment_intent : s.payment_intent?.id;
+      if (id) return id;
+    } catch (e) {
+      throw e instanceof Stripe.errors.StripeInvalidRequestError ? new RefundRejectedError(`Stripe: ${e.message}`) : asLookupError(e);
+    }
+    throw new RefundRejectedError("Stripe: Zahlung nicht gefunden");
   }
 
   /** Webhook-Signatur prüfen und Session-ID bei erfolgreicher Zahlung zurückgeben. */

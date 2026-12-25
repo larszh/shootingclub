@@ -185,6 +185,7 @@ Registry in `src/lib/modules.ts`. Jedes Modul ist pro Tenant ein-/ausschaltbar (
 - Pro Tenant: buchbare Dauern mit Preis (z.B. 30/60/90 Min.), Startraster, Öffnungszeiten je Wochentag, Vorlauf, Vorausbuchung, Stornofrist, Rabatt für spontane Buchungen.
 - Freigabe durch Admin oder Sofortbuchung; Zahlung per Rechnung (automatische Nummer, Schweizer QR-Rechnung bei hinterlegter IBAN) und/oder Online-Zahlung.
 - Zahlungsanbieter pro Tenant mit eigenem Konto: **Payrexx** (TWINT, PostFinance, Karte; Gateway + Webhook), Stripe (Checkout + Webhook), Worldline Saferpay (Payment Page) und SumUp (Hosted Checkout). Gemeinsame Schicht für Reservationen und Beiträge in `src/lib/payments`. Zugangsdaten werden mit AES-256-GCM verschlüsselt gespeichert (`src/lib/crypto.ts`).
+- **Rückerstattung** (`/admin/bookings/payments/[id]`, `src/lib/payments/refund.ts`): ganz oder teilweise über alle vier Anbieter. Jeder Auftrag wird zuerst als `PaymentRefund` (PENDING) festgehalten; antwortet der Anbieter nicht klar, bleibt er offen, bis jemand den Ausgang bestätigt, und sperrt weitere Aufträge. So geht das Geld nie zweimal zurück. Vor dem Einsatz mit einer kleinen echten Zahlung testen.
 - Mitglieder sehen Verfügbarkeit live, buchen in vier Schritten, stornieren innerhalb der Frist. Admins geben frei, markieren Rechnungen als bezahlt, verwalten Erstattungen.
 - Nicht abgeschlossene Online-Zahlungen geben den Slot nach 30 Minuten automatisch wieder frei.
 

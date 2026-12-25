@@ -537,25 +537,48 @@ model BookingSeries {
 }
 
 model Payment {
-  id           String   @id @default(cuid())
-  bookingId    String? // Reservation
-  feeInvoiceId String? // Mitgliederbeitrag / Ersatzabgabe online bezahlt
-  tenantId     String? // für Zahlungen ohne Reservation
-  provider     String // STRIPE | WORLDLINE | SUMUP
-  providerRef  String // Checkout-Session / Token / Checkout-ID
-  status       String   @default("PENDING") // PENDING | PAID | FAILED | REFUNDED
-  amountCents  Int
-  currency     String
-  detailsJson  String?  @db.Text
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id            String    @id @default(cuid())
+  bookingId     String? // Reservation
+  feeInvoiceId  String? // Mitgliederbeitrag / Ersatzabgabe online bezahlt
+  tenantId      String? // für Zahlungen ohne Reservation
+  provider      String // STRIPE | WORLDLINE | SUMUP
+  providerRef   String // Checkout-Session / Token / Checkout-ID
+  status        String    @default("PENDING") // PENDING | PAID | FAILED | REFUNDED
+  amountCents   Int
+  currency      String
+  detailsJson   String?   @db.Text
+  paidAt        DateTime? // als bezahlt verbucht (Zahlungsdatum der Buchhaltung)
+  refundedCents Int       @default(0) // Summe der erledigten Rückerstattungen
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
-  booking    Booking?    @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  feeInvoice FeeInvoice? @relation(fields: [feeInvoiceId], references: [id], onDelete: Cascade)
+  booking    Booking?        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  feeInvoice FeeInvoice?     @relation(fields: [feeInvoiceId], references: [id], onDelete: Cascade)
+  refunds    PaymentRefund[]
 
   @@index([feeInvoiceId])
   @@index([bookingId])
   @@index([providerRef])
+}
+
+// Rückerstattung einer Online-Zahlung beim Anbieter, ganz oder teilweise
+model PaymentRefund {
+  id            String    @id @default(cuid())
+  paymentId     String
+  amountCents   Int
+  currency      String
+  status        String    @default("PENDING") // PENDING (Antwort des Anbieters unklar) | DONE | FAILED
+  reason        String?
+  providerRef   String? // Kennung der Erstattung beim Anbieter
+  error         String?   @db.Text
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  doneAt        DateTime?
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
 }
 
 model PaymentProviderConfig {

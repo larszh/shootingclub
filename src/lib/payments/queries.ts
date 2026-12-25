@@ -17,7 +17,9 @@ export type TenantPaymentRow = {
   updatedAt: Date;
   title: string;
   memberName: string | null;
-  href: string | null;
+  href: string;
+  /** Schon zurückerstattet (ganz oder teilweise) */
+  refundedCents: number;
   /** Prüfhinweis (Rückerstattung prüfen / Betrag weicht ab), sonst null. */
   review: { label: string; tone: "warn" | "accent" } | null;
 };
@@ -55,7 +57,8 @@ export async function listTenantPayments(tenantId: string, opts?: { kind?: Tenan
       updatedAt: p.updatedAt,
       title: fee ? `${feeInvoiceTitle(fee, `Mitgliederbeitrag ${fee.year}`)} · ${fee.number}` : b ? `Reservation ${b.resource.name}` : "Zahlung",
       memberName: fee ? fee.memberName : b ? b.user?.name ?? "Gast" : null,
-      href: fee ? `/billing/invoices/${fee.id}/print` : b ? `/bookings/${b.id}` : null,
+      href: `/admin/bookings/payments/${p.id}`,
+      refundedCents: p.refundedCents,
       review: paymentReviewBadge(p),
     };
   });
