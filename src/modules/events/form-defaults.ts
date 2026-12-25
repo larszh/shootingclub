@@ -4,13 +4,13 @@ import type { EventFormDefaults } from "./ui/event-form";
 
 type EventRow = {
   id: string; title: string; kind: string; startsAt: Date; endsAt: Date | null; allDay: boolean; location: string | null;
-  description: string | null; rsvpEnabled: boolean; publicSignup: boolean; capacity: number | null; rsvpDeadline: Date | null;
+  description: string | null; rsvpEnabled: boolean; publicSignup: boolean; capacity: number | null; rsvpDeadline: Date | null; guestPriceCents: number | null;
 };
 
 export function blankEventDefaults(): EventFormDefaults {
   return {
     title: "", kind: "TRAINING", date: todayZurich(), allDay: false, timeFrom: "18:30", timeTo: "20:30", endDate: "",
-    location: "", description: "", rsvpEnabled: true, publicSignup: false, capacity: "", deadlineDate: "", deadlineTime: "",
+    location: "", description: "", rsvpEnabled: true, publicSignup: false, capacity: "", guestPrice: "", deadlineDate: "", deadlineTime: "",
   };
 }
 
@@ -34,6 +34,7 @@ export function eventToDefaults(e: EventRow, opts: { keepId: boolean; shiftDays?
     rsvpEnabled: e.rsvpEnabled,
     publicSignup: e.publicSignup,
     capacity: e.capacity ? String(e.capacity) : "",
+    guestPrice: e.guestPriceCents ? (e.guestPriceCents / 100).toFixed(2) : "",
     deadlineDate: deadline ? addDays(deadline.dateStr, shift) : "",
     deadlineTime: deadline ? deadline.timeStr : "",
   };

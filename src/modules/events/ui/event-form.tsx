@@ -27,6 +27,7 @@ export type EventFormDefaults = {
   rsvpEnabled: boolean;
   publicSignup: boolean;
   capacity: string;
+  guestPrice: string;
   deadlineDate: string;
   deadlineTime: string;
 };
@@ -160,6 +161,9 @@ export function EventForm({ initial, mode, writing }: { initial: EventFormDefaul
             <Toggle name="publicSignup" checked={publicSignup} onChange={setPublicSignup} title={t("club.guest.form.title")} text={t("club.guest.form.text")} />
             <Field label={t("money.events.form.capacity")} hint={t("money.events.form.capacityHint")} error={fe.capacity}>
               <Input name="capacity" type="number" inputMode="numeric" min={1} max={10000} defaultValue={initial.capacity} placeholder={t("money.events.form.capacityPh")} />
+            </Field>
+            <Field label={t("club.gpay.form.price")} hint={t("club.gpay.form.hint")} error={fe.guestPrice}>
+              <Input name="guestPrice" inputMode="decimal" maxLength={12} defaultValue={initial.guestPrice} placeholder={t("club.gpay.form.ph")} />
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label={t("money.events.form.deadline")} error={fe.deadlineDate}><Input name="deadlineDate" type="date" defaultValue={initial.deadlineDate} max={date ? (allDay ? addDays(date, -1) : date) : undefined} /></Field>

@@ -2,11 +2,11 @@
  * Reine Regeln der Online-Zahlung (ohne DB, getestet in logic.test.ts).
  *
  * Wichtig: Munition (AmmoOrder) ist nie online bezahlbar (AGB der Zahlungsanbieter verbieten
- * Munitions- und Waffenverkäufe). Online bezahlbar sind nur Reservationen und Rechnungen aus
- * FeeInvoice (Mitgliederbeiträge, Ersatzabgabe, Schützenstube und weitere Vereinsrechnungen).
+ * Munitions- und Waffenverkäufe). Online bezahlbar sind nur Reservationen, Rechnungen aus FeeInvoice
+ * (Mitgliederbeiträge, Ersatzabgabe, Schützenstube und weitere Vereinsrechnungen) und Anlässe ohne Konto.
  */
 
-export const ONLINE_PAYABLE_KINDS = ["BOOKING", "FEE_INVOICE"] as const;
+export const ONLINE_PAYABLE_KINDS = ["BOOKING", "FEE_INVOICE", "EVENT_GUEST"] as const;
 export type OnlinePayableKind = (typeof ONLINE_PAYABLE_KINDS)[number];
 
 export class NotOnlinePayableError extends Error {
@@ -20,7 +20,7 @@ export function isOnlinePayableKind(kind: unknown): kind is OnlinePayableKind {
   return typeof kind === "string" && (ONLINE_PAYABLE_KINDS as readonly string[]).includes(kind);
 }
 
-/** Wirft für alles ausser Reservation und Beitragsrechnung – insbesondere für Munition. */
+/** Wirft für alles ausser Reservation, Beitragsrechnung und Anlass – insbesondere für Munition. */
 export function assertOnlinePayable(kind: string): asserts kind is OnlinePayableKind {
   if (!isOnlinePayableKind(kind)) throw new NotOnlinePayableError(kind);
 }

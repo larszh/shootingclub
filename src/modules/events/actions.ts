@@ -18,6 +18,7 @@ import { purgeContentTranslations } from "@/modules/ai/content/service";
 import { freeSeats, relevantChange } from "./public";
 import { promoteWaitlist } from "./waitlist-service";
 import { countSeats, lockEvent, mailEventGuests, newPublicToken } from "./public-service";
+import { eventsHaveGuestMoney } from "./guest-payment-service";
 import { longDateL, whenLabelL } from "./ui/i18n";
 
 function revalidateEvents(eventId?: string) {
@@ -69,6 +70,7 @@ export async function saveEventAction(_prev: ActionResult | null, formData: Form
     rsvpEnabled: formData.get("rsvpEnabled") === "on",
     publicSignup: formData.get("publicSignup") === "on",
     capacity: str(formData, "capacity"),
+    guestPrice: str(formData, "guestPrice"),
     deadlineDate: str(formData, "deadlineDate"),
     deadlineTime: str(formData, "deadlineTime"),
     repeat: str(formData, "repeat") || "NONE",
@@ -92,6 +94,7 @@ export async function saveEventAction(_prev: ActionResult | null, formData: Form
     rsvpEnabled: input.rsvpEnabled,
     capacity: input.rsvpEnabled ? (input.capacity ?? null) : null,
     publicSignup: input.rsvpEnabled && input.publicSignup,
+    guestPriceCents: input.rsvpEnabled ? input.guestPrice : null,
   };
   // Jeder Termin bekommt einen eigenen Link, auch bei Serien
   const token = () => (base.publicSignup ? { publicToken: newPublicToken() } : {});
@@ -201,6 +204,7 @@ export async function deleteEventAction(eventId: string): Promise<ActionResult> 
   if (!ctx) return fail("Keine Berechtigung.");
   const event = await db.event.findFirst({ where: { id: String(eventId), tenantId: ctx.tenant.id }, select: { id: true, startsAt: true, isCancelled: true } });
   if (!event) return fail("Anlass nicht gefunden.");
+  if (await eventsHaveGuestMoney([event.id])) return fail(getT(await getRequestLocale())("club.gpay.err.delete"));
   // Personen ohne Konto sehen sonst nirgends, dass der Anlass nicht mehr stattfindet (vor dem Löschen, danach fehlt die Adresse)
   if (!event.isCancelled && event.startsAt.getTime() > Date.now()) await mailEventGuests(event.id, "cancelled");
   await db.event.deleteMany({ where: { id: event.id, tenantId: ctx.tenant.id } });

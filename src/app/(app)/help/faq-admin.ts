@@ -1771,6 +1771,70 @@ export const ADMIN_FAQ: FaqSource[] = [
     },
   },
   {
+    id: "anlass-bezahlen",
+    audience: "admin",
+    de: {
+      q: "Können Leute ohne Konto einen Anlass bezahlen?",
+      keywords: "Anlass Preis kostet bezahlen Startgeld Schnuppertag Kurs Gäste ohne Konto online bar Twint Rückzahlung zurückerstatten",
+      a: [
+        { p: "Ja. Trage beim Anlass unter [Anlässe verwalten](/admin/events) einen Preis pro Person ein. Er gilt für Anmeldungen ohne Konto." },
+        {
+          ul: [
+            "**Online:** Ist ein [Zahlungsanbieter](/admin/bookings/payments) eingerichtet, sehen Angemeldete auf ihrer persönlichen Seite einen Knopf zum Bezahlen. Der Platz ist auch ohne Zahlung reserviert.",
+            "**Bar:** Auf der Seite des Anlasses tippst du bei der Person auf «Bar bezahlt».",
+            "**Zurück:** Meldet sich jemand ab oder sagst du den Anlass ab, steht die Person unter «Noch zurückzuzahlen». Online Bezahltes gibst du dort mit einem Klick zurück, das dürfen nur Administratoren.",
+          ],
+        },
+        { p: "Munition gehört nicht in den Preis, sie darf nicht online bezahlt werden. In der Buchhaltung landet das Geld auf dem Konto «Anlässe». Ein Anlass, für den schon bezahlt wurde, lässt sich nur absagen, nicht löschen." },
+      ],
+    },
+    fr: {
+      q: "Les personnes sans compte peuvent-elles payer une manifestation ?",
+      keywords: "manifestation prix payer finance d’inscription journée découverte cours invités sans compte en ligne comptant Twint remboursement",
+      a: [
+        { p: "Oui. Indique un prix par personne dans la manifestation, sous [Gérer les manifestations](/admin/events). Il vaut pour les inscriptions sans compte." },
+        {
+          ul: [
+            "**En ligne :** si un [prestataire de paiement](/admin/bookings/payments) est configuré, les personnes inscrites voient un bouton de paiement sur leur page personnelle. La place est réservée même sans paiement.",
+            "**Au comptant :** sur la page de la manifestation, touche « Payé au comptant » à côté de la personne.",
+            "**Remboursement :** si quelqu’un se désinscrit ou si tu annules la manifestation, la personne apparaît sous « Encore à rembourser ». Tu y rembourses en un clic ce qui a été payé en ligne ; seuls les administrateurs peuvent le faire.",
+          ],
+        },
+        { p: "Les munitions ne doivent pas être comprises dans le prix, elles ne peuvent pas être payées en ligne. Dans la comptabilité, l’argent va sur le compte « Manifestations ». Une manifestation déjà payée par quelqu’un peut être annulée, mais pas supprimée." },
+      ],
+    },
+    it: {
+      q: "Le persone senza account possono pagare un evento?",
+      keywords: "evento prezzo pagare quota giornata di prova corso ospiti senza account online contanti Twint rimborso",
+      a: [
+        { p: "Sì. Inserisci un prezzo a persona nell’evento, in [Gestire gli eventi](/admin/events). Vale per le iscrizioni senza account." },
+        {
+          ul: [
+            "**Online:** se è configurato un [fornitore di pagamento](/admin/bookings/payments), gli iscritti vedono un pulsante per pagare nella loro pagina personale. Il posto è riservato anche senza pagamento.",
+            "**In contanti:** nella pagina dell’evento tocca «Pagato in contanti» accanto alla persona.",
+            "**Rimborso:** se qualcuno disdice o annulli l’evento, la persona compare in «Ancora da rimborsare». Lì restituisci con un clic quanto pagato online; possono farlo solo gli amministratori.",
+          ],
+        },
+        { p: "Le munizioni non vanno incluse nel prezzo, non si possono pagare online. In contabilità il denaro va sul conto «Eventi». Un evento per cui qualcuno ha già pagato si può annullare, ma non eliminare." },
+      ],
+    },
+    en: {
+      q: "Can people without an account pay for an event?",
+      keywords: "event price pay entry fee taster day course guests without account online cash Twint refund",
+      a: [
+        { p: "Yes. Enter a price per person in the event under [Manage events](/admin/events). It applies to sign-ups without an account." },
+        {
+          ul: [
+            "**Online:** if a [payment provider](/admin/bookings/payments) is set up, people see a button to pay on their personal page. The place is reserved even without payment.",
+            "**Cash:** on the event page, tap “Paid in cash” next to the person.",
+            "**Refunds:** if someone cancels or you cancel the event, the person shows up under “Still to be paid back”. There you refund online payments with one click; only administrators can do that.",
+          ],
+        },
+        { p: "Do not include ammunition in the price, it must not be paid online. In the accounts the money goes to “Events”. An event someone has already paid for can be cancelled but not deleted." },
+      ],
+    },
+  },
+  {
     id: "umfrage-erstellen",
     audience: "admin",
     de: {

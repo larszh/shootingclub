@@ -8,6 +8,8 @@ import { MAX_PUBLIC_PERSONS, canCancelGuest, freeSeats, publicEventState, public
 import { countSeats, findGuest } from "@/modules/events/public-service";
 import { guestKey, waitlistPosition } from "@/modules/events/waitlist";
 import { loadWaitlist } from "@/modules/events/waitlist-service";
+import { getEventProviderKey, getGuestBalance, refreshGuestPayment } from "@/modules/events/guest-payment-service";
+import { GuestPaymentCard } from "@/modules/events/ui/guest-payment-card";
 import { CancelGuestButton } from "@/modules/events/ui/guest-buttons";
 import { GuestEditForm } from "@/modules/events/ui/guest-form";
 import { PublicEventCard, PublicShell } from "@/modules/events/ui/public-shell";
@@ -19,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** Eigene Anmeldung ohne Konto: ansehen, ändern, abmelden. Zugang nur über den persönlichen Link. */
-export default async function GuestPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string }> }) {
+export default async function GuestPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string; pay?: string }> }) {
   const [{ token }, sp, locale] = await Promise.all([params, searchParams, getRequestLocale()]);
   const t = getT(locale);
   const g = await findGuest(token);
@@ -35,6 +37,9 @@ export default async function GuestPage({ params, searchParams }: { params: Prom
     );
   }
   const e = g.event;
+  const back = sp.pay === "done" || sp.pay === "cancelled" ? sp.pay : null;
+  const payState = back === "done" ? await refreshGuestPayment(g.id) : null;
+  const balance = await getGuestBalance(g.id);
   const now = nowDate();
   const waiting = g.status === "WAITING";
   const active = g.status === "CONFIRMED" || waiting;
@@ -60,6 +65,7 @@ export default async function GuestPage({ params, searchParams }: { params: Prom
         </div>
       </Card>
       <PublicEventCard event={e} title={e.title} description={e.description} icsHref={active && !waiting && !e.isCancelled && e.publicToken ? `/e/${e.publicToken}/ics` : null} locale={locale} />
+      {balance ? <GuestPaymentCard guest={g} balance={balance} providerKey={balance.openCents ? await getEventProviderKey(e.tenantId) : null} state={payState} back={back} locale={locale} /> : null}
       {active && canCancelGuest(e, now) ? (
         <>
           <SectionTitle>{t("club.guest.change")}</SectionTitle>

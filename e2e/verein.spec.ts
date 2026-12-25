@@ -56,6 +56,48 @@ test("Anlass ohne Konto @handy: anmelden, ändern, abmelden, ausgebucht", async 
   await expect(guest.locator("main")).toContainText("Noch 2 Plätze frei.");
 });
 
+test("Anlass mit Preis ohne Konto: offen, bar bezahlt, abgesagt, bar zurück", async ({ page, browser }) => {
+  await login(page, ADMIN);
+  await page.goto("/admin/events/new");
+  await page.locator("input[name=title]").fill(`E2E Kurs ${Date.now()}`);
+  await page.locator("input[name=date]").fill(inDays(22));
+  await page.getByRole("checkbox", { name: /Auch ohne Konto anmelden/ }).check();
+  await page.getByLabel("Preis pro Person ohne Konto").fill("12.50");
+  await page.locator("main form button[type=submit]").first().click();
+  await expect(page).toHaveURL(/\/events\/[a-z0-9]{20,}(\?|$)/);
+  const eventUrl = page.url().split("?")[0]!;
+  const link = (await page.locator("main a[href*='/e/']").first().getAttribute("href"))!;
+
+  const guest = await (await browser.newContext({ locale: "de-CH", serviceWorkers: "block" })).newPage();
+  await guest.goto(link);
+  await expect(guest.locator("main")).toContainText(/CHF\s12\.50 pro Person/);
+  await guest.getByLabel("Vorname und Name").fill("Bruno Bar");
+  await guest.getByLabel("E-Mail").fill(`e2e-p-${Date.now()}@example.ch`);
+  await guest.getByLabel("Anzahl Personen").selectOption("2");
+  await guest.getByRole("button", { name: "Anmelden", exact: true }).click();
+  await expect(guest.locator("main")).toContainText(/Offen.*CHF\s25\.00/s);
+
+  await page.goto(eventUrl);
+  await page.getByRole("button", { name: "Bruno Bar: bar bezahlt" }).click();
+  await confirm(page, "Bar bezahlt");
+  await expect(page.locator("main")).toContainText(/Bezahlt CHF\s25\.00 von CHF\s25\.00/);
+  await guest.reload();
+  await expect(guest.locator("main")).toContainText(/CHF\s25\.00 bezahlt, danke!/);
+
+  // Mit Zahlungen lässt sich der Anlass nur absagen; danach steht, was zurückgeht
+  await page.goto(eventUrl);
+  await page.getByRole("button", { name: "Löschen", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /löschen/i }).click();
+  await expect(page.getByText("Sage ihn stattdessen ab.").first()).toBeVisible();
+  await page.goto(eventUrl);
+  await page.getByRole("button", { name: "Absagen", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /absagen/i }).click();
+  await expect(page.getByText("Noch zurückzuzahlen")).toBeVisible();
+  await page.getByRole("button", { name: "Bruno Bar: bar zurückgegeben" }).click();
+  await confirm(page, "Bar zurückgegeben");
+  await expect(page.getByText("Noch zurückzuzahlen")).toHaveCount(0);
+});
+
 test("Anonyme Umfrage: Mitglied stimmt ab, Vorstand sieht keine Namen", async ({ page, browser }) => {
   const title = `E2E Umfrage ${Date.now()}`;
   await login(page, ADMIN);

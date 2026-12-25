@@ -14,14 +14,14 @@ import { isKioskReleasedNote } from "@/modules/kiosk/logic";
 import type { CheckoutInput, PaymentProvider, StatusResult } from "./types";
 
 /**
- * Verbuchen von Online-Zahlungen (Reservationen und Beitragsrechnungen).
+ * Verbuchen von Online-Zahlungen (Reservationen, Beitragsrechnungen und Anlässe ohne Konto).
  * Grundsätze:
  * - Status kommt immer vom Anbieter selbst (API-Abfrage oder signierter Webhook).
  * - Betrag und Währung müssen exakt passen, sonst bleibt die Zahlung offen.
  * - Idempotent: eine Zahlung wird genau einmal als bezahlt verbucht (bedingtes Update).
  */
 
-export type PaymentTarget = { kind: "BOOKING"; bookingId: string } | { kind: "FEE_INVOICE"; feeInvoiceId: string };
+export type PaymentTarget = { kind: "BOOKING"; bookingId: string } | { kind: "FEE_INVOICE"; feeInvoiceId: string } | { kind: "EVENT_GUEST"; eventGuestId: string };
 
 /** Checkout beim Anbieter anlegen und die Daten für den Payment-Datensatz liefern. */
 export async function beginCheckout(provider: PaymentProvider, target: PaymentTarget, input: CheckoutInput) {
@@ -33,6 +33,7 @@ export async function beginCheckout(provider: PaymentProvider, target: PaymentTa
     tenantId: input.tenantId,
     bookingId: target.kind === "BOOKING" ? target.bookingId : null,
     feeInvoiceId: target.kind === "FEE_INVOICE" ? target.feeInvoiceId : null,
+    eventGuestId: target.kind === "EVENT_GUEST" ? target.eventGuestId : null,
     provider: provider.key,
     providerRef: result.providerRef.slice(0, 191),
     status: "PENDING",
@@ -81,11 +82,15 @@ export async function settlePayment(paymentId: string, reported: { amountCents?:
 
   const now = new Date();
   const label = providerLabel(p.provider);
+  // Dynamischer Import: Dieses Modul startet selbst Zahlungen und importiert settle.
+  const events = p.eventGuestId ? await import("@/modules/events/guest-payment-service") : null;
   type FeeEffect = { kind: "paid" | "part" | "note"; note?: string } | null;
   const result = await db.$transaction(async (tx) => {
+    // Anmeldung vor der Zahlung sperren (überall gleiche Reihenfolge, sonst Verklemmung bei zwei Zahlungen im selben Moment).
+    if (events && p.eventGuestId) await events.lockGuestBalance(tx, p.eventGuestId);
     // Bedingtes Update: nur der erste Aufruf (Webhook oder Rücksprung) verbucht.
     const res = await tx.payment.updateMany({ where: { id: p.id, status: { notIn: ["PAID", "REFUNDED"] } }, data: { status: "PAID", paidAt: now, detailsJson: JSON.stringify(details ?? null) } });
-    if (res.count === 0) return { settled: false as const, lateBooking: false, fee: null as FeeEffect };
+    if (res.count === 0) return { settled: false as const, lateBooking: false, guestSurplus: false, fee: null as FeeEffect };
 
     let lateBooking = false;
     let review: PaymentReview | null = null;
@@ -132,9 +137,16 @@ export async function settlePayment(paymentId: string, reported: { amountCents?:
         }
       }
     }
+    // Anlass: Während der Bezahlung abgemeldet, bar bezahlt, doppelt bezahlt oder weniger Personen
+    let guestSurplus = false;
+    if (events && p.eventGuestId) {
+      const cur = await events.lockGuestBalance(tx, p.eventGuestId);
+      guestSurplus = !!cur && cur.balance.surplusCents > 0;
+      if (guestSurplus) review = { kind: "REFUND", note: `Mehr bezahlt als geschuldet (${formatMoney(cur!.balance.surplusCents, p.currency)}): Rückerstattung prüfen.` };
+    }
     // Rückerstattungsfälle an der Zahlung selbst markieren (Admin-Zahlungslisten, Rücksprungseite).
     if (review) await tx.payment.update({ where: { id: p.id }, data: { detailsJson: paymentDetailsJson(details, review) } });
-    return { settled: true as const, lateBooking, fee };
+    return { settled: true as const, lateBooking, guestSurplus, fee };
   });
 
   if (!result.settled) return "ALREADY_PAID";
@@ -146,6 +158,15 @@ export async function settlePayment(paymentId: string, reported: { amountCents?:
     void import("@/modules/bookings/payment-flow")
       .then((m) => m.notifyBookingPaid(bookingId))
       .catch((e) => console.error("Zahlungsbestätigung Reservation fehlgeschlagen:", (e as Error).message));
+  }
+
+  if (events && p.eventGuestId) {
+    const guestId = p.eventGuestId;
+    await audit({ tenantId, actorId: null, actorName: `Online-Zahlung (${label})`, action: "event.guest.paid_online", entity: "EventGuest", entityId: guestId, detail: formatMoney(p.amountCents, p.currency) });
+    if (result.guestSurplus) void events.notifyGuestSurplus(guestId);
+    void import("@/modules/events/public-service")
+      .then((m) => m.mailGuest(guestId, "paid", { dedupeKey: `event-guest-paid:${p.id}`, amountCents: p.amountCents }))
+      .catch((e) => console.error("Zahlungsbestätigung Anlass fehlgeschlagen:", (e as Error).message));
   }
 
   if (p.feeInvoice && result.fee) {

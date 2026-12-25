@@ -12,7 +12,7 @@ export async function generateMetadata() {
   return { title: getT(await getRequestLocale())("adm1.bk.providers") };
 }
 
-const KINDS = ["all", "BOOKING", "FEE"] as const;
+const KINDS = ["all", "BOOKING", "FEE", "EVENT"] as const;
 type KindFilter = (typeof KINDS)[number];
 
 export default async function PaymentProvidersPage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
@@ -48,6 +48,7 @@ export default async function PaymentProvidersPage({ searchParams }: { searchPar
           { value: "all", href: "/admin/bookings/payments", label: t("adm1.common.all") },
           { value: "BOOKING", href: "/admin/bookings/payments?kind=BOOKING", label: t("adm1.bk.title") },
           { value: "FEE", href: "/admin/bookings/payments?kind=FEE", label: t("adm1.bk.invoices") },
+          ...(ctx.hasModule("events") ? [{ value: "EVENT", href: "/admin/bookings/payments?kind=EVENT", label: t("money.events.title") }] : []),
         ]}
       />
       <TenantPaymentsTable rows={payments} locale={locale} />

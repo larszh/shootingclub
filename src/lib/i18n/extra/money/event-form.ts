@@ -62,6 +62,7 @@ const rows: Record<string, Row> = {
   "money.events.err.titleTooLong": ["Titel ist zu lang.", "Le titre est trop long.", "Il titolo è troppo lungo.", "The title is too long."],
   "money.events.err.dateMissing": ["Bitte ein Datum wählen.", "Merci de choisir une date.", "Scegli una data.", "Please choose a date."],
   "money.events.err.invalidTime": ["Ungültige Zeit.", "Heure invalide.", "Ora non valida.", "Invalid time."],
+  "money.events.err.guestPrice": ["Bitte einen Betrag eingeben, z.B. 20 oder 20.50.", "Merci d’indiquer un montant, p. ex. 20 ou 20.50.", "Inserisci un importo, ad es. 20 o 20.50.", "Please enter an amount, e.g. 20 or 20.50."],
   "money.events.err.invalidDate": ["Ungültiges Datum.", "Date invalide.", "Data non valida.", "Invalid date."],
   "money.events.err.locationTooLong": ["Ort ist zu lang.", "Le lieu est trop long.", "Il luogo è troppo lungo.", "The location is too long."],
   "money.events.err.descriptionTooLong": ["Beschreibung ist zu lang.", "La description est trop longue.", "La descrizione è troppo lunga.", "The description is too long."],

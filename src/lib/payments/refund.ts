@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { notify } from "@/lib/notify";
@@ -26,7 +27,8 @@ export type RefundOutcome = { ok: true } | { ok: false; code: RefundBlock | "not
 
 const inTenant = (tenantId: string) => ({ OR: [{ tenantId }, { booking: { tenantId } }, { feeInvoice: { tenantId } }] });
 
-export async function refundPayment(input: { tenantId: string; paymentId: string; amountCents: number; reason?: string | null; actor: Actor }): Promise<RefundOutcome> {
+/** `check`: Voraussetzung des Belegs, unter dessen Sperre geprüft (z.B. ist der Betrag wirklich zu viel). */
+export async function refundPayment(input: { tenantId: string; paymentId: string; amountCents: number; reason?: string | null; actor: Actor; check?: (tx: Prisma.TransactionClient) => Promise<boolean> }): Promise<RefundOutcome> {
   const { tenantId, paymentId, amountCents, actor } = input;
   const head = await db.payment.findFirst({ where: { id: paymentId, ...inTenant(tenantId) }, select: { provider: true } });
   if (!head) return { ok: false, code: "notFound" };
@@ -34,6 +36,7 @@ export async function refundPayment(input: { tenantId: string; paymentId: string
   if (!provider) return { ok: false, code: "provider" };
 
   const started = await db.$transaction(async (tx): Promise<{ block: RefundBlock } | { id: string; providerRef: string; detailsJson: string | null; currency: string }> => {
+    if (input.check && !(await input.check(tx))) return { block: "notPaid" };
     await tx.$queryRaw`SELECT id FROM \`Payment\` WHERE id = ${paymentId} FOR UPDATE`;
     const p = await tx.payment.findUniqueOrThrow({ where: { id: paymentId }, include: { refunds: { select: { status: true, amountCents: true } }, booking: { select: { paymentStatus: true } } } });
     const block = refundBlock({ status: p.status, amountCents: p.amountCents, bookingPaymentStatus: p.booking?.paymentStatus }, p.refunds, amountCents);
@@ -117,6 +120,12 @@ async function finishRefund(tenantId: string, refundId: string, actor: Actor, pr
   if (result.bookingRefunded && p.booking) {
     await recordAccountingEvent({ tenantId, kind: "refund", entity: "Booking", entityId: p.booking.id, actorId: actor.id, actorName: actor.name });
   }
+  if (p.eventGuestId) {
+    const guestId = p.eventGuestId;
+    void import("@/modules/events/public-service")
+      .then((m) => m.mailGuest(guestId, "refunded", { dedupeKey: `event-guest-refund:${refund.id}`, amountCents: refund.amountCents }))
+      .catch((e) => console.error("Mitteilung Rückerstattung:", (e as Error).message));
+  }
   const userId = p.booking?.userId ?? p.feeInvoice?.userId;
   if (userId) {
     const localeVars = (locale: string) => ({ amount: formatMoneyLocale(refund.amountCents, locale, refund.currency) });
@@ -145,6 +154,7 @@ export async function getTenantPayment(tenantId: string, paymentId: string) {
     include: {
       refunds: { orderBy: { createdAt: "desc" } },
       booking: { select: { id: true, startsAt: true, status: true, paymentStatus: true, user: { select: { name: true } }, resource: { select: { name: true } } } },
+      eventGuest: { select: { name: true, event: { select: { id: true, title: true, startsAt: true } } } },
       feeInvoice: { select: { id: true, number: true, status: true, memberName: true, categoryName: true, year: true, runId: true, membershipId: true, run: { select: { title: true } } } },
     },
   });

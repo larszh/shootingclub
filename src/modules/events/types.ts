@@ -3,6 +3,7 @@
  * Ohne DB und ohne "server-only", damit Komponenten, Routen und Seed sie nutzen können.
  */
 import { z } from "zod";
+import { parseGuestPrice } from "./guest-payment";
 import { addDays, zurichParts, zurichToUtc, APP_TZ } from "@/lib/time";
 
 export const EVENT_KINDS = ["TRAINING", "COMPETITION", "OBLIGATORY", "MEETING", "SOCIAL", "WORK", "OTHER"] as const;
@@ -135,6 +136,11 @@ export const eventFormSchema = z
     rsvpEnabled: z.boolean(),
     publicSignup: z.boolean().default(false),
     capacity: optional(z.coerce.number().int().min(1, "Mindestens 1 Platz.").max(10000)),
+    guestPrice: z.string().optional().transform((v, c) => {
+      const cents = parseGuestPrice(v);
+      if (cents === undefined) c.addIssue({ code: "custom", message: "Bitte einen Betrag eingeben, z.B. 20 oder 20.50." });
+      return cents ?? null;
+    }),
     deadlineDate: optional(z.string().regex(dateRe, "Ungültiges Datum.")),
     deadlineTime: optional(z.string().regex(timeRe, "Ungültige Zeit.")),
     repeat: z.enum(["NONE", "WEEKLY", "BIWEEKLY"]).default("NONE"),

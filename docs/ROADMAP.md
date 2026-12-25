@@ -120,6 +120,10 @@ Details im README.
 - **Familienrabatt und anteilige Beiträge** (`src/modules/billing/fee-rules.ts`): Rabatt ab der x-ten Person, Höchstbetrag pro Haushalt, Kürzung nach Monaten bei Ein- und Austritt (alles Standard aus). Offene Rechnungen lassen sich nach einem Austritt neu berechnen; bei bezahlten steht, wie viel zurückgeht.
 - **Anmelden mit Fingerabdruck oder Gesicht** (Passkeys, `src/modules/core/passkeys.ts`): einrichten unter `/me/security`, danach ohne E-Mail und Passwort anmelden. Ersetzt den Code aus der Authenticator-App, weil das Gerät die Person selbst prüft.
 
+### Welle J: Gäste bezahlen und reservieren (in Arbeit)
+- **Bezahlen bei der Anmeldung ohne Konto** (`src/modules/events/guest-payment*.ts`, umgesetzt): Preis pro Person am Anlass, online oder bar, Quittung per Mail. Abmeldung, weniger Personen oder Absage zeigen der Verwaltung, was zurückgeht. Ertrag auf eigenem Konto «Anlässe».
+- **Stand reservieren ohne Konto** und **Duell um Platz drei im Cup**: folgen.
+
 ## Nächste Wellen
 
 - **Live-Import aus elektronischen Trefferanzeigen**: Resultate während des Schiessens übernehmen (Meyton/SIUS, später Polytronic). Braucht Zugang zu den Herstellerschnittstellen und eine Anlage mit echter Hardware zum Testen; der Datei-Import deckt den Ablauf nach dem Schiessen ab.

@@ -5,8 +5,11 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { appUrl, enqueueMail, renderMail } from "@/lib/mail";
 import { getT, normalizeLocale, type Locale } from "@/lib/i18n";
+import { formatMoneyLocale } from "@/lib/i18n/core";
 import { addDays, zurichParts, zurichToUtc } from "@/lib/time";
 import { isEventsModuleEnabled } from "./queries";
+import { guestBalance } from "./guest-payment";
+import { eventCurrency, getEventProviderKey, guestMoneySelect, notifyGuestSurplus } from "./guest-payment-service";
 import { longDateL, whenLabelL } from "./ui/i18n";
 import { freeSeats, guestManagePath, isTokenLike, publicEventState, retentionCutoff, type GuestInput, type PublicEventState } from "./public";
 
@@ -20,7 +23,7 @@ const newManageToken = () => randomBytes(24).toString("base64url");
 
 const eventSelect = {
   id: true, tenantId: true, title: true, description: true, kind: true, startsAt: true, endsAt: true, allDay: true, location: true,
-  rsvpEnabled: true, capacity: true, rsvpDeadline: true, isCancelled: true, publicSignup: true, publicToken: true, updatedAt: true, createdAt: true,
+  rsvpEnabled: true, capacity: true, rsvpDeadline: true, isCancelled: true, publicSignup: true, publicToken: true, guestPriceCents: true, updatedAt: true, createdAt: true,
 } as const;
 const tenantSelect = { id: true, name: true, logoPath: true, brandColor: true, brandColor2: true, defaultLocale: true, website: true, replyToEmail: true, updatedAt: true, deletedAt: true } as const;
 
@@ -65,6 +68,7 @@ export type SignUpResult = { ok: true; guestId: string; manageToken: string; exi
  */
 export async function signUpGuest(eventId: string, input: GuestInput, opts: { locale: Locale; source: "PUBLIC" | "CLUB"; waitlist?: boolean; now?: Date }): Promise<SignUpResult> {
   const now = opts.now ?? new Date();
+  const currency = await eventCurrencyOf(eventId);
   return db.$transaction(async (tx): Promise<SignUpResult> => {
     await lockEvent(tx, eventId);
     const e = await tx.event.findUnique({ where: { id: eventId }, select: eventSelect });
@@ -81,6 +85,7 @@ export async function signUpGuest(eventId: string, input: GuestInput, opts: { lo
     const data = {
       name: input.name, phone: input.phone ?? null, persons: input.persons, note: input.note ?? null, locale: opts.locale,
       status: waiting ? "WAITING" : "CONFIRMED", waitlistedAt: waiting ? now : null, source: opts.source, cancelledAt: null, manageToken: newManageToken(),
+      unitPriceCents: e.guestPriceCents, currency,
     };
     const g = existing
       ? await tx.eventGuest.update({ where: { id: existing.id }, data })
@@ -89,10 +94,15 @@ export async function signUpGuest(eventId: string, input: GuestInput, opts: { lo
   });
 }
 
+async function eventCurrencyOf(eventId: string) {
+  const e = await db.event.findUnique({ where: { id: eventId }, select: { tenantId: true } });
+  return e ? eventCurrency(e.tenantId) : "CHF";
+}
+
 /** Anmeldung zum persönlichen Link (aus der Bestätigungsmail). */
 export const findGuest = cache(async (manageToken: string) => {
   if (!isTokenLike(manageToken)) return null;
-  const g = await db.eventGuest.findUnique({ where: { manageToken }, include: { event: { select: { ...eventSelect, tenant: { select: tenantSelect } } } } });
+  const g = await db.eventGuest.findUnique({ where: { manageToken }, include: { payments: guestMoneySelect.payments, cash: guestMoneySelect.cash, event: { select: { ...eventSelect, tenant: { select: tenantSelect } } } } });
   if (!g || g.anonymizedAt || g.event.tenant.deletedAt || !(await isEventsModuleEnabled(g.tenantId))) return null;
   return g;
 });
@@ -102,7 +112,7 @@ export type GuestView = NonNullable<Awaited<ReturnType<typeof findGuest>>>;
 export async function updateGuest(guestId: string, input: Omit<GuestInput, "email">, now: Date = new Date()): Promise<{ ok: true } | GuestFailure> {
   const found = await db.eventGuest.findUnique({ where: { id: guestId }, select: { eventId: true } });
   if (!found) return { ok: false, code: "notFound" };
-  return db.$transaction(async (tx): Promise<{ ok: true } | GuestFailure> => {
+  const res = await db.$transaction(async (tx): Promise<{ ok: true } | GuestFailure> => {
     await lockEvent(tx, found.eventId);
     const g = await tx.eventGuest.findUnique({ where: { id: guestId }, include: { event: { select: eventSelect } } });
     if (!g || g.status === "CANCELLED") return { ok: false, code: "notFound" };
@@ -115,10 +125,15 @@ export async function updateGuest(guestId: string, input: Omit<GuestInput, "emai
     await tx.eventGuest.update({ where: { id: g.id }, data: { name: input.name, phone: input.phone ?? null, persons: input.persons, note: input.note ?? null } });
     return { ok: true };
   });
+  // Weniger Personen als bezahlt
+  if (res.ok) void notifyGuestSurplus(guestId);
+  return res;
 }
 
 export async function cancelGuest(where: Prisma.EventGuestWhereInput) {
   const res = await db.eventGuest.updateMany({ where: { ...where, status: { in: ["CONFIRMED", "WAITING"] } }, data: { status: "CANCELLED", cancelledAt: new Date(), waitlistedAt: null } });
+  // Schon bezahlt: Die Verwaltung muss das Geld zurückgeben
+  if (res.count && typeof where.id === "string") void notifyGuestSurplus(where.id);
   return res.count > 0;
 }
 
@@ -126,34 +141,41 @@ export async function cancelGuest(where: Prisma.EventGuestWhereInput) {
 // Mails an Angemeldete ohne Konto
 // ---------------------------------------------------------------------------
 
-export type GuestMailKind = "confirm" | "again" | "changed" | "cancelled" | "restored" | "reminder" | "removed" | "waiting" | "promoted";
+export type GuestMailKind = "confirm" | "again" | "changed" | "cancelled" | "restored" | "reminder" | "removed" | "waiting" | "promoted" | "paid" | "refunded";
 
-/** Mail an eine angemeldete Person in ihrer Sprache. Ohne E-Mail-Adresse passiert nichts. Wirft nie. */
-export async function mailGuest(guestId: string, kind: GuestMailKind, dedupeKey?: string): Promise<boolean> {
+/** Mail an eine angemeldete Person in ihrer Sprache. Ohne E-Mail-Adresse passiert nichts. Wirft nie. `amountCents`: nur bei Zahlung und Rückzahlung. */
+export async function mailGuest(guestId: string, kind: GuestMailKind, opts: { dedupeKey?: string; amountCents?: number } = {}): Promise<boolean> {
   try {
-    const g = await db.eventGuest.findUnique({ where: { id: guestId }, include: { event: { select: eventSelect }, tenant: { select: tenantSelect } } });
+    const g = await db.eventGuest.findUnique({ where: { id: guestId }, include: { payments: guestMoneySelect.payments, cash: guestMoneySelect.cash, event: { select: eventSelect }, tenant: { select: tenantSelect } } });
     if (!g?.email || g.tenant.deletedAt) return false;
     const locale = normalizeLocale(g.locale);
     const t = getT(locale);
     const e = g.event;
-    const vars = { title: e.title, club: g.tenant.name, name: g.name, date: longDateL(e.startsAt, locale) };
+    const money = (cents: number) => formatMoneyLocale(cents, locale, g.currency);
+    const vars = { title: e.title, club: g.tenant.name, name: g.name, date: longDateL(e.startsAt, locale), amount: money(opts.amountCents ?? 0) };
+    const b = guestBalance(g, e.isCancelled);
+    const moneyLine = kind === "refunded" ? null
+      : b.surplusCents > 0 ? t("club.gpay.mail.back", { amount: money(b.surplusCents), club: g.tenant.name })
+        : b.openCents > 0 ? t((await getEventProviderKey(g.tenantId)) ? "club.gpay.mail.openOnline" : "club.gpay.mail.openOnsite", { amount: money(b.openCents) })
+          : b.dueCents > 0 && kind !== "paid" ? t("club.gpay.mail.paid", { amount: money(b.dueCents) })
+            : g.status === "WAITING" && g.unitPriceCents ? t("club.gpay.mail.waiting", { price: money(g.unitPriceCents) }) : null;
     const facts = [
       e.title,
       `${longDateL(e.startsAt, locale)}, ${whenLabelL(e, locale)}`,
       e.location,
       t(`club.guest.persons.${g.persons === 1 ? "one" : "other"}`, { n: g.persons }),
     ].filter(Boolean).join("\n");
-    const withLink = kind !== "cancelled" && kind !== "removed";
+    const withLink = kind !== "cancelled" && kind !== "removed" && g.status !== "CANCELLED";
     const { html, text } = renderMail({
       locale,
       title: t(`club.guest.mail.${kind}.title`, vars),
-      paragraphs: [`${t("mail.greeting", { name: g.name })},`, t(`club.guest.mail.${kind}.text`, vars), facts, ...(withLink ? [t("club.guest.mail.manage")] : [])],
+      paragraphs: [`${t("mail.greeting", { name: g.name })},`, t(`club.guest.mail.${kind}.text`, vars), facts, ...(moneyLine ? [moneyLine] : []), ...(withLink ? [t("club.guest.mail.manage")] : [])],
       button: withLink ? { label: t("club.guest.mail.button"), url: appUrl(guestManagePath(g.manageToken)) } : undefined,
       footer: t(withLink ? "club.guest.mail.footer" : "club.guest.mail.footerPlain", vars),
       tenantName: g.tenant.name,
       accent: g.tenant.brandColor ?? undefined,
     });
-    const row = await enqueueMail({ tenantId: g.tenantId, kind: "event-guest", to: g.email, toName: g.name, subject: t(`club.guest.mail.${kind}.subject`, vars).slice(0, 180), text, html, dedupeKey });
+    const row = await enqueueMail({ tenantId: g.tenantId, kind: "event-guest", to: g.email, toName: g.name, subject: t(`club.guest.mail.${kind}.subject`, vars).slice(0, 180), text, html, dedupeKey: opts.dedupeKey });
     return row !== null;
   } catch (e) {
     console.error("[anlässe] Mail an Angemeldete fehlgeschlagen:", e instanceof Error ? e.message : e);
@@ -190,7 +212,7 @@ export async function runEventGuestReminders(now: Date = new Date()): Promise<nu
   for (const g of guests) {
     let on = moduleOn.get(g.tenantId);
     if (on === undefined) moduleOn.set(g.tenantId, (on = await isEventsModuleEnabled(g.tenantId)));
-    if (on && (await mailGuest(g.id, "reminder", `event-guest-reminder:${g.id}:${tomorrow}`))) sent++;
+    if (on && (await mailGuest(g.id, "reminder", { dedupeKey: `event-guest-reminder:${g.id}:${tomorrow}` }))) sent++;
   }
   return sent;
 }

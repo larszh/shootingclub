@@ -4,6 +4,8 @@ import { appUrl } from "@/lib/mail";
 import { PrintShell } from "@/components/invoice-document";
 import { PrintButton } from "@/components/print-button";
 import { getRequestLocale, getT, getTenantLocale } from "@/lib/i18n";
+import { formatMoneyLocale } from "@/lib/i18n/core";
+import { eventCurrency } from "@/modules/events/guest-payment-service";
 import { publicSignupPath } from "@/modules/events/public";
 import { getEventForEdit, requireEventsPermission } from "@/modules/events/queries";
 import { deadlineLabelL, longDateL, whenLabelL } from "@/modules/events/ui/i18n";
@@ -30,6 +32,7 @@ export default async function EventPosterPage({ params }: { params: Promise<{ id
         <p className="mt-4 text-[17pt] font-semibold">{longDateL(e.startsAt, locale)}</p>
         <p className="mt-1 text-[15pt] text-neutral-700">{whenLabelL(e, locale)}</p>
         {e.location ? <p className="mt-1 text-[15pt] text-neutral-700">{e.location}</p> : null}
+        {e.guestPriceCents ? <p className="mt-1 text-[15pt] text-neutral-700">{t("club.gpay.price", { price: formatMoneyLocale(e.guestPriceCents, locale, await eventCurrency(ctx.tenant.id)) })}</p> : null}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={qr} alt={t("club.guest.admin.qrAlt")} className="mt-10 h-[95mm] w-[95mm]" />
         <p className="mt-5 text-[16pt] font-semibold">{t("club.guest.poster.scan")}</p>
