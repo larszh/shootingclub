@@ -566,10 +566,25 @@ model BookingSeries {
   @@index([userId])
 }
 
+/// Bargeld von Personen ohne Konto. Rückgabe als eigene Zeile mit negativem Betrag, Zeilen werden nie geändert.
+model EventGuestCash {
+  id            String   @id @default(cuid())
+  guestId       String
+  amountCents   Int
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime @default(now())
+
+  guest EventGuest @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  @@index([guestId])
+}
+
 model Payment {
   id            String    @id @default(cuid())
   bookingId     String? // Reservation
   feeInvoiceId  String? // Mitgliederbeitrag / Ersatzabgabe online bezahlt
+  eventGuestId  String? // Anlass, Anmeldung ohne Konto
   tenantId      String? // für Zahlungen ohne Reservation
   provider      String // STRIPE | WORLDLINE | SUMUP
   providerRef   String // Checkout-Session / Token / Checkout-ID
@@ -584,11 +599,13 @@ model Payment {
 
   booking    Booking?        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   feeInvoice FeeInvoice?     @relation(fields: [feeInvoiceId], references: [id], onDelete: Cascade)
+  eventGuest EventGuest?     @relation(fields: [eventGuestId], references: [id], onDelete: Cascade)
   refunds    PaymentRefund[]
   feePayment FeePayment?
 
   @@index([feeInvoiceId])
   @@index([bookingId])
+  @@index([eventGuestId])
   @@index([providerRef])
 }
 
@@ -795,24 +812,25 @@ model FeeInvoiceMember {
 // ---------------------------------------------------------------------------
 
 model Event {
-  id           String    @id @default(cuid())
-  tenantId     String
-  createdById  String?
-  title        String
-  description  String?   @db.Text
-  kind         String    @default("TRAINING") // TRAINING | COMPETITION | OBLIGATORY | MEETING | SOCIAL | WORK | OTHER
-  startsAt     DateTime
-  endsAt       DateTime?
-  allDay       Boolean   @default(false)
-  location     String?
-  rsvpEnabled  Boolean   @default(true)
-  capacity     Int?
-  rsvpDeadline DateTime?
-  isCancelled  Boolean   @default(false)
-  publicSignup Boolean   @default(false) // Anmeldung ohne Konto über /e/<publicToken>
-  publicToken  String?   @unique // geheimer Token des öffentlichen Links (bleibt beim Aus-/Einschalten gleich)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id              String    @id @default(cuid())
+  tenantId        String
+  createdById     String?
+  title           String
+  description     String?   @db.Text
+  kind            String    @default("TRAINING") // TRAINING | COMPETITION | OBLIGATORY | MEETING | SOCIAL | WORK | OTHER
+  startsAt        DateTime
+  endsAt          DateTime?
+  allDay          Boolean   @default(false)
+  location        String?
+  rsvpEnabled     Boolean   @default(true)
+  capacity        Int?
+  rsvpDeadline    DateTime?
+  isCancelled     Boolean   @default(false)
+  publicSignup    Boolean   @default(false) // Anmeldung ohne Konto über /e/<publicToken>
+  guestPriceCents Int? // Preis pro Person für Anmeldungen ohne Konto (null = gratis)
+  publicToken     String?   @unique // geheimer Token des öffentlichen Links (bleibt beim Aus-/Einschalten gleich)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   createdBy      User?           @relation("EventCreator", fields: [createdById], references: [id], onDelete: SetNull)
@@ -845,26 +863,30 @@ model EventRsvp {
 /// Anmeldung ohne Konto (öffentlicher Link oder vom Verein eingetragen). Kontaktangaben werden
 /// 90 Tage nach dem Anlass gelöscht (Job «cleanup»), die Zahl der Personen bleibt für die Statistik.
 model EventGuest {
-  id           String    @id @default(cuid())
-  tenantId     String
-  eventId      String
-  name         String
-  email        String?
-  phone        String?
-  persons      Int       @default(1) // Personen inklusive der angemeldeten
-  note         String?
-  locale       String    @default("de")
-  status       String    @default("CONFIRMED") // CONFIRMED | WAITING (Warteliste) | CANCELLED
-  waitlistedAt DateTime? // seit wann auf der Warteliste (bestimmt die Reihenfolge)
-  source       String    @default("PUBLIC") // PUBLIC | CLUB (vom Verein eingetragen)
-  manageToken  String    @unique // geheimer Link zum Ändern und Abmelden
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  cancelledAt  DateTime?
-  anonymizedAt DateTime?
+  id             String    @id @default(cuid())
+  tenantId       String
+  eventId        String
+  name           String
+  email          String?
+  phone          String?
+  persons        Int       @default(1) // Personen inklusive der angemeldeten
+  note           String?
+  locale         String    @default("de")
+  status         String    @default("CONFIRMED") // CONFIRMED | WAITING (Warteliste) | CANCELLED
+  waitlistedAt   DateTime? // seit wann auf der Warteliste (bestimmt die Reihenfolge)
+  source         String    @default("PUBLIC") // PUBLIC | CLUB (vom Verein eingetragen)
+  manageToken    String    @unique // geheimer Link zum Ändern und Abmelden
+  unitPriceCents Int? // Preis pro Person bei der Anmeldung (spätere Änderungen am Anlass gelten nur für neue)
+  currency       String    @default("CHF")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  cancelledAt    DateTime?
+  anonymizedAt   DateTime?
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  event  Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  event    Event            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  payments Payment[]
+  cash     EventGuestCash[]
 
   @@unique([eventId, email])
   @@index([tenantId])
@@ -1775,6 +1797,7 @@ model AccountingSettings {
   feesExpenseAccount String   @default("6940") // Zahlungsgebühren
   cashAccount        String   @default("1000") // Kasse (Barzahlungen)
   kioskAccount       String   @default("3600") // Ertrag Schützenstube
+  eventAccount       String   @default("3500") // Ertrag Anlässe
   updatedAt          DateTime @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)

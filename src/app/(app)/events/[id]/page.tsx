@@ -231,7 +231,7 @@ export default async function EventDetailPage({ params, searchParams }: { params
         </>
       ) : null}
 
-      {isManager ? <PublicSignupCard event={e} guests={d.externalGuests} isPast={d.isPast} locale={locale} /> : null}
+      {isManager ? <PublicSignupCard event={e} guests={d.externalGuests} refundsDue={d.refundsDue} canRefund={ctx.can("tenant.manage")} isPast={d.isPast} locale={locale} /> : null}
 
       {isManager ? (
         <>

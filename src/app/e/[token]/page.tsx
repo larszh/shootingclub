@@ -5,10 +5,12 @@ import { Alert, Card, SectionTitle } from "@/components/ui";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { getRequestLocale, getT } from "@/lib/i18n";
+import { formatMoneyLocale } from "@/lib/i18n/core";
 import { displayContent } from "@/modules/ai/content/service";
 import { nowDate } from "@/modules/events/queries";
 import { freeSeats, publicEventState } from "@/modules/events/public";
 import { countSeats, findPublicEvent } from "@/modules/events/public-service";
+import { eventCurrency, getEventProviderKey } from "@/modules/events/guest-payment-service";
 import { deadlineLabelL } from "@/modules/events/ui/i18n";
 import { PublicSignUpForm } from "@/modules/events/ui/guest-form";
 import { PublicEventCard, PublicShell } from "@/modules/events/ui/public-shell";
@@ -50,6 +52,7 @@ export default async function PublicEventPage({ params }: { params: Params }) {
   ]);
   const free = freeSeats(e.capacity, taken);
   const state = publicEventState(e, free, nowDate());
+  const price = e.guestPriceCents ? { text: formatMoneyLocale(e.guestPriceCents, locale, await eventCurrency(e.tenantId)), online: !!(await getEventProviderKey(e.tenantId)) } : null;
   const isMember = !!user?.memberships.some((m) => m.tenantId === e.tenantId);
   return (
     <PublicShell tenant={e.tenant} publicToken={token} locale={locale}>
@@ -76,6 +79,12 @@ export default async function PublicEventPage({ params }: { params: Params }) {
                 {free !== null && free > 0 && free <= 20 ? ` ${t(`club.guest.free.${free === 1 ? "one" : "other"}`, { n: free })}` : ""}
                 {e.rsvpDeadline ? ` ${t("club.guest.until", { deadline: deadlineLabelL(e.rsvpDeadline, locale) })}` : ""}
               </p>
+              {price ? (
+                <Card className="mb-3 p-4">
+                  <p className="font-semibold">{t("club.gpay.price", { price: price.text })}</p>
+                  <p className="mt-0.5 text-sm text-ink-3">{t(price.online ? "club.gpay.priceOnline" : "club.gpay.priceOnsite")}</p>
+                </Card>
+              ) : null}
               <PublicSignUpForm token={token} free={free} />
             </>
           ) : (

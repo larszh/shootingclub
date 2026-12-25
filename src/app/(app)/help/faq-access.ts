@@ -26,6 +26,7 @@ export const ENTRY_PERMISSION: Partial<Record<string, Permission>> = {
   "programm-austausch": "tenant.programs.manage",
   "gaeste-zuordnen": "match.viewAll",
   "anmeldung-ohne-konto": "events.manage",
+  "anlass-bezahlen": "events.manage",
   "umfrage-erstellen": "events.manage",
   "cup-admin": "championship.manage",
 };

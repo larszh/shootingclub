@@ -6,6 +6,8 @@ import { accessStatusWhere } from "@/lib/membership-access";
 import { MODULES } from "@/lib/modules";
 import { requireModule, type AppContext, type ActiveTenant } from "@/lib/tenant";
 import { userAvatarUrl } from "@/components/avatar";
+import { guestBalance } from "./guest-payment";
+import { guestMoneySelect } from "./guest-payment-service";
 import { guestKey, memberKey, sortWaitlist, waitlistPosition } from "./waitlist";
 import { effectiveEnd, isRsvpStatus, rsvpWindow, type EventKind, type RsvpStatus } from "./types";
 
@@ -174,8 +176,11 @@ export async function getEventDetail(ctx: TenantCtx, id: string) {
       include: { user: { select: { id: true, name: true, avatarPath: true, updatedAt: true } } },
       orderBy: { createdAt: "asc" },
     }),
-    db.eventGuest.findMany({ where: { eventId: event.id, status: { in: ["CONFIRMED", "WAITING"] } }, orderBy: { createdAt: "asc" } }),
+    db.eventGuest.findMany({ where: { eventId: event.id, status: { in: ["CONFIRMED", "WAITING"] } }, include: { payments: guestMoneySelect.payments, cash: guestMoneySelect.cash }, orderBy: { createdAt: "asc" } }),
   ]);
+  const withdrawn = isManager
+    ? await db.eventGuest.findMany({ where: { eventId: event.id, status: "CANCELLED", OR: [{ payments: { some: { status: "PAID" } } }, { cash: { some: {} } }] }, include: { payments: guestMoneySelect.payments, cash: guestMoneySelect.cash }, orderBy: { createdAt: "asc" } })
+    : [];
   const all: Attendee[] = rsvps
     .filter((r) => isRsvpStatus(r.status))
     .map((r) => ({ userId: r.userId, name: r.user.name, avatarUrl: userAvatarUrl(r.user), status: r.status as RsvpStatus, guests: r.guests, note: r.note, updatedAt: r.updatedAt, waitlistedAt: r.status === "WAIT" ? (r.waitlistedAt ?? r.createdAt) : null }));
@@ -205,7 +210,11 @@ export async function getEventDetail(ctx: TenantCtx, id: string) {
     attendees: visible,
     isManager,
     // Namen und Kontaktangaben von Personen ohne Konto sehen nur Verantwortliche
-    externalGuests: isManager ? external.filter((g) => g.status === "CONFIRMED").map((g) => ({ id: g.id, name: g.name, email: g.email, phone: g.phone, persons: g.persons, note: g.note, byClub: g.source === "CLUB", createdAt: g.createdAt })) : [],
+    externalGuests: isManager ? external.filter((g) => g.status === "CONFIRMED").map((g) => ({ id: g.id, name: g.name, email: g.email, phone: g.phone, persons: g.persons, note: g.note, byClub: g.source === "CLUB", createdAt: g.createdAt, currency: g.currency, balance: guestBalance(g, event.isCancelled) })) : [],
+    // Geld, das zurückgehört: abgemeldet, Anlass abgesagt oder zu viel bezahlt
+    refundsDue: isManager
+      ? [...external, ...withdrawn].map((g) => ({ id: g.id, name: g.name, currency: g.currency, balance: guestBalance(g, event.isCancelled) })).filter((g) => g.balance.surplusCents > 0)
+      : [],
     noAnswer,
     waitlist: isManager ? waitlist : [],
     myPosition: waitlistPosition(waitlist, memberKey(ctx.user.id)),

@@ -81,7 +81,7 @@ export async function loadJournalDocuments(tenantId: string, from: string, to: s
   const { start, end } = periodBounds(from, to);
   const touched = { gte: start };
 
-  const [fees, bookingInvoices, onlineBookingPayments, ammo, cashBookings, kioskCash, profile] = await Promise.all([
+  const [fees, bookingInvoices, onlineBookingPayments, ammo, cashBookings, kioskCash, profile, eventPayments, eventCash] = await Promise.all([
     db.feeInvoice.findMany({
       where: {
         tenantId,
@@ -150,6 +150,14 @@ export async function loadJournalDocuments(tenantId: string, from: string, to: s
       ? Promise.resolve([])
       : db.kioskEntry.findMany({ where: { tenantId, paidCash: true, createdAt: { gte: start, lt: end } }, select: { createdAt: true, totalCents: true } }),
     db.billingProfile.findUnique({ where: { tenantId }, select: { currency: true } }),
+    db.payment.findMany({
+      where: { status: { in: PAYMENT_DONE }, eventGuest: { tenantId }, createdAt: { lt: end }, updatedAt: touched },
+      select: { ...paymentSelect, eventGuest: { select: { event: { select: { title: true, startsAt: true } } } } },
+    }),
+    db.eventGuestCash.findMany({
+      where: { guest: { tenantId }, createdAt: { gte: start, lt: end } },
+      select: { id: true, amountCents: true, createdAt: true, guest: { select: { currency: true, event: { select: { title: true, startsAt: true } } } } },
+    }),
   ]);
 
   // Storno- und Erstattungsdaten stehen in cancelledAt/refundedAt. Das Protokoll (siehe events.ts) gilt
@@ -226,6 +234,20 @@ export async function loadJournalDocuments(tenantId: string, from: string, to: s
       type: "payment", source: "CASH", id: b.id, number: `BAR-${b.id.slice(-8).toUpperCase()}`, kind: "booking",
       label: `Reservation ${b.resource.name} ${shortDate(b.startsAt)}`,
       payment: { id: b.id, provider: "CASH", amountCents: b.totalCents, currency: b.currency, paidAt: b.paidAt ?? b.createdAt, refundedAt: bookingRefundedAt(b, events) },
+    });
+  }
+
+  const eventLabel = (e: { title: string; startsAt: Date }) => `Anlass ${e.title} ${shortDate(e.startsAt)}`;
+  for (const p of eventPayments) {
+    if (!p.eventGuest) continue;
+    docs.push({ type: "payment", source: "ONLINE", id: p.id, number: `ONL-${p.id.slice(-8).toUpperCase()}`, kind: "event", label: eventLabel(p.eventGuest.event), payment: toOnlinePayment(p) });
+  }
+  // Bargeld: Rückgaben sind eigene Zeilen mit negativem Betrag, hier als Beleg nur mit Rückerstattung.
+  for (const c of eventCash) {
+    const back = c.amountCents < 0;
+    docs.push({
+      type: "payment", source: "CASH", id: c.id, number: `BAR-${c.id.slice(-8).toUpperCase()}`, kind: "event", label: eventLabel(c.guest.event),
+      payment: { id: c.id, provider: "CASH", amountCents: back ? 0 : c.amountCents, currency: c.guest.currency, paidAt: c.createdAt, refundedAt: null, refunds: back ? [{ amountCents: -c.amountCents, at: c.createdAt }] : [] },
     });
   }
 

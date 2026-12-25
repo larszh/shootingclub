@@ -611,7 +611,7 @@ export async function buildTenantArchiveFiles(tenantId: string): Promise<Record<
   ]);
   if (!tenant) return {};
   const [eventGuests, polls, contests] = await Promise.all([
-    db.eventGuest.findMany({ where: { tenantId }, select: { name: true, email: true, phone: true, persons: true, note: true, status: true, source: true, createdAt: true, anonymizedAt: true, event: { select: { title: true, startsAt: true } } }, orderBy: { createdAt: "desc" } }),
+    db.eventGuest.findMany({ where: { tenantId }, select: { name: true, email: true, phone: true, persons: true, note: true, status: true, source: true, createdAt: true, anonymizedAt: true, unitPriceCents: true, payments: { select: { status: true, amountCents: true, refundedCents: true } }, cash: { select: { amountCents: true } }, event: { select: { title: true, startsAt: true } } }, orderBy: { createdAt: "desc" } }),
     db.poll.findMany({ where: { tenantId }, select: { title: true, kind: true, anonymous: true, createdAt: true, closesAt: true, closedAt: true, options: { orderBy: { sortOrder: "asc" }, select: { label: true, votes: { select: { value: true } } } } }, orderBy: { createdAt: "desc" } }),
     db.contest.findMany({
       where: { tenantId },
@@ -652,8 +652,9 @@ export async function buildTenantArchiveFiles(tenantId: string): Promise<Record<
     ...events.map((e) => [dt(e.startsAt), dt(e.endsAt), e.allDay ? "ja" : "nein", e.title, e.kind, e.location, e.capacity, e._count.rsvps, e.isCancelled ? "ja" : "nein"]),
   ]);
   out["anmeldungen-ohne-konto.csv"] = toCsv([
-    ["Anlass", "Beginn", "Name", "E-Mail", "Telefon", "Personen", "Status", "Eingetragen durch", "Bemerkung", "Angemeldet am", "Angaben gelöscht am"],
-    ...eventGuests.map((g) => [g.event.title, dt(g.event.startsAt), g.name, g.email, g.phone, g.persons, g.status, g.source === "CLUB" ? "Verein" : "selbst", g.note, dt(g.createdAt), dt(g.anonymizedAt)]),
+    ["Anlass", "Beginn", "Name", "E-Mail", "Telefon", "Personen", "Status", "Eingetragen durch", "Bemerkung", "Angemeldet am", "Angaben gelöscht am", "Preis pro Person", "Bezahlt online", "Bezahlt bar"],
+    ...eventGuests.map((g) => [g.event.title, dt(g.event.startsAt), g.name, g.email, g.phone, g.persons, g.status, g.source === "CLUB" ? "Verein" : "selbst", g.note, dt(g.createdAt), dt(g.anonymizedAt), g.unitPriceCents ? (g.unitPriceCents / 100).toFixed(2) : "",
+      (g.payments.reduce((a, p) => a + (p.status === "PAID" || p.status === "REFUNDED" ? p.amountCents - p.refundedCents : 0), 0) / 100).toFixed(2), (g.cash.reduce((a, c) => a + c.amountCents, 0) / 100).toFixed(2)]),
   ]);
   // Umfragen nur mit Zahlen: Bei anonymen darf niemand sehen, wer was gewählt hat.
   const votesOf = (o: { votes: Array<{ value: string }> }, value: string) => o.votes.filter((v) => v.value === value).length;

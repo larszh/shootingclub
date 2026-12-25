@@ -229,6 +229,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: P
           <li>{t("adm1.acc.how.refund")}</li>
           <li>{t("adm1.acc.how.bookingOnline")}</li>
           <li>{t("adm1.acc.how.bookingCash", { cash: accounts.cashAccount, booking: accounts.bookingAccount })}</li>
+          <li>{t("club.gpay.acc", { bank: accounts.bankAccount, cash: accounts.cashAccount, event: accounts.eventAccount })}</li>
           <li>{t("adm1.acc.how.kiosk", { kiosk: accounts.kioskAccount })}</li>
           <li>{t("adm1.acc.how.kioskCash", { cash: accounts.cashAccount, kiosk: accounts.kioskAccount })}</li>
           <li>{t("adm1.acc.how.dates")}</li>

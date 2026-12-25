@@ -19,6 +19,7 @@ import type { AccountKey, AccountPlan } from "./types";
  *   Rückerstattung: Ertragskonto / Bank
  * - Barzahlung ohne Rechnung (Reservation «Bar / vor Ort»): Kasse / Ertragskonto am Zahlungsdatum,
  *   Rückerstattung: Ertragskonto / Kasse
+ * - Anlässe (Anmeldung ohne Konto): online Bank, bar Kasse / Ertrag Anlässe; Rückgabe umgekehrt
  * - Barverkäufe der Schützenstube (Einträge «bar»): eine Buchung pro Kalendertag Kasse / Ertrag
  *   Schützenstube (optional, `includeKioskCash`, Standard an)
  *
@@ -30,13 +31,13 @@ import type { AccountKey, AccountPlan } from "./types";
  *
  * Ertragskonto nach Art: Mitgliederbeitrag und Vereinsrechnung → feeAccount, Ersatzabgabe →
  * workFeeAccount, Schützenstube (Rechnungen und Barverkäufe) → kioskAccount,
- * Reservation → bookingAccount, Munition → ammoAccount.
+ * Reservation → bookingAccount, Munition → ammoAccount, Anlass → eventAccount.
  *
  * Das Journal bildet den aktuellen Stand der Belege ab: Wird eine Zahlung zurückgesetzt, verschwindet
  * ihre Buchung auch aus früher exportierten Perioden. Deshalb nur abgeschlossene Perioden exportieren.
  */
 
-export type RevenueKind = "fee" | "workfee" | "kiosk" | "booking" | "ammo";
+export type RevenueKind = "fee" | "workfee" | "kiosk" | "booking" | "ammo" | "event";
 export type DocSource = "FEE" | "BOOKING" | "AMMO" | "ONLINE" | "CASH" | "KIOSK";
 export type EntryType = "issue" | "payment" | "reversal" | "refund";
 
@@ -46,6 +47,7 @@ export const REVENUE_ACCOUNT: Record<RevenueKind, AccountKey> = {
   kiosk: "kioskAccount",
   booking: "bookingAccount",
   ammo: "ammoAccount",
+  event: "eventAccount",
 };
 
 export const KIND_LABEL: Record<RevenueKind, string> = {
@@ -54,6 +56,7 @@ export const KIND_LABEL: Record<RevenueKind, string> = {
   kiosk: "Schützenstube",
   booking: "Reservation",
   ammo: "Munition",
+  event: "Anlass",
 };
 
 export const ENTRY_TYPE_LABEL: Record<EntryType, string> = {
@@ -117,7 +120,7 @@ export type InvoiceDoc = {
   partPayments?: Array<{ amountCents: number; at: Date; method: string }>;
 };
 
-/** Zahlung ohne Rechnung: Reservation online bezahlt (ONLINE) oder bar vor Ort (CASH), Barverkäufe der Schützenstube (KIOSK). */
+/** Zahlung ohne Rechnung: Reservation oder Anlass online bezahlt (ONLINE) oder bar vor Ort (CASH), Barverkäufe der Schützenstube (KIOSK). */
 export type PaymentDoc = {
   type: "payment";
   source: "ONLINE" | "CASH" | "KIOSK";

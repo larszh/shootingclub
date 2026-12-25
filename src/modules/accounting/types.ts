@@ -5,7 +5,7 @@ import { z } from "zod";
  * damit Seite, Export-Route, Seed und Tests dieselben Definitionen verwenden.
  */
 
-export type AccountKey = "bankAccount" | "cashAccount" | "receivableAccount" | "feeAccount" | "bookingAccount" | "ammoAccount" | "workFeeAccount" | "kioskAccount" | "feesExpenseAccount";
+export type AccountKey = "bankAccount" | "cashAccount" | "receivableAccount" | "feeAccount" | "bookingAccount" | "ammoAccount" | "workFeeAccount" | "kioskAccount" | "eventAccount" | "feesExpenseAccount";
 
 export type AccountPlan = Record<AccountKey, string>;
 
@@ -19,6 +19,7 @@ export const DEFAULT_ACCOUNTS: AccountPlan = {
   ammoAccount: "3200",
   workFeeAccount: "3010",
   kioskAccount: "3600",
+  eventAccount: "3500",
   feesExpenseAccount: "6940",
 };
 
@@ -30,6 +31,7 @@ export const ACCOUNT_FIELDS: Array<{ key: AccountKey; label: string; hint: strin
   { key: "workFeeAccount", label: "Ersatzabgabe Arbeitsstunden", hint: "Ertrag aus Rechnungen, deren Bezeichnung mit «Ersatzabgabe» beginnt (Vorschlag 3010)." },
   { key: "bookingAccount", label: "Standmiete / Reservationen", hint: "Ertrag aus Reservationsrechnungen sowie Online- und Barzahlungen von Reservationen (Vorschlag 3400)." },
   { key: "kioskAccount", label: "Ertrag Schützenstube", hint: "Ertrag aus Rechnungen der Schützenstube (Konsumationen auf Rechnung) und aus Barverkäufen an der Theke (Vorschlag 3600)." },
+  { key: "eventAccount", label: "Anlässe", hint: "Ertrag aus Anmeldungen ohne Konto, online und bar bezahlt (Vorschlag 3500)." },
   { key: "ammoAccount", label: "Munitionsverkauf", hint: "Ertrag aus Munitionsrechnungen (Vorschlag 3200). Munition wird nur per Rechnung verkauft, nie online." },
   { key: "feesExpenseAccount", label: "Zahlungsgebühren", hint: "Aufwand für Gebühren der Zahlungsanbieter (KMU 6940). Die Anbieter melden die Gebühren nicht pro Zahlung an Standchef; bucht sie anhand der Abrechnung von Payrexx, Stripe, Worldline oder SumUp manuell (Zahlungsgebühren / Bank)." },
 ];

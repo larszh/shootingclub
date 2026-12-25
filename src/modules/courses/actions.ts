@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { eventsHaveGuestMoney } from "@/modules/events/guest-payment-service";
 import { accessStatusWhere } from "@/lib/membership-access";
 import { audit } from "@/lib/audit";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
@@ -173,6 +174,7 @@ export async function deleteCourseAction(id: string): Promise<ActionResult> {
   const c = await db.course.findFirst({ where: { id, tenantId }, select: { name: true, sessions: { select: { eventId: true } } } });
   if (!c) return fail(t("adm2.courses.msg.courseNotFound"));
   const eventIds = c.sessions.map((s) => s.eventId).filter((x): x is string => !!x);
+  if (await eventsHaveGuestMoney(eventIds)) return fail(t("club.gpay.err.delete"));
   await db.$transaction([
     db.course.deleteMany({ where: { id, tenantId } }),
     db.event.deleteMany({ where: { id: { in: eventIds }, tenantId } }),
@@ -376,6 +378,7 @@ export async function deleteSessionAction(id: string): Promise<ActionResult> {
   const tenantId = ctx.tenant.id;
   const s = await db.courseSession.findFirst({ where: { id, course: { tenantId } }, select: { title: true, eventId: true, courseId: true } });
   if (!s) return fail(t("adm2.courses.msg.sessionNotFound"));
+  if (s.eventId && (await eventsHaveGuestMoney([s.eventId]))) return fail(t("club.gpay.err.delete"));
   await db.$transaction([
     db.courseSession.deleteMany({ where: { id, courseId: s.courseId } }),
     ...(s.eventId ? [db.event.deleteMany({ where: { id: s.eventId, tenantId } })] : []),

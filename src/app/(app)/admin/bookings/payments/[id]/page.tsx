@@ -40,7 +40,9 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
     ? { href: `/billing/invoices/${fee.id}/print`, label: `${feeInvoiceTitle(fee, t("bookings.detail.invoice"))} · ${fee.number}`, external: true }
     : p.booking
       ? { href: `/bookings/${p.booking.id}`, label: `${p.booking.resource.name} · ${formatDateTime(p.booking.startsAt, locale)}`, external: false }
-      : null;
+      : p.eventGuest
+        ? { href: `/events/${p.eventGuest.event.id}`, label: `${p.eventGuest.event.title} · ${formatDateTime(p.eventGuest.event.startsAt, locale)}`, external: false }
+        : null;
 
   return (
     <div>
@@ -61,7 +63,7 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
         <Row k={t("club.refund.amount")} v={<span className="tabular-nums">{money(p.amountCents)}</span>} />
         {p.refundedCents ? <Row k={t("club.refund.refunded")} v={<span className="tabular-nums">{money(p.refundedCents)}</span>} /> : null}
         <Row k={t("club.refund.date")} v={formatDateTime(p.paidAt ?? p.createdAt, locale)} />
-        <Row k={t("club.refund.member")} v={displayUserName(fee?.memberName ?? p.booking?.user?.name, t) ?? "–"} />
+        <Row k={t("club.refund.member")} v={displayUserName(fee?.memberName ?? p.booking?.user?.name ?? p.eventGuest?.name, t) ?? "–"} />
         {doc ? <Row k={t("club.refund.doc")} v={<Link href={doc.href} target={doc.external ? "_blank" : undefined} className="underline underline-offset-2">{doc.label}</Link>} /> : null}
         <Row k={t("club.refund.provider")} v={provider} />
         <Row k={t("club.refund.ref")} v={<span className="font-mono text-xs break-all">{p.providerRef}</span>} />

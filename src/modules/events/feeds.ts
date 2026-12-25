@@ -7,6 +7,8 @@ import { eventUid, bookingUid } from "./ics";
 import { buildFeedIcs, keepInFeed, parseKindFilter, type FeedEvent } from "@/modules/embed/icalendar";
 import { personsSuffix } from "@/modules/bookings/pricing";
 import { shiftUid } from "@/modules/shifts/service";
+import { guestBalance, type GuestMoney } from "./guest-payment";
+import { guestMoneySelect } from "./guest-payment-service";
 import { enabledEventTenantIds, isEventsModuleEnabled } from "./queries";
 import { EVENT_KINDS, kindMeta } from "./types";
 
@@ -282,6 +284,12 @@ export function toCsv(rows: Array<Array<string | number | null | undefined>>) {
 }
 
 const STATUS_ORDER: Record<string, number> = { YES: 0, WAIT: 1, MAYBE: 2, NO: 3, NONE: 4 };
+/** Geschuldet, bezahlt, offen; leer bei Gratis-Anlässen. */
+function moneyColumns(g: GuestMoney & { event: { isCancelled: boolean } }): Array<string | null> {
+  const b = guestBalance(g, g.event.isCancelled);
+  return b.dueCents || b.paidCents ? [b.dueCents, b.paidCents, b.openCents].map((c) => (c / 100).toFixed(2)) : [null, null, null];
+}
+
 const STATUS_LABEL: Record<string, string> = { YES: "Zusage", WAIT: "Warteliste", MAYBE: "Vielleicht", NO: "Absage", NONE: "Keine Antwort" };
 
 /** CSV mit allen Mitgliedern und ihrem Status. null = nicht gefunden / keine Berechtigung. */
@@ -295,7 +303,7 @@ export async function buildAttendanceCsv(user: { id: string; isSuperAdmin: boole
   const [members, rsvps, external] = await Promise.all([
     db.membership.findMany({ where: { tenantId: event.tenantId, status: accessStatusWhere() }, select: { userId: true, memberNumber: true, user: { select: { name: true, email: true } } } }),
     db.eventRsvp.findMany({ where: { eventId: event.id }, select: { userId: true, status: true, guests: true, note: true, updatedAt: true, user: { select: { name: true, email: true } } } }),
-    db.eventGuest.findMany({ where: { eventId: event.id }, orderBy: { name: "asc" } }),
+    db.eventGuest.findMany({ where: { eventId: event.id }, include: { payments: guestMoneySelect.payments, cash: guestMoneySelect.cash, event: { select: { isCancelled: true } } }, orderBy: { name: "asc" } }),
   ]);
   const byUser = new Map(rsvps.map((r) => [r.userId, r]));
   type Row = { name: string; email: string; memberNumber: string | null; status: string; guests: number; note: string | null; at: Date | null };
@@ -323,8 +331,8 @@ export async function buildAttendanceCsv(user: { id: string; isSuperAdmin: boole
       ? [
           [],
           ["Anmeldungen ohne Konto"],
-          ["Name", "E-Mail", "Telefon", "Status", "Personen", "Bemerkung", "Angemeldet am", "Anwesend"],
-          ...external.map((g) => [g.name, g.email, g.phone, g.status === "CONFIRMED" ? "Zusage" : g.status === "WAITING" ? "Warteliste" : "Abgemeldet", g.persons, g.note, dt.format(g.createdAt), ""]),
+          ["Name", "E-Mail", "Telefon", "Status", "Personen", "Bemerkung", "Angemeldet am", "Geschuldet", "Bezahlt", "Offen", "Anwesend"],
+          ...external.map((g) => [g.name, g.email, g.phone, g.status === "CONFIRMED" ? "Zusage" : g.status === "WAITING" ? "Warteliste" : "Abgemeldet", g.persons, g.note, dt.format(g.createdAt), ...moneyColumns(g), ""]),
         ]
       : []),
   ]);
