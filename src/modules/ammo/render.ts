@@ -5,6 +5,7 @@ import { INTL_LOCALE, formatDate, formatMoneyLocale, getT, getTenantLocale } fro
 import { getBillingProfile, profileToCreditor } from "@/modules/billing/profile";
 import type { InvoiceDocumentProps } from "@/components/invoice-document";
 import { ensureAmmoReference, getAmmoSettings } from "./service";
+import { displayEmail } from "@/modules/members/types";
 
 type OrderForInvoice = {
   id: string; tenantId: string; userId: string | null; invoiceNumber: string | null; reference: string | null;
@@ -29,7 +30,7 @@ export async function buildAmmoInvoiceDocument(order: OrderForInvoice, tenantNam
   const status = order.paymentStatus === "PAID" ? "PAID" : order.paymentStatus === "CANCELLED" ? "CANCELLED" : "OPEN";
   const number = order.invoiceNumber ?? "–";
   const reference = status === "OPEN" && profile.qrIban ? await ensureAmmoReference(order, profile.iban) : order.reference;
-  const debtor = { name: user?.name ?? t("invoice.member"), email: user?.email ?? null, street: user?.street ?? null, zip: user?.zip ?? null, city: user?.city ?? null };
+  const debtor = { name: user?.name ?? t("invoice.member"), email: displayEmail(user?.email), street: user?.street ?? null, zip: user?.zip ?? null, city: user?.city ?? null };
   const qrSvg = status === "OPEN"
     ? await renderQrBillSvg({ amountCents: order.totalCents, currency: order.currency, creditor, debtor, message: order.invoiceNumber ? t("invoice.ammoTitle", { number: order.invoiceNumber }).trim() : t("invoice.ammo"), reference: profile.qrIban ? reference : null, locale })
     : null;

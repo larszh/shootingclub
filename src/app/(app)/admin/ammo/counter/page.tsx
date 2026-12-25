@@ -7,6 +7,7 @@ import { Counter, type CounterMember, type CounterOrder } from "@/modules/ammo/u
 import { userAvatarUrl } from "@/components/avatar";
 import { Alert, PageHeader } from "@/components/ui";
 import { formatDateTime, getRequestLocale, getT } from "@/lib/i18n";
+import { displayEmail } from "@/modules/members/types";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: getT(await getRequestLocale())("adm1.ammo.counter.metaTitle") };
@@ -22,7 +23,7 @@ export default async function AmmoCounterPage() {
     getAmmoSettings(ctx.tenant.id),
     getBillingProfile(ctx.tenant.id, ctx.tenant.name),
   ]);
-  const memberList: CounterMember[] = members.map((m) => ({ userId: m.user.id, name: m.user.name, email: m.user.email, avatarUrl: userAvatarUrl(m.user), memberNumber: m.memberNumber }));
+  const memberList: CounterMember[] = members.map((m) => ({ userId: m.user.id, name: m.user.name, email: displayEmail(m.user.email) ?? "", avatarUrl: userAvatarUrl(m.user), memberNumber: m.memberNumber }));
   const orders: CounterOrder[] = open.map((o) => ({
     id: o.id, userId: o.userId!, status: o.status, totalCents: o.totalCents, currency: o.currency, createdLabel: formatDateTime(o.createdAt, locale), note: o.note,
     items: o.items.map((i) => ({ id: i.id, productName: i.productName, caliber: i.caliber, quantity: i.quantity, unitLabel: i.unitLabel, roundsPerUnit: i.roundsPerUnit })),

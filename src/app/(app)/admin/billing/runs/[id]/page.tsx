@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Download, Printer } from "lucide-react";
+import { Download, Mailbox, Printer } from "lucide-react";
 import { requireBillingAdmin } from "@/modules/billing/guard";
 import { Alert, Card, PageHeader, SectionTitle } from "@/components/ui";
 import { AdminBillingTabs } from "@/modules/billing/ui/admin-tabs";
@@ -37,6 +37,8 @@ export default async function RunDetailPage({ params, searchParams }: { params: 
     reminded: all.filter((i) => i.status === "OPEN" && !!i.remindedAt).length,
     paid: all.filter((i) => i.status === "PAID").length,
   };
+  // Ohne E-Mail erfasst: Diese Rechnungen müssen per Post raus
+  const byPost = all.filter((i) => i.status === "OPEN" && !i.memberEmail).length;
   const active = all.filter((i) => i.status !== "CANCELLED");
   const totalCents = active.reduce((a, i) => a + i.amountCents, 0);
   const paidCents = active.reduce((a, i) => a + feePaidCents(i), 0);
@@ -67,6 +69,7 @@ export default async function RunDetailPage({ params, searchParams }: { params: 
       <div className="animate-rise grid grid-cols-2 gap-2">
         <Link href={`/admin/billing/runs/${run.id}/print?filter=open`} target="_blank" className="press"><Card className="p-3.5 flex items-center gap-2 hover:border-ink/30 min-h-14"><Printer className="h-4 w-4 text-ink-2" /><span className="text-sm font-medium">{t("adm1.runpage.printOpen", { n: counts.open })}</span></Card></Link>
         <Link href={`/admin/billing/runs/${run.id}/print?filter=all`} target="_blank" className="press"><Card className="p-3.5 flex items-center gap-2 hover:border-ink/30 min-h-14"><Printer className="h-4 w-4 text-ink-2" /><span className="text-sm font-medium">{t("adm1.common.all")} ({counts.all})</span></Card></Link>
+        {byPost ? <Link href={`/admin/billing/runs/${run.id}/print?filter=post`} target="_blank" className="press col-span-2"><Card className="p-3.5 flex items-center gap-2 hover:border-ink/30 min-h-14"><Mailbox className="h-4 w-4 text-ink-2" /><span className="text-sm font-medium flex-1">{t("club.post.tile", { n: byPost })}</span></Card></Link> : null}
         <Link href={`/admin/billing/runs/${run.id}/print?reminder=1`} target="_blank" className="press col-span-2"><Card className="p-3.5 flex items-center gap-2 hover:border-ink/30 min-h-14"><Printer className="h-4 w-4 text-ink-2" /><span className="text-sm font-medium flex-1">{t("adm1.runpage.reminders", { n: counts.overdue })}</span><span className="text-xs text-ink-3">{t("adm1.runpage.newTerm")}</span></Card></Link>
       </div>
       {counts.overdue ? <div className="mt-2 flex items-center justify-end gap-2"><span className="text-xs text-ink-3">{t("adm1.runpage.afterSending")}</span><MarkRemindedButton ids={overdueIds} /></div> : null}

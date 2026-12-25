@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bot, Building2, ChevronRight, History, Landmark, Languages, LifeBuoy, ListChecks, Server, Target, Users } from "lucide-react";
+import { Bot, Bug, Building2, ChevronRight, History, Landmark, Languages, LifeBuoy, ListChecks, MessageSquareText, Server, Target, Users } from "lucide-react";
 import { requireSuperAdmin } from "@/lib/tenant";
 import { db } from "@/lib/db";
-import { Card, PageHeader } from "@/components/ui";
+import { Badge, Card, PageHeader } from "@/components/ui";
 import { getRequestLocale, getT } from "@/lib/i18n";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -13,9 +13,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SuperPage() {
   await requireSuperAdmin();
   const t = getT(await getRequestLocale());
-  const [tenants, users, programs, targets, associations] = await Promise.all([
+  const [tenants, users, programs, targets, associations, feedback, errors] = await Promise.all([
     db.tenant.count(), db.user.count(), db.program.count({ where: { tenantId: null } }), db.targetTemplate.count({ where: { tenantId: null, ownerUserId: null } }),
     db.association.count({ where: { deletedAt: null } }),
+    db.feedback.count({ where: { status: "OPEN" } }), db.appError.count({ where: { resolvedAt: null } }),
   ]);
   const rows = [
     { href: "/super/tenants", icon: Building2, label: t("adm2.super.tenants"), count: tenants },
@@ -30,6 +31,14 @@ export default async function SuperPage() {
       <Card className="animate-rise divide-y divide-line overflow-hidden">
         {rows.map((r) => (
           <Link key={r.href} href={r.href} className="flex items-center gap-3 px-4 h-14 hover:bg-surface-2"><r.icon className="h-5 w-5 text-ink-2" /><span className="flex-1 font-medium">{r.label}</span><span className="text-sm text-ink-3 tabular-nums">{r.count}</span><ChevronRight className="h-4 w-4 text-ink-3" /></Link>
+        ))}
+      </Card>
+      <Card className="animate-rise mt-3 divide-y divide-line overflow-hidden">
+        {[
+          { href: "/super/feedback", icon: MessageSquareText, label: t("club.feedback.inbox"), n: feedback },
+          { href: "/super/errors", icon: Bug, label: t("club.errors.title"), n: errors },
+        ].map((r) => (
+          <Link key={r.href} href={r.href} className="flex items-center gap-3 px-4 h-14 hover:bg-surface-2"><r.icon className="h-5 w-5 text-ink-2" /><span className="flex-1 font-medium">{r.label}</span>{r.n ? <Badge tone="warn">{r.n}</Badge> : null}<ChevronRight className="h-4 w-4 text-ink-3" /></Link>
         ))}
       </Card>
       <Card className="animate-rise mt-3 divide-y divide-line overflow-hidden">

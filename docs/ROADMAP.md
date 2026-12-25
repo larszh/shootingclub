@@ -132,6 +132,13 @@ Details im README.
 - **Startseite für Neue**: eine Startkarte statt mehrerer leerer Abschnitte. Ohne Favoriten stehen die zuletzt geschossenen Programme zum Schnellstart bereit.
 - **Lange Listen** (`src/components/show-more.tsx`): Anlässe, Durchgänge, Ranglisten, offene Posten, Buchungsjournal, Rechnungsläufe und Mitgliederverzeichnis zeigen zuerst 30 bis 50 Einträge. Rechnungsläufe lassen sich durchsuchen.
 
+### Welle L: Bereit für die ersten Vereine (in Arbeit)
+- **Mitglied einzeln erfassen**, auch ohne E-Mail, mit Warnung vor Doppelten. Rechnungen an Mitglieder ohne E-Mail gesammelt drucken.
+- **Für jemanden antworten**: Verantwortliche melden Mitglieder an und ab, auch nach der Frist.
+- **Meldungen an den Betreiber** mit Antwort in der App, **Fehlerprotokoll** für den Betrieb.
+- **Beitritt am Vereinsabend**: Pro Internetanschluss zählen nur noch falsche Beitrittscodes, nicht die gültigen.
+- **Offen**: Generalversammlung mit Traktanden, Präsenzliste, Abstimmungen und Protokoll.
+
 ## Nächste Wellen
 
 - **Live-Import aus elektronischen Trefferanzeigen**: Resultate während des Schiessens übernehmen (Meyton/SIUS, später Polytronic). Braucht Zugang zu den Herstellerschnittstellen und eine Anlage mit echter Hardware zum Testen; der Datei-Import deckt den Ablauf nach dem Schiessen ab.

@@ -3,6 +3,7 @@ import { expect, type Browser, type Page } from "@playwright/test";
 export const JOIN_CODE = "DEMO42";
 export const ADMIN = { email: "anna@example.ch", password: "demo1234" };
 export const MEMBER = { email: "beat@example.ch", password: "demo1234" };
+export const SUPER_ADMIN = { email: "admin@example.ch", password: "admin1234" };
 
 export async function login(page: Page, user: { email: string; password: string }) {
   await page.goto("/login");

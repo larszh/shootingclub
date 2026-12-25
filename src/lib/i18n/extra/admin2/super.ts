@@ -130,6 +130,7 @@ const rows: Rows = {
   "adm2.super.sys.job.tenant.purge": ["Gelöschte Vereine endgültig entfernen", "Supprimer définitivement les sociétés supprimées", "Eliminare definitivamente le società eliminate", "Permanently remove deleted clubs"],
   "adm2.super.sys.job.reminders": ["Erinnerungen", "Rappels", "Promemoria", "Reminders"],
   "adm2.super.sys.job.ai.cache.purge": ["Abgelaufene KI-Zwischenspeicher entfernen", "Supprimer les caches IA expirés", "Eliminare le cache IA scadute", "Remove expired AI caches"],
+  "adm2.super.sys.job.errors.report": ["Neue Fehler melden", "Signaler les nouvelles erreurs", "Segnalare nuovi errori", "Report new errors"],
   "adm2.super.sys.job.scores.backfill": ["Totale der Durchgänge nachtragen", "Compléter les totaux des passes", "Completare i totali dei passaggi", "Fill in pass totals"],
   "adm2.super.sys.every30s": ["alle 30 s", "toutes les 30 s", "ogni 30 s", "every 30 s"],
   "adm2.super.sys.hourly": ["stündlich", "toutes les heures", "ogni ora", "hourly"],

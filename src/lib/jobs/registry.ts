@@ -12,6 +12,7 @@ import { expireAllUnpaidBookings } from "@/modules/bookings/queries";
 import { purgeExpiredAiCache } from "@/lib/ai/cache";
 import { runEventGuestReminders } from "@/modules/events/public-service";
 import { runWaitlistPromotions } from "@/modules/events/waitlist-service";
+import { reportNewErrors } from "@/modules/feedback/service";
 import { runPollReminders } from "@/modules/polls/service";
 
 const MIN = 60_000;
@@ -59,6 +60,11 @@ export function registerDefaultJobs() {
   // Abgelaufene KI-Zwischenspeicher (Coach-Auswertungen, Berichtsentwürfe) entfernen.
   registerJob("ai.cache.purge", DAY, async () => {
     await purgeExpiredAiCache();
+  });
+
+  // Neue Fehler im Betrieb: höchstens eine Nachricht pro Tag an den Betreiber.
+  registerJob("errors.report", DAY, async () => {
+    await reportNewErrors();
   });
 
   registerJob("reminders", HOUR, async () => {

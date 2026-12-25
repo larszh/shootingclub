@@ -10,6 +10,7 @@ import { formatTimeRange, zurichParts } from "@/lib/time";
 import { discountReasonLabel } from "./i18n";
 import { formatDuration } from "./types";
 import { personsSuffix } from "./pricing";
+import { displayEmail } from "@/modules/members/types";
 
 /**
  * Legt für eine bestätigte Rechnungs-Buchung eine Rechnung mit fortlaufender Nummer an (idempotent).
@@ -89,7 +90,7 @@ export async function buildBookingInvoiceDocument(b: BookingForInvoice, inv: Boo
     status: inv.status,
     currency: inv.currency,
     payee: creditor,
-    debtor: { name: b.user?.name ?? t("invoice.guest"), email: b.user?.email, street: b.user?.street, zip: b.user?.zip, city: b.user?.city },
+    debtor: { name: b.user?.name ?? t("invoice.guest"), email: displayEmail(b.user?.email), street: b.user?.street, zip: b.user?.zip, city: b.user?.city },
     lines: [{
       label: [t("invoice.bookingLine", { resource: b.resource.name }), personsSuffix(b, t)].filter(Boolean).join(" · "),
       sublabel: [`${formatDate(b.startsAt, locale, { weekday: "long" })}, ${formatTimeRange(b.startsAt, b.endsAt)}`, formatDuration(b.durationMinutes, t), b.priceRuleLabel].filter(Boolean).join(" · "),

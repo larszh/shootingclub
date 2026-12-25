@@ -23,6 +23,7 @@ const KNOWN_JOBS: Record<string, { every: string }> = {
   reminders: { every: "hourly" },
   "scores.backfill": { every: "daily" },
   "ai.cache.purge": { every: "daily" },
+  "errors.report": { every: "daily" },
 };
 
 function humanInterval(ms: number, t: TFunction) {

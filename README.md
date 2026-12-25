@@ -210,6 +210,7 @@ Registry in `src/lib/modules.ts`. Jedes Modul ist pro Tenant ein-/ausschaltbar (
 - Anmeldung ohne Konto über Link oder QR-Code (`/e/<token>`), Angaben werden 90 Tage nach dem Anlass gelöscht.
 - Preis pro Person für Anmeldungen ohne Konto: online über den eingerichteten Zahlungsanbieter oder bar vor Ort, mit Rückzahlung bei Abmeldung und Absage (`src/modules/events/guest-payment-service.ts`).
 - Warteliste bei ausgebuchten Anlässen, für Mitglieder und Personen ohne Konto gemeinsam: Wird ein Platz frei, rückt automatisch nach, wer am längsten wartet.
+- **Für jemanden antworten**: Verantwortliche melden Mitglieder an oder ab, auch nach der Frist (`src/modules/events/member-rsvp-actions.ts`). Die Platzlogik liegt für alle Wege in `rsvp-service.ts`.
 - Umfragen und Terminsuche (`/events/polls`).
 - Mitteilungen an alle Mitglieder, anpinnbar, mit Ablaufdatum. Dashboard-Karten für nächste Anlässe und Mitteilungen.
 - iCal-Abos: Vereinskalender (`/api/ical/tenant/<token>.ics`, optional `?kind=TRAINING,COMPETITION`) und persönlicher Kalender mit Zusagen, Reservationen (auch bei Partnervereinen), Helfereinsätzen und Kurstagen (`/api/ical/me/<token>.ics`), Download pro Anlass oder Buchung. Zeiten mit `TZID=Europe/Zurich`, abgesagte Termine bleiben 30 Tage als `STATUS:CANCELLED`.
@@ -240,6 +241,7 @@ Registry in `src/lib/modules.ts`. Jedes Modul ist pro Tenant ein-/ausschaltbar (
 
 **Mitgliederverwaltung** (Berechtigungen `members.view` / `members.manage`)
 - `/admin/members`: Liste mit Suche, Filtern (Status, Rolle, Kategorie, Haushalt, Zugang, Minderjährige), Seiten à 50, Sammelaktionen (Status, Kategorie, Zugangsmail, CSV-Export). Detailseite mit allen Feldern (Lizenznummer, Eintritt/Austritt, Erziehungsberechtigte bei Minderjährigen, interne Notiz) und Protokoll.
+- **Einzeln erfassen** (`/admin/members/new`): auch ohne E-Mail (intern `noemail+<id>@standchef.invalid`, in Anzeigen immer über `displayEmail()`), mit Rückfrage bei gleichem Namen oder gleicher Nummer. Rechnungen an Mitglieder ohne E-Mail lassen sich im Lauf gesammelt drucken («Nur Post»).
 - **Status** Aktiv, Passiv, Ehrenmitglied, Jungschütze, Gönner, Ausgetreten. Ausgetretene behalten ihre Daten (Resultate, Rechnungen), haben aber keinen Zugang mehr zum Verein.
 - **Beitritt mit Freigabe** (`Tenant.joinApproval`, Recht `members.approve`): Wer mit dem Beitrittscode beitritt, erhält eine Mitgliedschaft mit Status `PENDING` («Wartet auf Freigabe») ohne Zugang und sieht unter `/onboarding` eine Warteseite (Anfrage zurückziehen möglich). Freigabe oder Ablehnung unter `/admin/members/requests` (Zähler in der Navigation und im Tab «Anfragen»), der Schalter steht auf derselben Seite. Wartende erscheinen in keiner Mitgliederliste, erhalten keine Rechnungen und keine Mitteilungen (Ausnahme: die Ablehnung, `notify({ includePending: true })`). Eine E-Mail-Einladung gibt eine wartende Anfrage sofort frei. Zentral: `NO_ACCESS_STATUSES`/`accessStatusWhere()` in `src/lib/membership-access.ts`.
 - **Haushalte**: Familien mit zahlender Person; der Jahreslauf erstellt pro Haushalt eine Sammelrechnung.
@@ -297,6 +299,8 @@ Registry in `src/lib/modules.ts`. Jedes Modul ist pro Tenant ein-/ausschaltbar (
 **Betrieb & Nachvollziehbarkeit**
 - **Protokoll** (Audit-Log) für Rollenwechsel, Löschungen, Importe, Exporte und Einstellungen: pro Verein unter `/admin/audit` (mit CSV und Vereinsarchiv als ZIP für Inhaber), für Super-Admins über alle Vereine unter `/super/audit`.
 - **Vereine löschen** mit 30 Tagen Frist und «Wiederherstellen»; danach entfernt ein täglicher Job Daten und Dateien endgültig.
+- **Meldungen** (`/help/feedback`, Posteingang `/super/feedback`): Mitglieder melden Probleme, Ideen und Fragen an den Betreiber und sehen die Antwort in der App. Auf Fehlerseiten geht der Fehlercode mit.
+- **Fehlerprotokoll** (`/super/errors`, `src/lib/errors/`): Serverfehler über `onRequestError` in `src/instrumentation.ts`, Browserfehler über `/api/errors`. Gleiche Fehler zusammengefasst, E-Mails, Links, IDs und Nummern maskiert, nach 90 Tagen ohne Wiederholung gelöscht. Neue Fehler meldet der Job `errors.report` einmal täglich.
 - **System** (`/super/system`): SMTP-Status, Mail-Warteschlange, fehlgeschlagene Mails erneut senden, Testmail, Job-Übersicht mit «Jetzt ausführen».
 - **Hintergrund-Jobs** (`src/lib/jobs`): Mailversand (30 s), Aufräumen (stündlich), Erinnerungen (stündlich: Schichten, Vereinswaffen, Bundesübungen, Reservationen), Vereinslöschung, Totale nachtragen und abgelaufene KI-Zwischenspeicher entfernen (täglich). Jeder Job ist über eine DB-Sperre gegen Doppelausführung geschützt; ausgelegt auf eine PM2-Instanz.
 - **Healthcheck** `GET /api/health` (`{"ok":true}` / HTTP 503) für Deploy und Monitoring; `scripts/deploy.sh` sichert die Datenbank vor jeder Migration.

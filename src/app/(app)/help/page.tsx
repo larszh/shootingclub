@@ -1,19 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { ChevronRight, MessageSquareWarning, Sparkles } from "lucide-react";
+import { db } from "@/lib/db";
 import { getAppContext } from "@/lib/tenant";
-import { Alert, PageHeader } from "@/components/ui";
+import { Alert, Badge, Card, PageHeader } from "@/components/ui";
 import { getRequestLocale, getT } from "@/lib/i18n";
 import { aiAvailability } from "@/lib/ai";
 import { HelpAssistantPanel } from "@/components/ai/help-panel";
 import { chatStorageKey, HELP_CHAT_STORAGE_KEY } from "@/modules/ai/help/history";
 import { helpSuggestionKeys } from "@/modules/ai/help/suggestions";
+import { feedbackHref } from "@/modules/feedback/types";
 import { Faq } from "./faq";
 import { visibleFaq } from "./faq-access";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: getT(await getRequestLocale())("shell.common.help") };
 }
+
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
 
 /** Zustand des Hilfe-Assistenten für diese Person. */
 async function assistantState(ctx: Awaited<ReturnType<typeof getAppContext>>): Promise<"on" | "limit" | "setup" | "off"> {
@@ -37,7 +41,11 @@ export default async function HelpPage() {
   const isAdmin = ctx.tenant ? ctx.can("tenant.manage") : ctx.user.isSuperAdmin;
   const entries = visibleFaq({ isAdmin, can: ctx.can }, locale);
   const showAudienceFilter = entries.some((e) => e.audience === "admin");
-  const assistant = await assistantState(ctx);
+  const [assistant, unread] = await Promise.all([
+    assistantState(ctx),
+    // Antwort der letzten Tage: Hinweis, damit sie niemand verpasst
+    db.feedback.count({ where: { userId: ctx.user.id, repliedAt: { gte: daysAgo(7) } } }),
+  ]);
 
   return (
     <div>
@@ -51,7 +59,15 @@ export default async function HelpPage() {
         </Alert>
       ) : null}
       <Faq entries={entries} isAdmin={showAudienceFilter} />
-      <p className="mt-8 text-center text-sm text-ink-3">
+      <Card className="mt-8 overflow-hidden">
+        <Link href={feedbackHref()} className="flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-surface-2">
+          <MessageSquareWarning className="h-5 w-5 shrink-0 text-ink-2" aria-hidden />
+          <span className="min-w-0 flex-1"><span className="block font-medium">{t("club.feedback.title")}</span><span className="block text-xs text-ink-3">{t("club.feedback.hint")}</span></span>
+          {unread ? <Badge tone="accent">{t("club.feedback.answered")}</Badge> : null}
+          <ChevronRight className="h-4 w-4 shrink-0 text-ink-3" aria-hidden />
+        </Link>
+      </Card>
+      <p className="mt-6 text-center text-sm text-ink-3">
         {ctx.tenant ? t("shell.help.askAdminOf", { club: ctx.tenant.name }) : t("shell.help.askAdmin")}
       </p>
     </div>

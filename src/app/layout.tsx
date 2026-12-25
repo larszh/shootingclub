@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "./fonts";
 import "./globals.css";
+import { ErrorReporter } from "@/components/error-reporter";
 import { ServiceWorkerRegister } from "@/components/pwa/sw-register";
 import { Toaster } from "@/components/ui/toaster";
 import { DialogHost } from "@/components/ui/dialog";
@@ -98,6 +99,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <Toaster />
               <DialogHost />
               <ServiceWorkerRegister />
+              <ErrorReporter />
             </LocaleProvider>
           </Dictionaries>
         </I18nOverrides>

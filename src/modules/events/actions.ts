@@ -8,16 +8,17 @@ import { accessStatusWhere } from "@/lib/membership-access";
 import { requireModule } from "@/lib/tenant";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { addDays, todayZurich, zurichToUtc } from "@/lib/time";
-import { announcementSchema, computeTimes, daysBetween, eventFormSchema, recurrenceDates, rsvpSchema, type EventTimes, type RsvpStatus } from "./types";
+import { announcementSchema, computeTimes, daysBetween, eventFormSchema, recurrenceDates, rsvpSchema, type EventTimes } from "./types";
 import { getBaseUrl, tenantFeedPath, userFeedPath } from "./queries";
 import { notify } from "@/lib/notify";
 import { formatDate, formatDateTime } from "@/lib/i18n/core";
 import { getRequestLocale, getT } from "@/lib/i18n";
 import { localizeMessage } from "@/modules/billing/ui/i18n";
 import { purgeContentTranslations } from "@/modules/ai/content/service";
-import { freeSeats, relevantChange } from "./public";
+import { relevantChange } from "./public";
+import { saveRsvp } from "./rsvp-service";
 import { promoteWaitlist } from "./waitlist-service";
-import { countSeats, lockEvent, mailEventGuests, newPublicToken } from "./public-service";
+import { mailEventGuests, newPublicToken } from "./public-service";
 import { eventsHaveGuestMoney } from "./guest-payment-service";
 import { longDateL, whenLabelL } from "./ui/i18n";
 
@@ -237,31 +238,11 @@ export async function rsvpAction(input: { eventId: string; status: string; guest
   const late = !!event.rsvpDeadline && event.rsvpDeadline.getTime() < now.getTime();
   if (late && status !== "NO") return fail(tr("money.events.reason.deadline"));
 
-  const result = await db.$transaction(async (tx): Promise<{ error: ActionResult } | { saved: RsvpStatus; freed: boolean }> => {
-    // Zeile sperren, damit parallele Zusagen die Kapazität nicht gemeinsam überschreiten
-    await lockEvent(tx, event.id);
-    const where = { eventId_userId: { eventId: event.id, userId: ctx.user.id } };
-    const prev = await tx.eventRsvp.findUnique({ where, select: { status: true, guests: true, waitlistedAt: true } });
-    if (late && prev?.status !== "YES" && prev?.status !== "WAIT") return { error: fail(tr("money.events.reason.deadline")) };
-    let saved: RsvpStatus = status;
-    if (status === "YES" || status === "WAIT") {
-      const { capacity } = await tx.event.findUniqueOrThrow({ where: { id: event.id }, select: { capacity: true } });
-      const free = freeSeats(capacity, await countSeats(tx, event.id, { exceptUserId: ctx.user.id }));
-      // Wer schon dabei ist und nicht mehr Personen mitbringt, darf immer speichern (auch wenn der Verein die Plätze gekürzt hat)
-      const fits = free === null || 1 + guests <= free || (prev?.status === "YES" && guests <= prev.guests);
-      if (status === "YES" && !fits) {
-        return { error: free && free > 0 ? fail(tr(`money.events.msg.seatsLeft.${free === 1 ? "one" : "other"}`, { n: free })) : fail(tr("money.events.msg.full")) };
-      }
-      // Inzwischen hat es doch Platz: direkt zusagen
-      if (fits) saved = "YES";
-    }
-    // Wer schon wartet, behält beim Ändern seinen Rang
-    const waitlistedAt = saved === "WAIT" ? (prev?.status === "WAIT" ? (prev.waitlistedAt ?? now) : now) : null;
-    const data = { status: saved, guests, note: note ?? null, waitlistedAt };
-    await tx.eventRsvp.upsert({ where, update: data, create: { eventId: event.id, userId: ctx.user.id, ...data } });
-    return { saved, freed: prev?.status === "YES" && (saved !== "YES" || guests < prev.guests) };
-  });
-  if ("error" in result) return result.error;
+  const result = await saveRsvp({ eventId: event.id, userId: ctx.user.id, status, guests, note: note ?? null, late, now });
+  if (!result.ok) {
+    if (result.code === "late") return fail(tr("money.events.reason.deadline"));
+    return result.free > 0 ? fail(tr(`money.events.msg.seatsLeft.${result.free === 1 ? "one" : "other"}`, { n: result.free })) : fail(tr("money.events.msg.full"));
+  }
   if (result.freed) await promoteWaitlist(event.id);
   revalidateEvents(event.id);
   return ok(undefined, tr(result.saved === "WAIT" ? "club.wait.msg.joined" : `money.events.msg.${result.saved === "YES" ? "yes" : result.saved === "MAYBE" ? "maybe" : "no"}`));

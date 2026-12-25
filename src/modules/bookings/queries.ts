@@ -10,6 +10,7 @@ import { bookingUnits } from "./pricing";
 import { DEFAULT_DURATIONS, DEFAULT_OPENING_HOURS, durationOptionSchema, openingHoursSchema, type DurationOption, type OpeningHours } from "./types";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import { displayEmail } from "@/modules/members/types";
 
 /** Datenbank-Client oder offene Transaktion. */
 export type DbClient = typeof db | Prisma.TransactionClient;
@@ -272,7 +273,7 @@ export async function listMembersForBooking(tenantId: string) {
     include: { user: { select: { id: true, name: true, email: true, avatarPath: true, updatedAt: true } } },
     orderBy: { user: { name: "asc" } },
   });
-  return rows.map((m) => ({ userId: m.user.id, name: m.user.name, email: m.user.email, avatarPath: m.user.avatarPath, updatedAt: m.user.updatedAt, memberNumber: m.memberNumber }));
+  return rows.map((m) => ({ userId: m.user.id, name: m.user.name, email: displayEmail(m.user.email) ?? "", avatarPath: m.user.avatarPath, updatedAt: m.user.updatedAt, memberNumber: m.memberNumber }));
 }
 
 /** Buchungen und Sperrzeiten in einem Zeitfenster (Kalender der Verwaltung). */

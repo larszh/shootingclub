@@ -73,6 +73,7 @@ model User {
   pollVotes         PollVote[]
   contestMembers    ContestTeamMember[]
   contestEntries    ContestEntry[]
+  feedback          Feedback[]
 }
 
 model Session {
@@ -203,6 +204,7 @@ model Tenant {
   polls               Poll[]
   trashItems          TrashItem[]
   contests            Contest[]
+  feedback           Feedback[]
 }
 
 model Membership {
@@ -2281,4 +2283,47 @@ model ContestDuel {
   contest Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
 
   @@unique([contestId, round, position])
+}
+
+/// Meldung an den Betreiber der Plattform (Problem, Idee, Frage).
+model Feedback {
+  id        String    @id @default(cuid())
+  tenantId  String?
+  userId    String?
+  kind      String    @default("PROBLEM") // PROBLEM | IDEA | QUESTION
+  message   String    @db.Text
+  path      String? // Seite ohne IDs und Parameter, z.B. /events/[id]
+  device    String? // z.B. «Safari auf iPhone»
+  errorCode String? // Digest der Fehlerseite, passt zu AppError.digest
+  status    String    @default("OPEN") // OPEN | DONE
+  reply     String?   @db.Text
+  repliedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@index([tenantId])
+}
+
+/// Fehler im Betrieb, gleiche zusammengefasst. Ohne Personendaten (siehe lib/errors/sanitize.ts).
+model AppError {
+  id          String    @id @default(cuid())
+  fingerprint String    @unique
+  source      String // SERVER | CLIENT
+  name        String
+  message     String    @db.Text
+  route       String? // z.B. /events/[id]
+  digest      String? // Fehlercode auf der Fehlerseite (letztes Auftreten)
+  stack       String?   @db.Text
+  count       Int       @default(1)
+  firstAt     DateTime  @default(now())
+  lastAt      DateTime  @default(now())
+  resolvedAt  DateTime?
+
+  @@index([resolvedAt, lastAt])
+  @@index([digest])
 }

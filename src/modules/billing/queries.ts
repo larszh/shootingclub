@@ -11,6 +11,7 @@ import { paymentReviewFromDetails } from "@/lib/payments/logic";
 import { kioskReopenBlockedIds } from "@/modules/kiosk/invoice-guard";
 import { standaloneInvoiceHints, standaloneKind } from "./standalone-hints";
 import { reminderCount, visiblePaymentNote, feeOpenCents, feePaidCents } from "./types";
+import { displayEmail } from "@/modules/members/types";
 
 type TenantCtx = AppContext & { tenant: NonNullable<AppContext["tenant"]> };
 
@@ -44,7 +45,7 @@ export async function listMembersForBilling(tenantId: string, year: number) {
     membershipId: m.id,
     userId: m.user.id,
     name: m.user.name,
-    email: m.user.email,
+    email: displayEmail(m.user.email) ?? "",
     avatarUrl: userAvatarUrl(m.user),
     address: [m.user.street, [m.user.zip, m.user.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") || null,
     role: m.role,

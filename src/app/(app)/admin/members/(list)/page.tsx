@@ -38,7 +38,7 @@ export default async function MembersAdminPage({ searchParams }: { searchParams:
         title={t("adm1.members.title")}
         subtitle={t(activeCount === 1 ? "adm1.members.subtitle.one" : "adm1.members.subtitle.other", { n: activeCount, club: ctx.tenant.name })}
         back={ctx.can("tenant.manage") ? { href: "/admin", label: t("adm1.home.title") } : { href: "/me", label: t("adm1.home.more") }}
-        action={canManage ? <LinkButton href="/admin/members/invitations" size="sm"><UserPlus className="h-4 w-4" /> {t("adm1.home.inviteTile")}</LinkButton> : undefined}
+        action={canManage ? <LinkButton href="/admin/members/new"><UserPlus className="h-4 w-4" aria-hidden /> {t("club.newmem.button")}</LinkButton> : undefined}
       />
       <MembersNav active="list" canApprove={ctx.can("members.approve")} tenantId={ctx.tenant.id} canManage={canManage} counts={{ invitations: openInvites, households: householdCount }} />
 

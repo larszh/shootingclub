@@ -7,6 +7,7 @@ import { listBookingsForExport } from "@/modules/bookings/queries";
 import { partnerNameMap } from "@/modules/sharing/queries";
 import { BOOKING_STATUS, PAYMENT_METHOD_LABEL, paymentStatusView } from "@/modules/bookings/types";
 import { bookerName } from "@/modules/bookings/guest";
+import { displayEmail } from "@/modules/members/types";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
     b.persons,
     b.isFlatRate ? "ja" : "nein",
     bookerName(b),
-    b.user?.email ?? b.guestEmail ?? "",
+    displayEmail(b.user?.email) ?? b.guestEmail ?? "",
     b.viaTenantId ? partners[b.viaTenantId] ?? "Partnerverein (gelöscht)" : "",
     BOOKING_STATUS[b.status]?.label ?? b.status,
     csvAmount(b.basePriceCents),

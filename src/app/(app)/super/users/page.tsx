@@ -8,6 +8,7 @@ import { displayUserName, getRequestLocale, getT } from "@/lib/i18n";
 import { userAvatarUrl } from "@/components/avatar";
 import { Pager, SearchForm, pageParam, textParam } from "../../admin/audit/pager";
 import { UserRow } from "./forms";
+import { displayEmail } from "@/modules/members/types";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: getT(await getRequestLocale())("adm2.super.users") };
@@ -49,7 +50,7 @@ export default async function SuperUsersPage({ searchParams }: { searchParams: P
             key={u.id}
             id={u.id}
             name={displayUserName(u.name, t)}
-            email={u.email}
+            email={displayEmail(u.email) ?? "–"}
             isSuperAdmin={u.isSuperAdmin}
             isSelf={u.id === me.id}
             deleted={!!u.deletedAt}
