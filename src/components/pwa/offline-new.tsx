@@ -7,7 +7,7 @@ import { MatchSetup } from "@/modules/scores/ui/match-setup";
 import { getActiveSnapshot } from "@/lib/offline/store";
 import { todayZurich } from "@/lib/time";
 import type { OfflineSnapshot } from "@/lib/offline/types";
-import { useT } from "@/components/locale";
+import { useLocale, useT } from "@/components/locale";
 
 type State = { status: "loading" } | { status: "missing"; reason: "session" | "snapshot" | "permission" } | { status: "ready"; snapshot: OfflineSnapshot; today: string };
 
@@ -26,6 +26,7 @@ async function load(): Promise<State> {
 /** Durchgang ohne Verbindung einrichten (Daten aus dem Offline-Snapshot). */
 export function OfflineNewMatch() {
   const t = useT();
+  const locale = useLocale();
   const [state, setState] = useState<State>({ status: "loading" });
   useEffect(() => {
     let cancelled = false;
@@ -63,6 +64,7 @@ export function OfflineNewMatch() {
           tenantName={state.snapshot.tenantName}
           today={state.today}
           offlineOnly
+          locale={locale}
         />
       )}
     </div>

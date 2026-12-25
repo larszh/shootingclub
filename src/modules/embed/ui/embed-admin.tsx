@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { createEmbedTokenAction, regenerateEmbedTokenAction, revokeEmbedTokenAction, signWidgetAction, type EmbedTokenResult } from "../actions";
 import { iframeSnippet, RESIZE_MESSAGE, resizeScriptSnippet, widgetPath, WIDGETS, type EmbedTheme, type WidgetKey } from "../logic";
 import { useT } from "@/components/locale";
-import { getT, LOCALE_LABELS, LOCALES, type Locale } from "@/lib/i18n/core";
+import { LOCALE_LABELS, LOCALES, type Locale } from "@/lib/i18n/core";
 
 type Option = { id: string; label: string };
 
@@ -26,6 +26,8 @@ export type EmbedAdminProps = {
   championships: Option[];
   /** Sprache des Vereins (gilt für Widgets ohne eigene Sprachwahl) */
   defaultLocale: Locale;
+  /** Titel des Widgets in der Sprache, in der es eingebettet wird */
+  widgetTitles: Record<Locale, Record<WidgetKey, string>>;
 };
 
 const PERIOD_OPTIONS = ["month", "year", "all"] as const;
@@ -113,7 +115,7 @@ function Builder(p: EmbedAdminProps & { token: string }) {
   }, [widget, p.token, kinds, limit, themeParam, langParam, sig, program, period, championship]);
 
   const h = Math.min(Math.max(Number(height) || meta.height, 120), 3000);
-  const iframe = path ? iframeSnippet({ src: p.appUrl + path, title: `${getT(lang || p.defaultLocale)(`exchange.embed.w.${widget}`)} – Standchef`, height: h }) : "";
+  const iframe = path ? iframeSnippet({ src: p.appUrl + path, title: `${p.widgetTitles[lang || p.defaultLocale][widget]} – Standchef`, height: h }) : "";
   const script = resizeScriptSnippet(p.appOrigin);
 
   function pickWidget(w: WidgetKey) {

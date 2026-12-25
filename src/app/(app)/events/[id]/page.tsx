@@ -13,7 +13,7 @@ import { getRequestLocale, getT, getTenantLocale, type TFunction } from "@/lib/i
 import { displayContent } from "@/modules/ai/content/service";
 import { TranslatedNote } from "@/modules/ai/content/ui/translated-note";
 import { deadlineLabelL, longDateL, rsvpLabel, whenLabelL } from "@/modules/events/ui/i18n";
-import { tPlural } from "@/modules/billing/ui/i18n";
+import { localizeMessage, tPlural } from "@/modules/billing/ui/i18n";
 import { DateBadge, KindChip, RichText } from "@/modules/events/ui/bits";
 import { RsvpPanel } from "@/modules/events/ui/rsvp-panel";
 import { ShareButton } from "@/modules/events/ui/share-button";
@@ -159,7 +159,7 @@ export default async function EventDetailPage({ params, searchParams }: { params
           <RsvpPanel
             eventId={e.id}
             open={d.window.open}
-            closedReason={d.window.reason}
+            closedReason={d.window.reason ? localizeMessage(d.window.reason, locale) : null}
             mine={d.mine ? { status: d.mine.status, guests: d.mine.guests, note: d.mine.note } : null}
             capacity={e.capacity}
             seatsTaken={d.seatsTaken}

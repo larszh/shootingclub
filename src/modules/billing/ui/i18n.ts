@@ -8,8 +8,7 @@
  *   Unbekannte Texte bleiben unverändert.
  * - `localizePaymentItem`: Anzeige eines Zahlungspostens aus der Übersicht in der gewünschten Sprache.
  */
-import { displayUserName, getT, normalizeLocale, type Locale, type TFunction } from "@/lib/i18n/core";
-import money from "@/lib/i18n/extra/money";
+import { baseEntries, displayUserName, getT, normalizeLocale, type Locale, type TFunction } from "@/lib/i18n/core";
 
 export function tPlural(t: TFunction, base: string, n: number, vars?: Record<string, string | number>): string {
   return t(`${base}.${n === 1 ? "one" : "other"}`, { n, ...vars });
@@ -26,11 +25,13 @@ function escapeRe(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** Braucht die deutschen Texte. Im Browser kommen sie bei anderen Sprachen kurz nach dem Start dazu. */
 function build() {
+  const entries = baseEntries("de", "money.");
+  if (!entries.length) return;
   exact = new Map();
   patterns = [];
-  for (const [key, de] of Object.entries(money.de)) {
-    if (!key.startsWith("money.")) continue;
+  for (const [key, de] of entries) {
     const names: string[] = [];
     const parts = de.split(/\{(\w+)\}/g);
     if (parts.length === 1) {
@@ -59,10 +60,11 @@ export function localizeMessage(msg: string | null | undefined, locale: string |
   const l = normalizeLocale(locale);
   if (l === "de") return msg;
   if (!exact || !patterns) build();
+  if (!exact || !patterns) return msg;
   const t = getT(l);
-  const key = exact!.get(msg);
+  const key = exact.get(msg);
   if (key) return t(key);
-  for (const p of patterns!) {
+  for (const p of patterns) {
     const m = p.re.exec(msg);
     if (!m) continue;
     const vars: Record<string, string> = {};

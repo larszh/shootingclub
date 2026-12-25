@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
-import { GeistMono } from "geist/font/mono";
+import { GeistMono } from "./fonts";
 import "./globals.css";
 import { ServiceWorkerRegister } from "@/components/pwa/sw-register";
 import { Toaster } from "@/components/ui/toaster";
@@ -12,6 +12,8 @@ import { DEFAULT_LOCALE, INTL_LOCALE, getRequestLocale, getT, type Locale } from
 import { LocaleProvider } from "@/components/locale";
 import { ensureOverridesLoaded } from "@/lib/i18n/overrides";
 import { I18nOverrides } from "@/lib/i18n/overrides-client";
+import { Dictionaries } from "@/lib/i18n/dictionaries";
+import { dictUrls } from "@/lib/i18n/dict-files";
 import type { OverrideMap } from "@/lib/i18n/core";
 
 /** Übersteuerte Übersetzungen (Admin → Übersetzungen); bei Fehlern keine. */
@@ -81,16 +83,23 @@ export async function generateViewport(): Promise<Viewport> {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [theme, locale, overrides] = await Promise.all([forcedTheme(), requestLocale(), translationOverrides()]);
+  const urls = dictUrls();
   return (
     <html lang={INTL_LOCALE[locale]} className={`${GeistSans.variable} ${GeistMono.variable}`} data-theme={theme ?? undefined} suppressHydrationWarning>
+      <head>
+        {/* Texte gleichzeitig mit den Skripten laden, nicht erst wenn diese laufen */}
+        <link rel="preload" as="fetch" href={urls[locale]} crossOrigin="anonymous" />
+      </head>
       <body>
         <I18nOverrides overrides={overrides}>
-          <LocaleProvider locale={locale}>
-            {children}
-            <Toaster />
-            <DialogHost />
-            <ServiceWorkerRegister />
-          </LocaleProvider>
+          <Dictionaries locale={locale} urls={urls}>
+            <LocaleProvider locale={locale}>
+              {children}
+              <Toaster />
+              <DialogHost />
+              <ServiceWorkerRegister />
+            </LocaleProvider>
+          </Dictionaries>
         </I18nOverrides>
       </body>
     </html>

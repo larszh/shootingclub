@@ -4,6 +4,7 @@ import { useDeferredValue, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Download, Search, Sparkles, Upload, X } from "lucide-react";
 import { allDictionaryKeys, LOCALE_LABELS, LOCALES, type Locale, type OverrideMap } from "@/lib/i18n/core";
+import { DictionaryGate, useDictUrls } from "@/lib/i18n/dictionaries";
 import { Alert, Badge, Button, Card, Input, Select } from "@/components/ui";
 import { Spinner } from "@/components/ui/form";
 import { Dialog } from "@/components/ui/dialog";
@@ -26,7 +27,13 @@ export type ManagerProps = {
   ai: { ok: true } | { ok: false; message: string };
 };
 
-export function TranslationsManager({ locale, overrides, orphanCount, ai }: ManagerProps) {
+/** Hier braucht es ausnahmsweise alle Sprachen im Browser. */
+export function TranslationsManager(props: ManagerProps) {
+  const urls = useDictUrls();
+  return urls ? <DictionaryGate locales={LOCALES} urls={urls}><Manager {...props} /></DictionaryGate> : null;
+}
+
+function Manager({ locale, overrides, orphanCount, ai }: ManagerProps) {
   const t = useMemo(() => translationsT(locale), [locale]);
   const router = useRouter();
   const ctx = useMemo(() => dictionaryContext(overrides), [overrides]);

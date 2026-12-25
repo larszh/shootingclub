@@ -1,72 +1,22 @@
 /**
  * Übersetzungs-Kern ohne Server-Abhängigkeiten (auch in Client-Komponenten nutzbar).
  * Server-Code importiert normalerweise "@/lib/i18n" (inkl. getRequestLocale).
+ *
+ * Die Wörterbücher selbst kommen über "#i18n-dicts" (package.json → imports): auf dem Server alle
+ * Sprachen (dicts.ts), im Browser eine leere Tabelle (dicts.browser.ts), die <Dictionaries> vor dem
+ * ersten Rendern mit der Sprache der Seite füllt. So landet kein Wörterbuch im JavaScript.
  */
-import de from "./de";
-import fr from "./fr";
-import it from "./it";
-import en from "./en";
-import * as extraPlatform from "./extra/platform";
-import * as extraMembers from "./extra/members";
-import * as extraOps from "./extra/ops";
-import * as extraShell from "./extra/shell";
-import * as extraMoney from "./extra/money";
-import * as extraShooting from "./extra/shooting";
-import * as extraBookings from "./extra/bookings";
-import * as extraAdmin1 from "./extra/admin1";
-import * as extraAdmin2 from "./extra/admin2";
-import * as extraAiHelp from "./extra/aihelp";
-import * as extraAiContent from "./extra/aicontent";
-import * as extraAiCoach from "./extra/aicoach";
-import * as extraMisc from "./extra/misc";
-import * as extraExchange from "./extra/exchange";
-import * as extraClub from "./extra/club";
-import * as extraInvoicePdf from "./extra/invoice-pdf";
-
+import { DICTS } from "#i18n-dicts";
 import { DEFAULT_LOCALE, INTL_LOCALE, LOCALES, normalizeLocale, type Locale } from "./locales";
+import { emergencyText } from "./emergency";
+import type { Dict } from "./merge";
 
 export * from "./locales";
 
-export type Dict = Record<string, string>;
-export type ExtraDict = { de?: Dict; fr?: Dict; it?: Dict; en?: Dict };
+export type { Dict, ExtraDict } from "./merge";
 export type TFunction = (key: string, vars?: Record<string, string | number>) => string;
 
-/**
- * Akzeptiert die Formen, in denen Zusatz-Wörterbücher exportiert werden können:
- * `export default { de, fr, it, en }`, ein benannter Export mit diesem Aufbau oder
- * direkt `export const de = {...}` usw.
- */
-export function pickExtra(mod: unknown): ExtraDict {
-  const isDictShape = (v: unknown): v is ExtraDict =>
-    !!v && typeof v === "object" && ("de" in v || "fr" in v || "it" in v || "en" in v);
-  if (!mod || typeof mod !== "object") return {};
-  if (isDictShape(mod) && typeof (mod as Record<string, unknown>).de === "object") return mod as ExtraDict;
-  const rec = mod as Record<string, unknown>;
-  if (isDictShape(rec.default)) return rec.default;
-  for (const v of Object.values(rec)) if (isDictShape(v)) return v;
-  return {};
-}
-
-/** Führt Basis- und Zusatz-Wörterbücher zusammen. Basis-Schlüssel haben Vorrang. */
-export function mergeDicts(base: Record<Locale, Dict>, extras: ExtraDict[]): Record<Locale, Dict> {
-  const out: Record<Locale, Dict> = { de: {}, fr: {}, it: {}, en: {} };
-  for (const l of LOCALES) {
-    for (const e of extras) Object.assign(out[l], e[l] ?? {});
-    Object.assign(out[l], base[l]);
-  }
-  return out;
-}
-
-const DICTS: Record<Locale, Dict> = mergeDicts(
-  { de, fr, it, en },
-  [
-    pickExtra(extraPlatform), pickExtra(extraMembers), pickExtra(extraOps),
-    pickExtra(extraShell), pickExtra(extraMoney), pickExtra(extraShooting), pickExtra(extraBookings),
-    pickExtra(extraAdmin1), pickExtra(extraAdmin2), pickExtra(extraAiHelp), pickExtra(extraAiContent),
-    pickExtra(extraAiCoach), pickExtra(extraMisc), pickExtra(extraExchange), pickExtra(extraInvoicePdf),
-    pickExtra(extraClub),
-  ],
-);
+export { mergeDicts, pickExtra } from "./merge";
 
 // ---------------------------------------------------------------------------
 // Übersteuerungen (Admin → Übersetzungen). Liegen auf globalThis, damit Server-Bundles
@@ -122,13 +72,18 @@ export function overridesVersion(): number {
 
 /** Text aus den mitgelieferten Wörterbüchern (ohne Übersteuerung), oder undefined. */
 export function baseText(locale: Locale, key: string): string | undefined {
-  return DICTS[locale][key];
+  return DICTS[locale]?.[key];
+}
+
+/** Mitgelieferte Texte mit diesem Schlüssel-Präfix. Im Browser leer, solange die Sprache nicht geladen ist. */
+export function baseEntries(locale: Locale, prefix: string): Array<[string, string]> {
+  return Object.entries(DICTS[locale] ?? {}).filter(([k]) => k.startsWith(prefix));
 }
 
 /** Alle Schlüssel aller Sprachen (Vereinigung, sortiert) – für die Übersetzungs-Verwaltung. */
 export function allDictionaryKeys(): string[] {
   const keys = new Set<string>();
-  for (const l of LOCALES) for (const k of Object.keys(DICTS[l])) keys.add(k);
+  for (const l of LOCALES) for (const k of Object.keys(DICTS[l] ?? {})) keys.add(k);
   return [...keys].sort();
 }
 
@@ -138,10 +93,22 @@ export function interpolate(template: string, vars?: Record<string, string | num
   return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 
-/** Rohtext ohne Platzhalter-Ersetzung: Übersteuerung → Sprache → Deutsch (inkl. Übersteuerung) → Schlüssel. */
+/**
+ * Rohtext ohne Platzhalter-Ersetzung: Übersteuerung → Sprache → Deutsch (inkl. Übersteuerung) → Schlüssel.
+ * Im Browser ist nur die Sprache der Seite geladen. Fragt eine Komponente dort nach einer anderen,
+ * kommt lieber der Text in der Sprache der Seite als der nackte Schlüssel.
+ */
 export function lookup(locale: Locale, key: string): string {
   const o = store().map;
-  return o[locale]?.[key] ?? DICTS[locale][key] ?? o[DEFAULT_LOCALE]?.[key] ?? DICTS[DEFAULT_LOCALE][key] ?? key;
+  return o[locale]?.[key] ?? DICTS[locale]?.[key] ?? o[DEFAULT_LOCALE]?.[key] ?? DICTS[DEFAULT_LOCALE]?.[key] ?? anyLoaded(key) ?? emergencyText(locale, key) ?? key;
+}
+
+function anyLoaded(key: string): string | undefined {
+  for (const l of LOCALES) {
+    const v = DICTS[l]?.[key];
+    if (v !== undefined) return v;
+  }
+  return undefined;
 }
 
 /**
@@ -155,7 +122,7 @@ export function getT(locale: string | null | undefined): TFunction {
 
 /** Für Tests und Diagnose: alle Schlüssel einer Sprache. */
 export function dictionaryKeys(locale: Locale): string[] {
-  return Object.keys(DICTS[locale]);
+  return Object.keys(DICTS[locale] ?? {});
 }
 
 // ---------------------------------------------------------------------------

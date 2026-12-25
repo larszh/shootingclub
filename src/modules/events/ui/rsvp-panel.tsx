@@ -16,6 +16,7 @@ import { rsvpLabel, rsvpMyLabel } from "./i18n";
 type Props = {
   eventId: string;
   open: boolean;
+  /** schon in der Sprache der Person */
   closedReason: string | null;
   mine: { status: RsvpStatus; guests: number; note: string | null } | null;
   capacity: number | null;
@@ -91,7 +92,7 @@ export function RsvpPanel({ eventId, open, closedReason, mine, capacity, seatsTa
     return (
       <Card className="p-4">
         <p className="text-sm font-medium">{status ? t("money.events.rsvp.yourAnswer", { answer: rsvpMyLabel(status, locale) }) : t("money.events.rsvp.closed")}</p>
-        {closedReason && !(canLeave && (status === "YES" || waiting)) ? <p className="mt-1 text-sm text-ink-3">{localizeMessage(closedReason, locale)}</p> : null}
+        {closedReason && !(canLeave && (status === "YES" || waiting)) ? <p className="mt-1 text-sm text-ink-3">{closedReason}</p> : null}
         {canLeave && (status === "YES" || waiting) ? (
           <>
             {waiting && position ? <p className="mt-1 text-sm text-ink-2">{t("club.wait.position", { n: position })}</p> : null}

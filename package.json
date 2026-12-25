@@ -2,6 +2,12 @@
   "name": "standchef",
   "version": "0.1.0",
   "private": true,
+  "imports": {
+    "#i18n-dicts": {
+      "browser": "./src/lib/i18n/dicts.browser.ts",
+      "default": "./src/lib/i18n/dicts.ts"
+    }
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
