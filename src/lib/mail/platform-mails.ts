@@ -81,18 +81,19 @@ export async function mailSetPassword(o: { tenantId?: string | null; email: stri
   });
 }
 
-export async function mailSecurityNotice(u: { email: string; name: string; locale: string }, kind: "passwordChanged" | "twofaOn" | "twofaOff") {
+export async function mailSecurityNotice(u: { email: string; name: string; locale: string }, kind: "passwordChanged" | "twofaOn" | "twofaOff" | "passkeyAdded" | "passkeyRemoved") {
   const t = getT(u.locale);
-  const paragraphs = [greet(t, u.name), t(`mail.${kind}.p1`)];
+  const base = kind.startsWith("passkey") ? `club.passkey.mail.${kind}` : `mail.${kind}`;
+  const paragraphs = [greet(t, u.name), t(`${base}.p1`)];
   if (kind === "passwordChanged") paragraphs.push(t("mail.passwordChanged.p2"));
   const { html, text } = renderMail({
     locale: u.locale,
-    title: t(`mail.${kind}.title`),
+    title: t(`${base}.title`),
     paragraphs,
     button: { label: t("mail.security.button"), url: appUrl("/me/security") },
     footer: t("mail.footer"),
   });
-  return enqueueMail({ kind: `security.${kind}`, to: u.email, toName: u.name, subject: t(`mail.${kind}.subject`), text, html });
+  return enqueueMail({ kind: `security.${kind}`, to: u.email, toName: u.name, subject: t(`${base}.subject`), text, html });
 }
 
 export async function mailTest(u: { email: string; name: string; locale: string }) {

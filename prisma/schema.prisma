@@ -59,6 +59,7 @@ model User {
   ammoOrders        AmmoOrder[]              @relation("AmmoBuyer")
   ammoIssued        AmmoOrder[]              @relation("AmmoIssuer")
   authTokens        AuthToken[]
+  passkeys          Passkey[]
   pushSubscriptions PushSubscription[]
   notificationPrefs NotificationPreference[]
   qualifications    Qualification[]          @relation("QualificationHolder")
@@ -83,6 +84,34 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// Anmelden mit Fingerabdruck, Gesicht oder Geräte-PIN (WebAuthn). Gespeichert ist nur der öffentliche Schlüssel.
+model Passkey {
+  id           String    @id @default(cuid())
+  userId       String
+  credentialId String    @unique @db.VarChar(512) // base64url, vom Gerät vergeben
+  publicKey    String    @db.Text // COSE, base64url
+  counter      BigInt    @default(0)
+  transports   String? // kommagetrennt, z.B. internal,hybrid
+  label        String? // Gerät beim Einrichten, z.B. «Safari auf iPhone»
+  synced       Boolean   @default(false) // über iCloud/Google auf mehreren Geräten verfügbar
+  lastUsedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Einmalige Aufgabe für eine Passkey-Anmeldung oder -Einrichtung (wird beim Einlösen gelöscht).
+model PasskeyChallenge {
+  id        String   @id @default(cuid())
+  hash      String   @unique
+  userId    String? // nur beim Einrichten
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
 model Tenant {

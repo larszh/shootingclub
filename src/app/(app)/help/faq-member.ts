@@ -855,6 +855,46 @@ export const MEMBER_FAQ: FaqSource[] = [
     },
   },
   {
+    id: "fingerabdruck",
+    audience: "member",
+    de: {
+      q: "Kann ich mich mit Fingerabdruck oder Gesicht anmelden?",
+      keywords: "Passkey Fingerabdruck Gesicht Face ID Touch ID ohne Passwort anmelden biometrisch Gerät verloren",
+      a: [
+        { p: "Ja. Unter [Mehr, Sicherheit](/me/security) bei «Fingerabdruck oder Gesicht» auf «Einrichten» tippen, einmal das Passwort eingeben und auf dem Gerät bestätigen. Danach genügt auf der Anmeldeseite «Mit Fingerabdruck oder Gesicht»." },
+        { p: "Dein Fingerabdruck und dein Gesicht bleiben auf dem Gerät. Standchef bekommt nur einen Schlüssel, mit dem sich niemand anderes anmelden kann." },
+        { p: "Gerät verloren oder verkauft? Entferne es auf derselben Seite. Dein Passwort gilt weiterhin. Wenn du es über «Passwort vergessen» neu setzt, richtest du die Geräte danach neu ein." },
+      ],
+    },
+    fr: {
+      q: "Puis-je me connecter avec mon empreinte ou mon visage ?",
+      keywords: "passkey clé d’accès empreinte visage Face ID Touch ID sans mot de passe connexion biométrique appareil perdu",
+      a: [
+        { p: "Oui. Sous [Plus, Sécurité](/me/security), touche « Configurer » à « Empreinte ou visage », saisis une fois ton mot de passe et confirme sur l’appareil. Ensuite, « Avec empreinte ou visage » suffit sur la page de connexion." },
+        { p: "Ton empreinte et ton visage restent sur l’appareil. Standchef ne reçoit qu’une clé avec laquelle personne d’autre ne peut se connecter." },
+        { p: "Appareil perdu ou vendu ? Supprime-le sur la même page. Ton mot de passe reste valable. Si tu le redéfinis via « Mot de passe oublié », il faut ensuite reconfigurer les appareils." },
+      ],
+    },
+    it: {
+      q: "Posso accedere con l’impronta o il volto?",
+      keywords: "passkey impronta volto Face ID Touch ID senza password accesso biometrico dispositivo perso",
+      a: [
+        { p: "Sì. In [Altro, Sicurezza](/me/security) tocca «Configura» in «Impronta o volto», inserisci una volta la password e conferma sul dispositivo. Poi nella pagina di accesso basta «Con impronta o volto»." },
+        { p: "Impronta e volto restano sul dispositivo. Standchef riceve solo una chiave con cui nessun altro può accedere." },
+        { p: "Dispositivo perso o venduto? Rimuovilo nella stessa pagina. La password resta valida. Se la reimposti con «Password dimenticata», poi devi riconfigurare i dispositivi." },
+      ],
+    },
+    en: {
+      q: "Can I sign in with my fingerprint or face?",
+      keywords: "passkey fingerprint face ID touch ID without password sign in biometric lost device",
+      a: [
+        { p: "Yes. Under [More, Security](/me/security) tap “Set up” at “Fingerprint or face”, enter your password once and confirm on the device. After that, “With fingerprint or face” on the sign-in page is all you need." },
+        { p: "Your fingerprint and face stay on the device. Standchef only gets a key that nobody else can sign in with." },
+        { p: "Device lost or sold? Remove it on the same page. Your password still works. If you reset it through “Forgot password”, you set up your devices again afterwards." },
+      ],
+    },
+  },
+  {
     id: "zwei-faktor",
     audience: "member",
     de: {

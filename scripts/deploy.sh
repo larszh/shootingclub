@@ -34,6 +34,7 @@ if ! command -v node > /dev/null 2>&1; then
   [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
 fi
 command -v node > /dev/null 2>&1 || { echo "Node.js nicht gefunden (nvm?)." >&2; exit 1; }
+echo "Node $(node -v)"
 
 if [ ! -f .env ]; then
   echo "Keine .env gefunden. Bitte .env.example kopieren und ausfüllen oder per GitHub Actions schreiben lassen." >&2

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { safeNextPath } from "@/lib/utils";
 import { LoginForm } from "./form";
+import { PasskeyLogin } from "./passkey-button";
 import { normalizeJoinCode } from "../join-code";
 import { getRequestLocale, getT } from "@/lib/i18n";
 
@@ -36,6 +37,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </p>
       ) : null}
       <LoginForm next={next ?? undefined} defaultEmail={defaultEmail} />
+      <PasskeyLogin next={next ?? undefined} />
       <p className="mt-3 text-center text-sm">
         <Link href="/forgot-password" className="inline-flex min-h-11 items-center px-2 text-ink-2 underline underline-offset-4 hover:text-ink">{t("shell.login.forgot")}</Link>
       </p>
