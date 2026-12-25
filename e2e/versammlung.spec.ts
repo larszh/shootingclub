@@ -47,6 +47,10 @@ test("GV @handy: Traktanden freigeben, Präsenz, Abstimmung, Protokoll sperren",
   await item.getByLabel("Protokoll zu diesem Traktandum").fill("Die Rechnung schliesst mit einem Gewinn.");
   await item.getByLabel("Ja", { exact: true }).fill("3");
   await expect(item.getByText(/nur 2 Stimmberechtigte/).first()).toBeVisible();
+  // Unmögliche Zahl: nichts gespeichert, also auch keine Freigabe (danach wäre der Text gesperrt und weg)
+  await admin.getByRole("button", { name: "Protokoll freigeben" }).click();
+  await expect(admin.getByText(/noch nicht gespeichert\. Bitte zuerst/)).toBeVisible();
+  await expect(item.getByLabel("Protokoll zu diesem Traktandum")).toHaveValue("Die Rechnung schliesst mit einem Gewinn.");
   await item.getByRole("button", { name: "Einstimmig (2 Ja)" }).click();
   await expect(item.getByRole("status")).toHaveText("Gespeichert");
   await expect(item.getByRole("button", { name: "Angenommen" })).toHaveAttribute("aria-pressed", "true");

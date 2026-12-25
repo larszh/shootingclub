@@ -6,7 +6,9 @@ import { Card } from "@/components/ui";
 import { ActionButton } from "@/components/ui/action-button";
 import { Switch } from "@/components/ui/controls";
 import { useT } from "@/components/locale";
+import { fail } from "@/lib/action-result";
 import { publishAction } from "../actions";
+import { saveAllMinutes } from "./minutes-editor";
 
 /** Traktanden bzw. Protokoll für die Mitglieder freigeben oder zurückziehen. */
 export function PublishCard({ assemblyId, what, since }: { assemblyId: string; what: "agenda" | "minutes"; since: string | null }) {
@@ -23,7 +25,7 @@ export function PublishCard({ assemblyId, what, since }: { assemblyId: string; w
       ) : (
         <>
           <Switch checked={tell} onChange={setTell} label={t("club.gv.tell")} />
-          <ActionButton action={() => publishAction(assemblyId, what, true, tell)}><Send className="h-4 w-4" aria-hidden /> {t(`club.gv.${what}.publish`)}</ActionButton>
+          <ActionButton action={async () => (what === "minutes" && !(await saveAllMinutes()) ? fail(t("club.gv.err.unsaved")) : publishAction(assemblyId, what, true, tell))}><Send className="h-4 w-4" aria-hidden /> {t(`club.gv.${what}.publish`)}</ActionButton>
         </>
       )}
     </Card>

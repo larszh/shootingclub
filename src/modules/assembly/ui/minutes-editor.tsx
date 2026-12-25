@@ -12,6 +12,13 @@ import { neededVotes, tally, tooManyVotes, type ItemKind, type Majority } from "
 
 type Status = { kind: "idle" | "dirty" | "saving" | "saved" } | { kind: "error"; text: string };
 
+/** Alle offenen Felder der Seite. Vor der Freigabe muss alles gespeichert sein, danach ist das Protokoll gesperrt. */
+const openEditors = new Set<() => Promise<boolean>>();
+export async function saveAllMinutes(): Promise<boolean> {
+  const done = await Promise.all([...openEditors].map((save) => save()));
+  return done.every(Boolean);
+}
+
 /**
  * Speichert beim Verlassen eines Feldes und 3 Sekunden nach dem letzten Tippen: An der Versammlung
  * denkt niemand an «Speichern». Bei Fehlern bleibt der Text stehen, und das nächste Speichern holt es nach.
@@ -21,7 +28,7 @@ function useAutosave<T>(value: T, save: (v: T) => Promise<ActionResult>) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const saved = useRef(JSON.stringify(value));
   const latest = useRef(value);
-  const running = useRef(false);
+  const running = useRef<Promise<boolean> | null>(null);
   const saveRef = useRef(save);
   const json = JSON.stringify(value);
   useEffect(() => {
@@ -29,25 +36,33 @@ function useAutosave<T>(value: T, save: (v: T) => Promise<ActionResult>) {
     saveRef.current = save;
   });
 
-  const flush = async () => {
-    if (running.current) return;
-    running.current = true;
+  const run = async () => {
     try {
       // Während des Speicherns weitergetippt? Dann gleich nochmals.
       while (JSON.stringify(latest.current) !== saved.current) {
         const sending = JSON.stringify(latest.current);
         setStatus({ kind: "saving" });
         const r = await saveRef.current(latest.current);
-        if (!r.ok) return setStatus({ kind: "error", text: r.error });
+        if (!r.ok) {
+          setStatus({ kind: "error", text: r.error });
+          return false;
+        }
         saved.current = sending;
         setStatus({ kind: "saved" });
       }
+      return true;
     } catch (e) {
       if (isNavigationError(e)) throw e;
       setStatus({ kind: "error", text: t(isNetworkError(e) ? "club.gv.offline" : "money.err.generic") });
-    } finally {
-      running.current = false;
+      return false;
     }
+  };
+  /** Läuft schon ein Speichern, wird darauf gewartet. Ergebnis: Ist alles gespeichert? */
+  const flush = () => {
+    running.current ??= run().finally(() => {
+      running.current = null;
+    });
+    return running.current;
   };
   const flushRef = useRef(flush);
   useEffect(() => {
@@ -65,9 +80,12 @@ function useAutosave<T>(value: T, save: (v: T) => Promise<ActionResult>) {
       if (JSON.stringify(latest.current) !== saved.current) e.preventDefault();
     };
     const retry = () => void flushRef.current();
+    const save = () => flushRef.current();
+    openEditors.add(save);
     window.addEventListener("beforeunload", warn);
     window.addEventListener("online", retry);
     return () => {
+      openEditors.delete(save);
       window.removeEventListener("beforeunload", warn);
       window.removeEventListener("online", retry);
       // Reiter gewechselt, bevor die 3 Sekunden um waren
