@@ -1366,4 +1366,80 @@ export const MEMBER_FAQ: FaqSource[] = [
       ],
     },
   },
+  {
+    id: "warteliste",
+    audience: "member",
+    de: {
+      q: "Was passiert, wenn ein Anlass ausgebucht ist?",
+      keywords: "Warteliste ausgebucht voll Platz frei nachrücken Anmeldung Anlass abmelden Frist",
+      a: [
+        { p: "Beim ausgebuchten Anlass unter [Anlässe](/events) tippst du auf «Auf die Warteliste». Dort siehst du, an welcher Stelle du stehst." },
+        { p: "Meldet sich jemand ab, rückt automatisch nach, wer am längsten wartet und mit allen Begleitpersonen hineinpasst. Du bekommst dann eine Nachricht und bist angemeldet." },
+        { p: "Kannst du doch nicht? Abmelden geht bis zum Beginn, auch nach der Anmeldefrist. So bekommt jemand anderes den Platz." },
+      ],
+    },
+    fr: {
+      q: "Que se passe-t-il quand une manifestation est complète ?",
+      keywords: "liste d’attente complet place libre inscription manifestation désinscrire délai",
+      a: [
+        { p: "Dans la manifestation complète, sous [Manifestations](/events), appuie sur « Sur la liste d’attente ». Tu y vois ton rang." },
+        { p: "Si quelqu’un se désinscrit, la personne qui attend depuis le plus longtemps et dont tout le groupe a de la place est inscrite automatiquement. Tu reçois alors un message et tu es inscrit." },
+        { p: "Tu ne peux finalement pas venir ? Tu peux te désinscrire jusqu’au début, même après le délai d’inscription. Quelqu’un d’autre aura ainsi la place." },
+      ],
+    },
+    it: {
+      q: "Cosa succede se un evento è al completo?",
+      keywords: "lista d’attesa al completo posto libero iscrizione evento disdire termine",
+      a: [
+        { p: "Nell’evento al completo, sotto [Eventi](/events), tocca «In lista d’attesa». Lì vedi a che posto sei." },
+        { p: "Se qualcuno disdice, passa automaticamente chi aspetta da più tempo e ci sta con tutti gli accompagnatori. Ricevi un messaggio e sei iscritto." },
+        { p: "Alla fine non puoi venire? Puoi disdire fino all’inizio, anche dopo il termine d’iscrizione. Così il posto va a qualcun altro." },
+      ],
+    },
+    en: {
+      q: "What happens when an event is fully booked?",
+      keywords: "waiting list full fully booked place free move up sign-up event cancel deadline",
+      a: [
+        { p: "Open the fully booked event under [Events](/events) and tap “Join the waiting list”. You can see your spot on the list there." },
+        { p: "When someone cancels, whoever has waited longest and fits with all their companions moves up automatically. You get a message and are signed up." },
+        { p: "Can’t make it after all? You can cancel until the event starts, even after the sign-up deadline. That way someone else gets the place." },
+      ],
+    },
+  },
+  {
+    id: "papierkorb",
+    audience: "member",
+    de: {
+      q: "Ich habe einen Durchgang gelöscht. Kann ich ihn zurückholen?",
+      keywords: "Papierkorb gelöscht wiederherstellen zurückholen Durchgang Resultat versehentlich",
+      a: [
+        { p: "Ja, 30 Tage lang. Öffne den [Papierkorb](/scores/trash) und tippe auf «Zurückholen». Der Durchgang kommt mit allen Resultaten zurück." },
+        { p: "Du findest den Papierkorb auch unten auf der Seite [Durchgänge](/scores/matches), sobald etwas darin liegt. Nach 30 Tagen wird endgültig gelöscht." },
+      ],
+    },
+    fr: {
+      q: "J’ai supprimé une passe. Puis-je la récupérer ?",
+      keywords: "corbeille supprimé restaurer récupérer passe résultat par erreur",
+      a: [
+        { p: "Oui, pendant 30 jours. Ouvre la [corbeille](/scores/trash) et appuie sur « Récupérer ». La passe revient avec tous ses résultats." },
+        { p: "Tu trouves aussi la corbeille en bas de la page [Passes](/scores/matches) dès qu’elle contient quelque chose. Après 30 jours, la suppression est définitive." },
+      ],
+    },
+    it: {
+      q: "Ho eliminato una passata. Posso recuperarla?",
+      keywords: "cestino eliminata ripristinare recuperare passata risultato per errore",
+      a: [
+        { p: "Sì, per 30 giorni. Apri il [cestino](/scores/trash) e tocca «Recupera». La passata torna con tutti i risultati." },
+        { p: "Trovi il cestino anche in fondo alla pagina [Passate](/scores/matches), appena contiene qualcosa. Dopo 30 giorni l’eliminazione è definitiva." },
+      ],
+    },
+    en: {
+      q: "I deleted a pass. Can I get it back?",
+      keywords: "trash deleted restore bring back pass result by mistake",
+      a: [
+        { p: "Yes, for 30 days. Open the [trash](/scores/trash) and tap “Restore”. The pass comes back with all its results." },
+        { p: "You also find the trash at the bottom of the [Passes](/scores/matches) page as soon as there is something in it. After 30 days it is deleted for good." },
+      ],
+    },
+  },
 ];

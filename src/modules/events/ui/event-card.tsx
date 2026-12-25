@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Ban, Check, CircleHelp, Clock, MapPin, Users, X } from "lucide-react";
+import { Ban, Check, CircleHelp, Clock, Hourglass, MapPin, Users, X } from "lucide-react";
 import { Card } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { getT, type Locale } from "@/lib/i18n/core";
@@ -11,6 +11,7 @@ export function MyRsvpBadge({ status, open, locale = "de" }: { status: EventList
   const t = getT(locale);
   if (status === "YES") return <span className="inline-flex items-center gap-1 rounded-full bg-ok/12 px-2 py-0.5 text-xs font-semibold text-ok"><Check className="h-3.5 w-3.5" /> {t("money.events.badge.yes")}</span>;
   if (status === "MAYBE") return <span className="inline-flex items-center gap-1 rounded-full bg-warn/12 px-2 py-0.5 text-xs font-semibold text-warn"><CircleHelp className="h-3.5 w-3.5" /> {t("money.events.rsvp.MAYBE")}</span>;
+  if (status === "WAIT") return <span className="inline-flex items-center gap-1 rounded-full bg-warn/12 px-2 py-0.5 text-xs font-semibold text-warn"><Hourglass className="h-3.5 w-3.5" /> {t("money.events.rsvp.WAIT")}</span>;
   if (status === "NO") return <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-3"><X className="h-3.5 w-3.5" /> {t("money.events.rsvpMy.NO")}</span>;
   if (open) return <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent">{t("money.events.badge.open")}</span>;
   return null;
@@ -40,6 +41,7 @@ export function EventCard({ e, href, locale = "de" }: { e: EventListItem; href?:
               <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5" /><span className="font-medium text-ink-2">{seats}</span>{e.capacity ? ` / ${e.capacity}` : ""} {t("money.events.card.attending")}</span>
               {e.counts.maybe ? <span>{t("money.events.card.maybe", { n: e.counts.maybe })}</span> : null}
               {full && !e.isPast ? <span className="font-semibold text-warn">{t("money.events.full")}</span> : null}
+              {e.counts.waiting && !e.isPast ? <span>{t("club.wait.short", { n: e.counts.waiting })}</span> : null}
             </div>
           ) : null}
         </div>

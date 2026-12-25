@@ -408,6 +408,8 @@ export async function pseudonymizeUser(userId: string): Promise<{ email: string;
     // Zugeordnete Gäste: der erhaltene Gastname ist der Name der gelöschten Person
     db.matchParticipant.updateMany({ where: { userId, guestName: { not: null } }, data: { guestName: null } }),
     db.rangeVisit.updateMany({ where: { userId }, data: { note: null } }),
+    // Papierkorb: gelöschte Durchgänge bleiben bis zum Ablauf zurückholbar, ohne Namen der Person
+    db.trashItem.updateMany({ where: { deletedById: userId }, data: { deletedByName: DELETED_USER_NAME } }),
     db.kioskEntry.deleteMany({ where: { userId, billedInvoiceId: null, paidCash: false } }),
     // Claude: Nutzungsprotokoll bleibt für die Abrechnung des Vereins, aber ohne Personenbezug;
     // persönliche Zwischenspeicher (Trainingsauswertungen) werden gelöscht; Vereinsentwürfe

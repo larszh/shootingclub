@@ -10,6 +10,7 @@ import { programInputSchema, type ProgramInput } from "./types";
 import type { Hits } from "./hits";
 import type { StoredStage } from "./save-decision";
 import { createMatchCore, saveStageResultCore, setMatchStatusCore, type SaveStageResultInput } from "./sync";
+import { trashMatch } from "./trash";
 import { passRuleChanged, recomputeProgramPasses } from "./pass-recompute";
 
 function emptyToNull(v: FormDataEntryValue | null) {
@@ -218,7 +219,8 @@ export async function deleteMatchAction(matchId: string): Promise<ActionResult> 
   if (loaded.match.participants.some((p) => p.isOfficial)) {
     return fail("Der Durchgang enthält amtlich bestätigte Resultate. Bitte zuerst die Bestätigungen aufheben (Schützenmeister).");
   }
-  await db.match.delete({ where: { id: matchId } });
+  // In den Papierkorb, 30 Tage lang zurückholbar (/scores/trash)
+  if (!(await trashMatch(loaded.ctx.tenant.id, matchId, loaded.ctx.user))) return fail("Nicht gefunden");
   revalidatePath("/scores");
   redirect("/scores");
 }

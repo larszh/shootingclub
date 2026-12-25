@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CircleHelp, Minus, Plus, X } from "lucide-react";
+import { Check, CircleHelp, Hourglass, Minus, Plus, X } from "lucide-react";
 import { Alert, Button, Card, Input } from "@/components/ui";
 import { Spinner } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,10 @@ type Props = {
   capacity: number | null;
   seatsTaken: number;
   deadlineLabel: string | null;
+  /** Rang auf der Warteliste (nur wenn ich warte) */
+  position?: number | null;
+  /** Anmeldefrist vorbei, abmelden geht aber noch */
+  canLeave?: boolean;
   locale?: Locale;
 };
 
@@ -30,7 +34,7 @@ const OPTIONS: Array<{ status: RsvpStatus; icon: React.ComponentType<{ className
   { status: "NO", icon: X, active: "bg-ink text-bg border-ink" },
 ];
 
-export function RsvpPanel({ eventId, open, closedReason, mine, capacity, seatsTaken, deadlineLabel, locale = "de" }: Props) {
+export function RsvpPanel({ eventId, open, closedReason, mine, capacity, seatsTaken, deadlineLabel, position = null, canLeave = false, locale = "de" }: Props) {
   const t = getT(locale);
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -45,6 +49,18 @@ export function RsvpPanel({ eventId, open, closedReason, mine, capacity, seatsTa
   const mySeats = mine?.status === "YES" ? 1 + mine.guests : 0;
   const freeForMe = capacity === null ? null : capacity - (seatsTaken - mySeats);
   const yesBlocked = freeForMe !== null && freeForMe < 1;
+  const waiting = status === "WAIT";
+  // Mit so vielen Begleitpersonen reicht der Platz nicht
+  const tooMany = freeForMe !== null && 1 + guests > freeForMe && !(mine?.status === "YES" && guests <= mine.guests);
+
+  // Hat der Server anders entschieden (von der Warteliste nachgerückt), dessen Stand zeigen
+  const serverKey = mine ? `${mine.status}:${mine.guests}` : "";
+  const [seen, setSeen] = useState(serverKey);
+  if (seen !== serverKey) {
+    setSeen(serverKey);
+    setStatus(mine?.status ?? null);
+    setGuests(mine?.guests ?? 0);
+  }
 
   function save(next: RsvpStatus) {
     setBusy(next);
@@ -75,7 +91,15 @@ export function RsvpPanel({ eventId, open, closedReason, mine, capacity, seatsTa
     return (
       <Card className="p-4">
         <p className="text-sm font-medium">{status ? t("money.events.rsvp.yourAnswer", { answer: rsvpMyLabel(status, locale) }) : t("money.events.rsvp.closed")}</p>
-        {closedReason ? <p className="mt-1 text-sm text-ink-3">{localizeMessage(closedReason, locale)}</p> : null}
+        {closedReason && !(canLeave && (status === "YES" || waiting)) ? <p className="mt-1 text-sm text-ink-3">{localizeMessage(closedReason, locale)}</p> : null}
+        {canLeave && (status === "YES" || waiting) ? (
+          <>
+            {waiting && position ? <p className="mt-1 text-sm text-ink-2">{t("club.wait.position", { n: position })}</p> : null}
+            <p className="mt-1 text-sm text-ink-3">{t("club.wait.lateLeave")}</p>
+            <Button type="button" variant="secondary" className="mt-3 w-full" disabled={pending} onClick={() => save("NO")}>{pending ? <Spinner /> : <X className="h-4 w-4" aria-hidden />} {t(waiting ? "club.wait.leave" : "club.wait.lateLeaveBtn")}</Button>
+          </>
+        ) : null}
+        {msg ? <div className="mt-3"><Alert tone={msg.ok ? "ok" : "error"}>{msg.text}</Alert></div> : null}
       </Card>
     );
   }
@@ -101,8 +125,16 @@ export function RsvpPanel({ eventId, open, closedReason, mine, capacity, seatsTa
         })}
       </div>
 
-      {yesBlocked && status !== "YES" ? (
-        <p className="mt-3 text-sm text-warn">{t("money.events.rsvp.fullHint")}</p>
+      {waiting ? (
+        <div className="mt-3 flex items-start gap-2.5 rounded-control bg-warn/10 px-3 py-2.5" role="status">
+          <Hourglass className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />
+          <p className="text-sm text-ink-2">{position ? t("club.wait.position", { n: position }) : t("club.wait.msg.joined")}</p>
+        </div>
+      ) : tooMany ? (
+        <div className="mt-3 rounded-control bg-warn/10 px-3 py-2.5">
+          <p className="text-sm text-ink-2">{t(yesBlocked ? "club.wait.full" : "club.wait.tooFew")}</p>
+          {status === "YES" ? null : <Button type="button" className="mt-2.5 w-full" disabled={pending} onClick={() => save("WAIT")}>{busy === "WAIT" ? <Spinner /> : <Hourglass className="h-4 w-4" aria-hidden />} {t("club.wait.join")}</Button>}
+        </div>
       ) : freeForMe !== null && freeForMe <= 5 && status !== "YES" ? (
         <p className="mt-3 text-sm text-ink-3">{tPlural(t, "money.events.rsvp.seatsLeft", freeForMe)}</p>
       ) : null}
@@ -126,7 +158,7 @@ export function RsvpPanel({ eventId, open, closedReason, mine, capacity, seatsTa
               <Input id={`note-${eventId}`} value={note} maxLength={191} onChange={(e) => setNote(e.target.value)} placeholder={t("money.events.rsvp.notePlaceholder")} className="mt-1" />
               <p className="mt-1 text-xs text-ink-3">{t("money.events.rsvp.noteVisible")}</p>
             </div>
-            <Button type="button" className="w-full" disabled={pending} onClick={() => save(status ?? "YES")}>
+            <Button type="button" className="w-full" disabled={pending || (!status && tooMany)} onClick={() => save(status ?? "YES")}>
               {pending ? <Spinner /> : null} {status ? t("money.common.saveChanges") : t("money.events.rsvp.accept")}
             </Button>
           </div>

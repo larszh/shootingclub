@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { MailCheck } from "lucide-react";
 import { Alert, Card, Field, Input, Select, Textarea } from "@/components/ui";
+import { Switch } from "@/components/ui/controls";
 import { SubmitButton, submitKeepingValues } from "@/components/ui/form";
 import { useT } from "@/components/locale";
 import type { ActionResult } from "@/lib/action-result";
@@ -48,6 +49,7 @@ const errorsOf = (s: ActionResult<unknown> | null) => (s && !s.ok ? (s.fieldErro
 export function PublicSignUpForm({ token, free }: { token: string; free: number | null }) {
   const t = useT();
   const [state, action, pending] = useActionState(publicSignUpAction.bind(null, token), null);
+  const full = free !== null && free < 1;
   if (state?.ok) {
     // Neue Anmeldungen leiten weiter; hier landet, wer sich mit dieser Adresse schon angemeldet hat.
     return (
@@ -61,13 +63,15 @@ export function PublicSignUpForm({ token, free }: { token: string; free: number 
   return (
     <Card className="animate-rise p-4">
       <form onSubmit={submitKeepingValues(action)} className="space-y-4" noValidate>
-        <Fields email="required" max={Math.min(MAX_PUBLIC_PERSONS, free ?? MAX_PUBLIC_PERSONS)} errors={errorsOf(state)} />
+        <Fields email="required" max={MAX_PUBLIC_PERSONS} errors={errorsOf(state)} />
+        {/* Ausgebucht: nur noch Warteliste. Knapp: freiwillig, sonst kommt die Meldung «nur noch n Plätze». */}
+        {full ? <input type="hidden" name="waitlist" value="on" /> : free !== null && free < MAX_PUBLIC_PERSONS ? <Switch name="waitlist" label={t("club.wait.public.option")} /> : null}
         {/* Falle für Formular-Roboter: unsichtbar und nicht erreichbar mit Tastatur oder Vorleseprogramm */}
         <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden">
           <label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label>
         </div>
         {state && !state.ok ? <Alert>{state.error}</Alert> : null}
-        <SubmitButton size="lg" className="w-full" pending={pending} pendingText={t("club.guest.sending")}>{t("club.guest.submit")}</SubmitButton>
+        <SubmitButton size="lg" className="w-full" pending={pending} pendingText={t("club.guest.sending")}>{t(full ? "club.wait.join" : "club.guest.submit")}</SubmitButton>
         <p className="text-xs text-ink-3">{t("club.guest.privacy")}</p>
       </form>
     </Card>
@@ -88,12 +92,13 @@ export function GuestEditForm({ manageToken, defaults, max }: { manageToken: str
 }
 
 /** Der Verein trägt jemanden ein (Anruf, Mail). Nach Erfolg leeres Formular. */
-export function ClubGuestForm({ eventId }: { eventId: string }) {
+export function ClubGuestForm({ eventId, limited }: { eventId: string; /** Anzahl Plätze begrenzt */ limited: boolean }) {
   const t = useT();
   const [state, action, pending] = useActionState(addClubGuestAction.bind(null, eventId), null);
   return (
     <form key={state?.ok ? state.message : "form"} onSubmit={submitKeepingValues(action)} className="space-y-4" noValidate>
       <Fields email="optional" max={MAX_PUBLIC_PERSONS} errors={errorsOf(state)} />
+      {limited ? <Switch name="waitlist" defaultChecked label={t("club.wait.public.option")} /> : null}
       {state ? <Alert tone={state.ok ? "ok" : "error"}>{state.ok ? state.message : state.error}</Alert> : null}
       <SubmitButton className="w-full" pending={pending}>{t("club.guest.admin.add")}</SubmitButton>
     </form>

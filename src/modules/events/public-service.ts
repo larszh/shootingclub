@@ -55,35 +55,37 @@ export async function lockEvent(tx: Tx, eventId: string) {
 }
 
 export type GuestFailure = { ok: false; code: Exclude<PublicEventState, "open"> | "seats" | "duplicate" | "notFound"; free?: number };
-export type SignUpResult = { ok: true; guestId: string; manageToken: string; existing: boolean } | GuestFailure;
+export type SignUpResult = { ok: true; guestId: string; manageToken: string; existing: boolean; waiting: boolean } | GuestFailure;
 
 /**
  * Trägt eine Person ohne Konto ein. Besteht mit derselben E-Mail schon eine Anmeldung, bleibt sie
  * unverändert (`existing`): Sonst könnte jeder mit einer fremden Adresse deren Anmeldung ändern.
  * `source: "CLUB"`: vom Verein eingetragen, auch nach der Frist oder ohne öffentlichen Link möglich.
+ * `waitlist`: Reicht der Platz nicht, kommt die Anmeldung auf die Warteliste statt abgelehnt zu werden.
  */
-export async function signUpGuest(eventId: string, input: GuestInput, opts: { locale: Locale; source: "PUBLIC" | "CLUB"; now?: Date }): Promise<SignUpResult> {
+export async function signUpGuest(eventId: string, input: GuestInput, opts: { locale: Locale; source: "PUBLIC" | "CLUB"; waitlist?: boolean; now?: Date }): Promise<SignUpResult> {
   const now = opts.now ?? new Date();
   return db.$transaction(async (tx): Promise<SignUpResult> => {
     await lockEvent(tx, eventId);
     const e = await tx.event.findUnique({ where: { id: eventId }, select: eventSelect });
     if (!e) return { ok: false, code: "notFound" };
     const existing = input.email ? await tx.eventGuest.findUnique({ where: { eventId_email: { eventId, email: input.email } } }) : null;
-    if (existing?.status === "CONFIRMED") {
-      return opts.source === "CLUB" ? { ok: false, code: "duplicate" } : { ok: true, guestId: existing.id, manageToken: existing.manageToken, existing: true };
+    if (existing && existing.status !== "CANCELLED") {
+      return opts.source === "CLUB" ? { ok: false, code: "duplicate" } : { ok: true, guestId: existing.id, manageToken: existing.manageToken, existing: true, waiting: existing.status === "WAITING" };
     }
     const free = freeSeats(e.capacity, await countSeats(tx, eventId));
     const state = opts.source === "CLUB" ? (e.isCancelled ? "cancelled" : free !== null && free < 1 ? "full" : "open") : publicEventState(e, free, now);
-    if (state !== "open") return { ok: false, code: state };
-    if (free !== null && input.persons > free) return { ok: false, code: "seats", free };
+    if (state !== "open" && !(state === "full" && opts.waitlist)) return { ok: false, code: state };
+    const waiting = free !== null && input.persons > free;
+    if (waiting && !opts.waitlist) return { ok: false, code: "seats", free };
     const data = {
       name: input.name, phone: input.phone ?? null, persons: input.persons, note: input.note ?? null, locale: opts.locale,
-      status: "CONFIRMED", source: opts.source, cancelledAt: null, manageToken: newManageToken(),
+      status: waiting ? "WAITING" : "CONFIRMED", waitlistedAt: waiting ? now : null, source: opts.source, cancelledAt: null, manageToken: newManageToken(),
     };
     const g = existing
       ? await tx.eventGuest.update({ where: { id: existing.id }, data })
       : await tx.eventGuest.create({ data: { ...data, tenantId: e.tenantId, eventId, email: input.email ?? null } });
-    return { ok: true, guestId: g.id, manageToken: g.manageToken, existing: false };
+    return { ok: true, guestId: g.id, manageToken: g.manageToken, existing: false, waiting };
   });
 }
 
@@ -103,19 +105,20 @@ export async function updateGuest(guestId: string, input: Omit<GuestInput, "emai
   return db.$transaction(async (tx): Promise<{ ok: true } | GuestFailure> => {
     await lockEvent(tx, found.eventId);
     const g = await tx.eventGuest.findUnique({ where: { id: guestId }, include: { event: { select: eventSelect } } });
-    if (!g || g.status !== "CONFIRMED") return { ok: false, code: "notFound" };
+    if (!g || g.status === "CANCELLED") return { ok: false, code: "notFound" };
     const free = freeSeats(g.event.capacity, await countSeats(tx, g.eventId, { exceptGuestId: g.id }));
     // Eigene Plätze sind schon belegt: weniger oder gleich viele Personen gehen immer.
     const state = publicEventState({ ...g.event, publicSignup: g.event.publicSignup || g.source === "CLUB" }, null, now);
     if (state !== "open") return { ok: false, code: state };
-    if (input.persons > g.persons && free !== null && input.persons > free) return { ok: false, code: "seats", free };
+    // Auf der Warteliste ist noch nichts belegt: dort darf die Anzahl frei geändert werden.
+    if (g.status === "CONFIRMED" && input.persons > g.persons && free !== null && input.persons > free) return { ok: false, code: "seats", free };
     await tx.eventGuest.update({ where: { id: g.id }, data: { name: input.name, phone: input.phone ?? null, persons: input.persons, note: input.note ?? null } });
     return { ok: true };
   });
 }
 
 export async function cancelGuest(where: Prisma.EventGuestWhereInput) {
-  const res = await db.eventGuest.updateMany({ where: { ...where, status: "CONFIRMED" }, data: { status: "CANCELLED", cancelledAt: new Date() } });
+  const res = await db.eventGuest.updateMany({ where: { ...where, status: { in: ["CONFIRMED", "WAITING"] } }, data: { status: "CANCELLED", cancelledAt: new Date(), waitlistedAt: null } });
   return res.count > 0;
 }
 
@@ -123,7 +126,7 @@ export async function cancelGuest(where: Prisma.EventGuestWhereInput) {
 // Mails an Angemeldete ohne Konto
 // ---------------------------------------------------------------------------
 
-export type GuestMailKind = "confirm" | "again" | "changed" | "cancelled" | "restored" | "reminder" | "removed";
+export type GuestMailKind = "confirm" | "again" | "changed" | "cancelled" | "restored" | "reminder" | "removed" | "waiting" | "promoted";
 
 /** Mail an eine angemeldete Person in ihrer Sprache. Ohne E-Mail-Adresse passiert nichts. Wirft nie. */
 export async function mailGuest(guestId: string, kind: GuestMailKind, dedupeKey?: string): Promise<boolean> {
@@ -160,7 +163,7 @@ export async function mailGuest(guestId: string, kind: GuestMailKind, dedupeKey?
 
 /** Alle Angemeldeten ohne Konto eines Anlasses informieren (Absage, Verschiebung). */
 export async function mailEventGuests(eventId: string, kind: "changed" | "cancelled" | "restored") {
-  const guests = await db.eventGuest.findMany({ where: { eventId, status: "CONFIRMED", email: { not: null } }, select: { id: true } });
+  const guests = await db.eventGuest.findMany({ where: { eventId, status: { in: ["CONFIRMED", "WAITING"] }, email: { not: null } }, select: { id: true } });
   for (const g of guests) await mailGuest(g.id, kind);
   return guests.length;
 }

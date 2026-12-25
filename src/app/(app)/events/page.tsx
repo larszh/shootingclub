@@ -93,8 +93,10 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
 
       <Link href="/events/polls" className="press mb-4 flex min-h-12 items-center gap-3 rounded-control border border-line bg-surface px-3.5 py-2.5 hover:border-ink/30">
         <BarChart3 className="h-5 w-5 shrink-0 text-ink-3" aria-hidden />
-        <span className="min-w-0 flex-1 text-sm font-medium">{t("club.poll.title")}</span>
-        {openPolls.length ? <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent">{tPlural(t, "club.poll.waiting", openPolls.length)}</span> : null}
+        <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <span className="text-sm font-medium">{t("club.poll.title")}</span>
+          {openPolls.length ? <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent">{tPlural(t, "club.poll.waiting", openPolls.length)}</span> : null}
+        </span>
         <ChevronRight className="h-4 w-4 shrink-0 text-ink-3" aria-hidden />
       </Link>
 

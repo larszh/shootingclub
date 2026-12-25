@@ -10,6 +10,7 @@ import { runFederalReminders } from "@/modules/federal/service";
 import { bookingReminders } from "@/modules/bookings/reminders";
 import { purgeExpiredAiCache } from "@/lib/ai/cache";
 import { runEventGuestReminders } from "@/modules/events/public-service";
+import { runWaitlistPromotions } from "@/modules/events/waitlist-service";
 import { runPollReminders } from "@/modules/polls/service";
 
 const MIN = 60_000;
@@ -27,6 +28,7 @@ const REMINDER_HOOKS: Array<{ name: string; fn: () => Promise<unknown> }> = [
   { name: "federal", fn: () => runFederalReminders() }, // Fristen 14/3 Tage vorher, Vorabend-Erinnerung Obligatorisch
   { name: "bookings", fn: () => bookingReminders() }, // 07–21 Uhr: Reservation in den nächsten 24 h (Booking.reminderSentAt + dedupeKey)
   { name: "event-guests", fn: () => runEventGuestReminders() }, // 10–20 Uhr am Vortag: Angemeldete ohne Konto (dedupeKey)
+  { name: "event-waitlist", fn: () => runWaitlistPromotions() }, // Warteliste: Plätze, die ohne Abmeldung frei wurden (z.B. gelöschtes Konto)
   { name: "polls", fn: () => runPollReminders() }, // Umfrage endet in 24 h: wer noch nicht abgestimmt hat (dedupeKey)
 ];
 

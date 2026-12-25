@@ -6,6 +6,7 @@ import { accessStatusWhere } from "@/lib/membership-access";
 import { MODULES } from "@/lib/modules";
 import { requireModule, type AppContext, type ActiveTenant } from "@/lib/tenant";
 import { userAvatarUrl } from "@/components/avatar";
+import { guestKey, memberKey, sortWaitlist, waitlistPosition } from "./waitlist";
 import { effectiveEnd, isRsvpStatus, rsvpWindow, type EventKind, type RsvpStatus } from "./types";
 
 type TenantCtx = AppContext & { tenant: ActiveTenant };
@@ -50,9 +51,9 @@ export function nowDate() {
 // Anlässe
 // ---------------------------------------------------------------------------
 
-/** `external`: Personen, die sich ohne Konto angemeldet haben. */
-export type RsvpCounts = { yes: number; yesGuests: number; external: number; maybe: number; no: number };
-const EMPTY_COUNTS: RsvpCounts = { yes: 0, yesGuests: 0, external: 0, maybe: 0, no: 0 };
+/** `external`: Personen, die sich ohne Konto angemeldet haben. `waiting`: Personen auf der Warteliste. */
+export type RsvpCounts = { yes: number; yesGuests: number; external: number; maybe: number; no: number; waiting: number };
+const EMPTY_COUNTS: RsvpCounts = { yes: 0, yesGuests: 0, external: 0, maybe: 0, no: 0, waiting: 0 };
 
 /** Erwartete Personen: Zusagen, Begleitpersonen und Anmeldungen ohne Konto. */
 export const seatsOf = (c: RsvpCounts) => c.yes + c.yesGuests + c.external;
@@ -62,9 +63,14 @@ export async function rsvpCounts(eventIds: string[]) {
   if (!eventIds.length) return map;
   const [rows, external] = await Promise.all([
     db.eventRsvp.groupBy({ by: ["eventId", "status"], where: { eventId: { in: eventIds } }, _count: { _all: true }, _sum: { guests: true } }),
-    db.eventGuest.groupBy({ by: ["eventId"], where: { eventId: { in: eventIds }, status: "CONFIRMED" }, _sum: { persons: true } }),
+    db.eventGuest.groupBy({ by: ["eventId", "status"], where: { eventId: { in: eventIds }, status: { in: ["CONFIRMED", "WAITING"] } }, _sum: { persons: true } }),
   ]);
-  for (const g of external) map.set(g.eventId, { ...EMPTY_COUNTS, external: g._sum.persons ?? 0 });
+  for (const g of external) {
+    const c = map.get(g.eventId) ?? { ...EMPTY_COUNTS };
+    if (g.status === "WAITING") c.waiting += g._sum.persons ?? 0;
+    else c.external += g._sum.persons ?? 0;
+    map.set(g.eventId, c);
+  }
   for (const r of rows) {
     const c = map.get(r.eventId) ?? { ...EMPTY_COUNTS };
     if (r.status === "YES") {
@@ -72,6 +78,7 @@ export async function rsvpCounts(eventIds: string[]) {
       c.yesGuests += r._sum.guests ?? 0;
     } else if (r.status === "MAYBE") c.maybe += r._count._all;
     else if (r.status === "NO") c.no += r._count._all;
+    else if (r.status === "WAIT") c.waiting += r._count._all + (r._sum.guests ?? 0);
     map.set(r.eventId, c);
   }
   return map;
@@ -151,7 +158,7 @@ export async function listEvents(ctx: TenantCtx, opts: { tab: "upcoming" | "past
   return decorate(past, ctx.user.id, now);
 }
 
-export type Attendee = { userId: string; name: string; avatarUrl: string | null; status: RsvpStatus; guests: number; note: string | null; updatedAt: Date };
+export type Attendee = { userId: string; name: string; avatarUrl: string | null; status: RsvpStatus; guests: number; note: string | null; updatedAt: Date; waitlistedAt: Date | null };
 
 export async function getEventDetail(ctx: TenantCtx, id: string) {
   const event = await db.event.findFirst({
@@ -167,19 +174,24 @@ export async function getEventDetail(ctx: TenantCtx, id: string) {
       include: { user: { select: { id: true, name: true, avatarPath: true, updatedAt: true } } },
       orderBy: { createdAt: "asc" },
     }),
-    db.eventGuest.findMany({ where: { eventId: event.id, status: "CONFIRMED" }, orderBy: { createdAt: "asc" } }),
+    db.eventGuest.findMany({ where: { eventId: event.id, status: { in: ["CONFIRMED", "WAITING"] } }, orderBy: { createdAt: "asc" } }),
   ]);
   const all: Attendee[] = rsvps
     .filter((r) => isRsvpStatus(r.status))
-    .map((r) => ({ userId: r.userId, name: r.user.name, avatarUrl: userAvatarUrl(r.user), status: r.status as RsvpStatus, guests: r.guests, note: r.note, updatedAt: r.updatedAt }));
-  const counts: RsvpCounts = { ...EMPTY_COUNTS, external: external.reduce((a, g) => a + g.persons, 0) };
+    .map((r) => ({ userId: r.userId, name: r.user.name, avatarUrl: userAvatarUrl(r.user), status: r.status as RsvpStatus, guests: r.guests, note: r.note, updatedAt: r.updatedAt, waitlistedAt: r.status === "WAIT" ? (r.waitlistedAt ?? r.createdAt) : null }));
+  const counts: RsvpCounts = { ...EMPTY_COUNTS, external: external.reduce((a, g) => a + (g.status === "CONFIRMED" ? g.persons : 0), 0) };
   for (const a of all) {
     if (a.status === "YES") {
       counts.yes++;
       counts.yesGuests += a.guests;
     } else if (a.status === "MAYBE") counts.maybe++;
-    else counts.no++;
+    else if (a.status === "NO") counts.no++;
   }
+  const waitlist = sortWaitlist([
+    ...all.flatMap((a) => (a.status === "WAIT" ? [{ key: memberKey(a.userId), persons: 1 + a.guests, since: a.waitlistedAt!, name: a.name, note: a.note, guestId: null as string | null, userId: a.userId as string | null }] : [])),
+    ...external.flatMap((g) => (g.status === "WAITING" ? [{ key: guestKey(g.id), persons: g.persons, since: g.waitlistedAt ?? g.createdAt, name: g.name, note: g.note, guestId: g.id as string | null, userId: null }] : [])),
+  ]);
+  counts.waiting = waitlist.reduce((a, w) => a + w.persons, 0);
   const mine = all.find((a) => a.userId === ctx.user.id) ?? null;
   // Mitglieder sehen nur die Zusagen (ohne Bemerkungen); Verwalter sehen alles.
   const visible = isManager ? all : all.filter((a) => a.status === "YES").map((a) => ({ ...a, note: null }));
@@ -193,8 +205,10 @@ export async function getEventDetail(ctx: TenantCtx, id: string) {
     attendees: visible,
     isManager,
     // Namen und Kontaktangaben von Personen ohne Konto sehen nur Verantwortliche
-    externalGuests: isManager ? external.map((g) => ({ id: g.id, name: g.name, email: g.email, phone: g.phone, persons: g.persons, note: g.note, byClub: g.source === "CLUB", createdAt: g.createdAt })) : [],
+    externalGuests: isManager ? external.filter((g) => g.status === "CONFIRMED").map((g) => ({ id: g.id, name: g.name, email: g.email, phone: g.phone, persons: g.persons, note: g.note, byClub: g.source === "CLUB", createdAt: g.createdAt })) : [],
     noAnswer,
+    waitlist: isManager ? waitlist : [],
+    myPosition: waitlistPosition(waitlist, memberKey(ctx.user.id)),
     seatsTaken,
     isFull: event.capacity !== null && seatsTaken >= event.capacity,
     window: rsvpWindow(event, now),

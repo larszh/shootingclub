@@ -69,11 +69,11 @@ export default async function PublicEventPage({ params }: { params: Params }) {
               {t("club.guest.memberHint")} <Link href={`/events/${e.id}`} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2">{t("club.guest.memberLink")}</Link>
             </Alert>
           ) : null}
-          {state === "open" ? (
+          {state === "open" || state === "full" ? (
             <>
               <p className="mb-3 text-sm text-ink-2">
-                {t("club.guest.lead")}
-                {free !== null && free <= 20 ? ` ${t(`club.guest.free.${free === 1 ? "one" : "other"}`, { n: free })}` : ""}
+                {t(state === "full" ? "club.wait.public.lead" : "club.guest.lead")}
+                {free !== null && free > 0 && free <= 20 ? ` ${t(`club.guest.free.${free === 1 ? "one" : "other"}`, { n: free })}` : ""}
                 {e.rsvpDeadline ? ` ${t("club.guest.until", { deadline: deadlineLabelL(e.rsvpDeadline, locale) })}` : ""}
               </p>
               <PublicSignUpForm token={token} free={free} />

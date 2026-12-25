@@ -574,7 +574,7 @@ export function ScoreEntry({ match, storageKey, tenantId, userId, persistView = 
   };
 
   const remove = async () => {
-    if (!(await confirmDialog({ title: t("shooting.entry.deleteConfirm"), tone: "danger", confirmLabel: t("shooting.common.delete") }))) return;
+    if (!(await confirmDialog({ title: t("shooting.entry.deleteConfirm"), message: isServerMatch ? t("club.trash.hint") : undefined, tone: "danger", confirmLabel: t("shooting.common.delete") }))) return;
     setNotice(null);
     let serverId = isServerMatch ? match.id : null;
     if (!isServerMatch) {

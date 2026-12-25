@@ -124,3 +124,48 @@ test("Cup: auslosen, veröffentlichen, Duell von Hand entscheiden", async ({ pag
   await confirm(page, "Löschen");
   await expect(page).toHaveURL(/\/championship\/contests$/);
 });
+
+test("Warteliste @handy: ausgebucht, warten, automatisch nachrücken", async ({ page, browser }) => {
+  const title = `E2E Grillabend ${Date.now()}`;
+  await login(page, ADMIN);
+  await page.goto("/admin/events/new");
+  await page.locator("input[name=title]").fill(title);
+  await page.locator("input[name=date]").fill(inDays(21));
+  await page.locator("input[name=capacity]").fill("1");
+  await page.getByRole("checkbox", { name: /Auch ohne Konto anmelden/ }).check();
+  await page.locator("main form button[type=submit]").first().click();
+  await expect(page).toHaveURL(/\/events\/[a-z0-9]{20,}(\?|$)/);
+  const url = page.url();
+  const link = (await page.locator("main a[href*='/e/']").first().getAttribute("href"))!;
+  await page.getByRole("button", { name: "Zusage", exact: true }).click();
+  await expect(page.locator("main")).toContainText("Du bist dabei");
+
+  // Mitglied und eine Person ohne Konto warten, in dieser Reihenfolge
+  const beat = await (await browser.newContext({ locale: "de-CH", serviceWorkers: "block" })).newPage();
+  await login(beat, MEMBER);
+  await beat.goto(url);
+  await beat.getByRole("button", { name: "Auf die Warteliste" }).click();
+  await expect(beat.locator("main")).toContainText("Du bist auf Platz 1 der Warteliste.");
+  const guest = await (await browser.newContext({ locale: "de-CH", serviceWorkers: "block" })).newPage();
+  await guest.goto(link);
+  await expect(guest.locator("main")).toContainText("Der Anlass ist ausgebucht.");
+  await guest.getByLabel("Vorname und Name").fill("Wanda Wartet");
+  await guest.getByLabel("E-Mail").fill(`e2e-w-${Date.now()}@example.ch`);
+  await guest.getByRole("button", { name: "Auf die Warteliste" }).click();
+  await expect(guest.getByText("Du bist auf der Warteliste, Wanda Wartet")).toBeVisible();
+  await expect(guest.locator("main")).toContainText("Platz 2.");
+
+  // Anna meldet sich ab: Beat rückt nach, Wanda ist als Nächste dran
+  await page.reload();
+  await expect(page.locator("main")).toContainText("Wanda Wartet");
+  await page.getByRole("button", { name: "Absage", exact: true }).click();
+  await expect(page.locator("main")).toContainText("Abgemeldet");
+  await beat.reload();
+  await expect(beat.locator("main")).toContainText("Du bist dabei");
+  await guest.reload();
+  await expect(guest.locator("main")).toContainText("Platz 1.");
+  await beat.getByRole("button", { name: "Absage", exact: true }).click();
+  await expect(beat.locator("main")).toContainText("Abgemeldet");
+  await guest.reload();
+  await expect(guest.getByText("Du bist angemeldet, Wanda Wartet")).toBeVisible();
+});

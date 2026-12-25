@@ -106,7 +106,11 @@ Details im README.
 - **Mitglieder** werden neu auch informiert, wenn Zeit oder Ort eines Anlasses ändern.
 - **Umfragen und Terminsuche** (`/events/polls`): auf Wunsch anonym, Zielgruppe und Sichtbarkeit wählbar, Erinnerung einen Tag vor dem Ende, Termin als Anlass übernehmen.
 - **Gruppenwettkämpfe und Cup** (`/championship/contests`): Rangliste der Gruppen und Cup-Verlauf aus den Durchgängen gerechnet, Auslosung zufällig oder nach Stärke, Freilose, Eingriffe von Hand.
-- **Offen aus Welle G**: Cup ohne Hoffnungslauf und ohne Spiel um Platz 3; Anmeldung ohne Konto ohne Warteliste und ohne Bezahlung.
+- **Offen aus Welle G**: Cup ohne Hoffnungslauf und ohne Spiel um Platz 3; Anmeldung ohne Konto ohne Bezahlung.
+
+### Welle H: Anlässe und Geld rund machen (in Arbeit)
+- **Warteliste** (`src/modules/events/waitlist*.ts`): gemeinsame Reihenfolge für Mitglieder und Personen ohne Konto; nachgerückt wird sofort nach jeder Abmeldung, der stündliche Job fängt den Rest auf und gibt auch die Plätze Ausgetretener frei. Gruppen, die nicht hineinpassen, werden übersprungen und behalten ihren Rang. Abmelden geht neu auch nach der Anmeldefrist bis zum Beginn.
+- **Papierkorb für Durchgänge** (`/scores/trash`, `src/modules/scores/trash.ts`): gelöschte Durchgänge liegen 30 Tage als Kopie in `TrashItem` und kommen mit allen Resultaten und derselben Adresse zurück.
 
 ## Nächste Wellen
 
@@ -125,6 +129,5 @@ Details im README.
 - **Datenbank**: MySQL/MariaDB bleibt (CloudPanel). Bei Bedarf später PostgreSQL mit Row-Level-Security pro Tenant als zweite Verteidigungslinie; das Schema ist dafür vorbereitet.
 - **Rate-Limiting** über mehrere Instanzen (heute In-Memory pro Prozess, ebenso TOTP-Wiederholschutz, Chat-Präsenz und Push-Verzögerung), optional Passkeys. Sitzungen mit Gerätename/User-Agent (Schema-Erweiterung).
 - **Storage-Adapter** für S3/Cloudflare R2 statt lokalem Dateisystem.
-- **Soft-Delete** auch für Durchgänge (Vereine sind erledigt).
 - **Deploy ohne Ausfall**: in ein separates `distDir` bauen und umschalten, damit ein abgebrochener Build nie ein halbes `.next` hinterlässt.
 - **Caching**: Programme und Scheiben pro Tenant mit `unstable_cache`/Tags, Invalidierung über Actions.

@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { cleanupExpiredSessions } from "@/lib/auth";
+import { purgeExpiredTrash } from "@/modules/scores/trash";
 import { anonymizeOldGuests } from "@/modules/events/public-service";
 
 const DAY = 86_400_000;
@@ -12,6 +13,7 @@ const DAY = 86_400_000;
  *   und werden nur nach Benutzung entfernt)
  * - abgelaufene Einladungen älter als 30 Tage
  * - versandte/übersprungene Mails älter als 90 Tage
+ * - Papierkorb: gelöschte Durchgänge nach 30 Tagen
  * - Kontaktangaben von Anmeldungen ohne Konto 90 Tage nach dem Anlass
  */
 export async function runCleanup(): Promise<Record<string, number>> {
@@ -33,5 +35,6 @@ export async function runCleanup(): Promise<Record<string, number>> {
     where: { status: { in: ["SENT", "SKIPPED"] }, createdAt: { lt: new Date(now - 90 * DAY) } },
   });
   const eventGuests = await anonymizeOldGuests();
-  return { sessions, tokens: tokens.count, invitations: invitations.count, mails: mails.count, eventGuests };
+  const trash = await purgeExpiredTrash();
+  return { sessions, tokens: tokens.count, invitations: invitations.count, mails: mails.count, eventGuests, trash };
 }

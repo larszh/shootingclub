@@ -281,8 +281,8 @@ export function toCsv(rows: Array<Array<string | number | null | undefined>>) {
   return "﻿" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n") + "\r\n";
 }
 
-const STATUS_ORDER: Record<string, number> = { YES: 0, MAYBE: 1, NO: 2, NONE: 3 };
-const STATUS_LABEL: Record<string, string> = { YES: "Zusage", MAYBE: "Vielleicht", NO: "Absage", NONE: "Keine Antwort" };
+const STATUS_ORDER: Record<string, number> = { YES: 0, WAIT: 1, MAYBE: 2, NO: 3, NONE: 4 };
+const STATUS_LABEL: Record<string, string> = { YES: "Zusage", WAIT: "Warteliste", MAYBE: "Vielleicht", NO: "Absage", NONE: "Keine Antwort" };
 
 /** CSV mit allen Mitgliedern und ihrem Status. null = nicht gefunden / keine Berechtigung. */
 export async function buildAttendanceCsv(user: { id: string; isSuperAdmin: boolean; memberships: Array<{ tenantId: string; role: string }> }, eventId: string) {
@@ -324,7 +324,7 @@ export async function buildAttendanceCsv(user: { id: string; isSuperAdmin: boole
           [],
           ["Anmeldungen ohne Konto"],
           ["Name", "E-Mail", "Telefon", "Status", "Personen", "Bemerkung", "Angemeldet am", "Anwesend"],
-          ...external.map((g) => [g.name, g.email, g.phone, g.status === "CONFIRMED" ? "Zusage" : "Abgemeldet", g.persons, g.note, dt.format(g.createdAt), ""]),
+          ...external.map((g) => [g.name, g.email, g.phone, g.status === "CONFIRMED" ? "Zusage" : g.status === "WAITING" ? "Warteliste" : "Abgemeldet", g.persons, g.note, dt.format(g.createdAt), ""]),
         ]
       : []),
   ]);

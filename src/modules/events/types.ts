@@ -26,10 +26,11 @@ export function kindMeta(k: string) {
   return EVENT_KIND_META[isEventKind(k) ? k : "OTHER"];
 }
 
-export const RSVP_STATUSES = ["YES", "MAYBE", "NO"] as const;
+/** WAIT = Warteliste (bei ausgebuchten Anlässen), rückt automatisch auf YES nach. */
+export const RSVP_STATUSES = ["YES", "MAYBE", "NO", "WAIT"] as const;
 export type RsvpStatus = (typeof RSVP_STATUSES)[number];
-export const RSVP_LABELS: Record<RsvpStatus, string> = { YES: "Zusage", MAYBE: "Vielleicht", NO: "Absage" };
-export const RSVP_MY_LABELS: Record<RsvpStatus, string> = { YES: "Du bist dabei", MAYBE: "Vielleicht", NO: "Abgemeldet" };
+export const RSVP_LABELS: Record<RsvpStatus, string> = { YES: "Zusage", MAYBE: "Vielleicht", NO: "Absage", WAIT: "Warteliste" };
+export const RSVP_MY_LABELS: Record<RsvpStatus, string> = { YES: "Du bist dabei", MAYBE: "Vielleicht", NO: "Abgemeldet", WAIT: "Du stehst auf der Warteliste" };
 
 export function isRsvpStatus(s: string | null | undefined): s is RsvpStatus {
   return !!s && (RSVP_STATUSES as readonly string[]).includes(s);

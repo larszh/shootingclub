@@ -200,6 +200,7 @@ Registry in `src/lib/modules.ts`. Jedes Modul ist pro Tenant ein-/ausschaltbar (
 - Vereinskalender mit Trainings, Wettkämpfen, Obligatorisch-Terminen, Sitzungen, Arbeitseinsätzen. An- und Abmeldung (Zusage, Vielleicht, Absage) mit Gästen, Kapazität und Anmeldeschluss.
 - Wiederkehrende Anlässe (wöchentlich, 14-täglich), Absage mit Hinweis, Teilnehmerliste als CSV.
 - Anmeldung ohne Konto über Link oder QR-Code (`/e/<token>`), Angaben werden 90 Tage nach dem Anlass gelöscht.
+- Warteliste bei ausgebuchten Anlässen, für Mitglieder und Personen ohne Konto gemeinsam: Wird ein Platz frei, rückt automatisch nach, wer am längsten wartet.
 - Umfragen und Terminsuche (`/events/polls`).
 - Mitteilungen an alle Mitglieder, anpinnbar, mit Ablaufdatum. Dashboard-Karten für nächste Anlässe und Mitteilungen.
 - iCal-Abos: Vereinskalender (`/api/ical/tenant/<token>.ics`, optional `?kind=TRAINING,COMPETITION`) und persönlicher Kalender mit Zusagen, Reservationen (auch bei Partnervereinen), Helfereinsätzen und Kurstagen (`/api/ical/me/<token>.ics`), Download pro Anlass oder Buchung. Zeiten mit `TZID=Europe/Zurich`, abgesagte Termine bleiben 30 Tage als `STATUS:CANCELLED`.

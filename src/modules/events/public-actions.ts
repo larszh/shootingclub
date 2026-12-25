@@ -10,6 +10,7 @@ import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { getRequestLocale, getT, getTenantLocale, type TFunction } from "@/lib/i18n";
 import { requireModule } from "@/lib/tenant";
 import { clubGuestSchema, canCancelGuest, guestManagePath, guestSignupSchema, guestUpdateSchema } from "./public";
+import { promoteWaitlist } from "./waitlist-service";
 import { cancelGuest, findGuest, findPublicEvent, mailGuest, newPublicToken, signUpGuest, updateGuest, type GuestFailure } from "./public-service";
 
 const HOUR = 3_600_000;
@@ -51,14 +52,14 @@ export async function publicSignUpAction(token: string, _prev: ActionResult<{ ex
   if (!parsed.success) return invalid(t, parsed.error);
   // Nur gültige Eingaben zählen: Am Schnuppertag melden sich viele über dasselbe WLAN an
   if (throttle(`event-signup-ip:${await clientIp()}`, 60, HOUR)) return fail(t("club.guest.err.tooMany"));
-  const res = await signUpGuest(e.id, parsed.data, { locale, source: "PUBLIC" });
+  const res = await signUpGuest(e.id, parsed.data, { locale, source: "PUBLIC", waitlist: fd.get("waitlist") === "on" });
   if (!res.ok) return fail(failureText(t, res));
   if (res.existing) {
     // Nur dem Inhaber der Adresse den Link nochmals schicken, höchstens dreimal pro Stunde
-    if (!throttle(`event-signup-again:${res.guestId}`, 3, HOUR)) await mailGuest(res.guestId, "again");
+    if (!throttle(`event-signup-again:${res.guestId}`, 3, HOUR)) await mailGuest(res.guestId, res.waiting ? "waiting" : "again");
     return ok({ existing: true });
   }
-  await mailGuest(res.guestId, "confirm");
+  await mailGuest(res.guestId, res.waiting ? "waiting" : "confirm");
   revalidateEvent(e.id);
   // Direkt auf die eigene Seite: So geht nichts verloren, auch wenn die Mail nicht ankommt.
   redirect(`${guestManagePath(res.manageToken)}?new=1`);
@@ -73,6 +74,7 @@ export async function updateGuestAction(manageToken: string, _prev: ActionResult
   if (!parsed.success) return invalid(t, parsed.error);
   const res = await updateGuest(g.id, parsed.data);
   if (!res.ok) return fail(failureText(t, res));
+  await promoteWaitlist(g.eventId);
   revalidateEvent(g.eventId);
   revalidatePath(guestManagePath(g.manageToken));
   return ok(undefined, t("club.guest.saved"));
@@ -85,6 +87,7 @@ export async function cancelGuestAction(manageToken: string): Promise<ActionResu
   if (!g) return fail(t("club.guest.err.notFound"));
   if (!canCancelGuest(g.event, new Date())) return fail(t(`club.guest.err.${g.event.isCancelled ? "cancelled" : "started"}`));
   await cancelGuest({ id: g.id });
+  await promoteWaitlist(g.eventId);
   revalidateEvent(g.eventId);
   revalidatePath(guestManagePath(g.manageToken));
   return ok(undefined, t("club.guest.cancelledMsg"));
@@ -120,11 +123,11 @@ export async function addClubGuestAction(eventId: string, _prev: ActionResult | 
   if (!m) return fail(t("club.guest.err.denied"));
   const parsed = clubGuestSchema.safeParse(fields(fd));
   if (!parsed.success) return invalid(t, parsed.error);
-  const res = await signUpGuest(m.event.id, parsed.data, { locale: await getTenantLocale(m.ctx.tenant.id), source: "CLUB" });
+  const res = await signUpGuest(m.event.id, parsed.data, { locale: await getTenantLocale(m.ctx.tenant.id), source: "CLUB", waitlist: fd.get("waitlist") === "on" });
   if (!res.ok) return fail(failureText(t, res));
-  if (parsed.data.email) await mailGuest(res.guestId, "confirm");
+  if (parsed.data.email) await mailGuest(res.guestId, res.waiting ? "waiting" : "confirm");
   revalidateEvent(m.event.id);
-  return ok(undefined, t("club.guest.admin.added", { name: parsed.data.name }));
+  return ok(undefined, t(res.waiting ? "club.wait.admin.added" : "club.guest.admin.added", { name: parsed.data.name }));
 }
 
 export async function removeClubGuestAction(guestId: string): Promise<ActionResult> {
@@ -135,6 +138,7 @@ export async function removeClubGuestAction(guestId: string): Promise<ActionResu
   if (!g || !(await cancelGuest({ id: g.id }))) return fail(t("club.guest.err.notFound"));
   if (g.event.startsAt.getTime() > Date.now()) await mailGuest(g.id, "removed");
   await audit({ tenantId: ctx.tenant.id, actorId: ctx.user.id, actorName: ctx.user.name, action: "event.guest.remove", entity: "EventGuest", entityId: g.id });
+  await promoteWaitlist(g.eventId);
   revalidateEvent(g.eventId);
   return ok(undefined, t("club.guest.admin.removed", { name: g.name }));
 }

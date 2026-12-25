@@ -5,12 +5,12 @@ import { ActionButton } from "@/components/ui/action-button";
 import { useT } from "@/components/locale";
 import { cancelGuestAction, removeClubGuestAction, setPublicSignupAction } from "../public-actions";
 
-export function CancelGuestButton({ manageToken }: { manageToken: string }) {
+export function CancelGuestButton({ manageToken, waiting = false }: { manageToken: string; waiting?: boolean }) {
   const t = useT();
   return (
     <ActionButton variant="secondary" className="w-full text-danger" action={() => cancelGuestAction(manageToken)} refresh
-      confirm={{ title: t("club.guest.cancelAsk"), message: t("club.guest.cancelAskText"), tone: "danger", confirmLabel: t("club.guest.cancel"), cancelLabel: t("misc.events.back") }}>
-      <UserMinus className="h-4 w-4" aria-hidden /> {t("club.guest.cancel")}
+      confirm={{ title: t(waiting ? "club.wait.leaveAsk" : "club.guest.cancelAsk"), message: t(waiting ? "club.wait.leaveAskText" : "club.guest.cancelAskText"), tone: "danger", confirmLabel: t(waiting ? "club.wait.leave" : "club.guest.cancel"), cancelLabel: t("misc.events.back") }}>
+      <UserMinus className="h-4 w-4" aria-hidden /> {t(waiting ? "club.wait.leave" : "club.guest.cancel")}
     </ActionButton>
   );
 }
