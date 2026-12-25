@@ -22,7 +22,10 @@ module.exports = {
       // So lange darf der alte Prozess laufende Anfragen noch fertig beantworten.
       kill_timeout: 8_000,
       autorestart: true,
-      max_memory_restart: "512M",
+      // Ohne Grenze räumt Node erst spät auf und wächst unter Last über 512 MB. Mit Grenze bleibt die App
+      // bei rund 400 MB; der Neustart durch PM2 ist nur noch die Notbremse.
+      node_args: "--max-old-space-size=512",
+      max_memory_restart: "900M",
       env: {
         NODE_ENV: "production",
         PORT: port,
