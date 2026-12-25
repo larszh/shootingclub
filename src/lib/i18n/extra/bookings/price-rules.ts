@@ -39,6 +39,7 @@ const rows: Record<string, Row> = {
   "bookings.rules.who.HONORARY": ["Ehrenmitglieder", "Membres d’honneur", "Soci onorari", "Honorary members"],
   "bookings.rules.who.SUPPORTER": ["Gönner", "Donateurs", "Sostenitori", "Supporters"],
   "bookings.rules.who.PARTNERS": ["Mitglieder von Partnervereinen", "Membres de sociétés partenaires", "Soci di società partner", "Members of partner clubs"],
+  "bookings.rules.who.GUESTS": ["Personen ohne Konto", "Personnes sans compte", "Persone senza account", "People without an account"],
   "bookings.rules.timeFrom": ["ab {time}", "dès {time}", "dalle {time}", "from {time}"],
   "bookings.rules.timeUntil": ["bis {time}", "jusqu’à {time}", "fino alle {time}", "until {time}"],
   "bookings.rules.effect.free": ["gratis", "gratuit", "gratis", "free"],

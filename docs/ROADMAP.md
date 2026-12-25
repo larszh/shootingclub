@@ -122,7 +122,8 @@ Details im README.
 
 ### Welle J: Gäste bezahlen und reservieren (in Arbeit)
 - **Bezahlen bei der Anmeldung ohne Konto** (`src/modules/events/guest-payment*.ts`, umgesetzt): Preis pro Person am Anlass, online oder bar, Quittung per Mail. Abmeldung, weniger Personen oder Absage zeigen der Verwaltung, was zurückgeht. Ertrag auf eigenem Konto «Anlässe».
-- **Stand reservieren ohne Konto** und **Duell um Platz drei im Cup**: folgen.
+- **Stand reservieren ohne Konto** (`src/modules/bookings/public-*.ts`, `/r/<token>`, umgesetzt): öffentlicher Link mit QR-Code und Aushang, Freigabe wählbar, online oder vor Ort bezahlen, eigene Preisregeln für Personen ohne Konto. Nach einer Freigabe bleiben 24 Stunden zum Bezahlen, auch für Mitglieder.
+- **Duell um Platz drei im Cup**: folgt.
 
 ## Nächste Wellen
 
@@ -134,7 +135,6 @@ Details im README.
 ### Produkt
 - **Vereinsmeisterschaft**: Vergleich mit dem eigenen Schnitt (die Wertung selbst ist mit der Jahresmeisterschaft umgesetzt).
 - **Scheiben-Druck**: Vektor-PDF serverseitig (z.B. mit `pdf-lib`) statt Browser-Druck.
-- **Reservationen, nächste Schritte** (Serien, Bestätigung und Erinnerung sind mit Welle D umgesetzt): Gästebuchungen ohne Konto mit Bezahlung.
 
 ### Technik
 - **Datenbank**: MySQL/MariaDB bleibt (CloudPanel). Bei Bedarf später PostgreSQL mit Row-Level-Security pro Tenant als zweite Verteidigungslinie; das Schema ist dafür vorbereitet.

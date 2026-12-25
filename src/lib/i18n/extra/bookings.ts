@@ -315,9 +315,9 @@ const ROWS: Record<string, Row> = {
   "bookings.pay.title": ["Bezahlen", "Payer", "Pagare"],
   "bookings.pay.failedTitle": ["Zahlung nicht möglich", "Paiement impossible", "Pagamento non possibile"],
   "bookings.pay.failedText": [
-    "Die Reservation bleibt 30 Minuten reserviert. Du kannst die Zahlung auf der Reservationsseite erneut starten.",
-    "La réservation reste bloquée 30 minutes. Tu peux relancer le paiement depuis la page de la réservation.",
-    "La prenotazione resta riservata per 30 minuti. Puoi riavviare il pagamento dalla pagina della prenotazione.",
+    "Dein Termin ist noch reserviert. Auf der Reservationsseite siehst du, bis wann, und kannst die Zahlung erneut starten.",
+    "Ton horaire est encore réservé. Sur la page de la réservation, tu vois jusqu’à quand et tu peux relancer le paiement.",
+    "Il tuo orario è ancora riservato. Nella pagina della prenotazione vedi fino a quando e puoi riavviare il pagamento.",
   ],
   "bookings.pay.toBooking": ["Zur Reservation", "Vers la réservation", "Alla prenotazione"],
 
@@ -646,7 +646,7 @@ const en: Record<string, string> = {
   "bookings.pay.redirecting": "Redirecting…",
   "bookings.pay.title": "Pay",
   "bookings.pay.failedTitle": "Payment not possible",
-  "bookings.pay.failedText": "The booking stays reserved for 30 minutes. You can restart the payment on the booking page.",
+  "bookings.pay.failedText": "Your time is still held. The booking page shows until when, and you can restart the payment there.",
   "bookings.pay.toBooking": "Go to booking",
   "bookings.partner.metaTitle": "Book a shared facility",
   "bookings.partner.subtitle": "Shared facility for {club}",

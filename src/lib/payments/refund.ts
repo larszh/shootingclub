@@ -22,7 +22,8 @@ import { RefundRejectedError } from "./types";
  *    Anbieter nachgesehen und den Ausgang bestätigt hat. So geht das Geld nie zweimal raus.
  */
 
-export type Actor = { id: string; name: string };
+/** `id: null`: jemand ohne Konto. */
+export type Actor = { id: string | null; name: string };
 export type RefundOutcome = { ok: true } | { ok: false; code: RefundBlock | "notFound" | "provider" | "unclear" | "tooEarly" | "rejected" | "unreachable"; detail?: string };
 
 const inTenant = (tenantId: string) => ({ OR: [{ tenantId }, { booking: { tenantId } }, { feeInvoice: { tenantId } }] });
@@ -92,7 +93,7 @@ async function finishRefund(tenantId: string, refundId: string, actor: Actor, pr
     if (!res.count) return null;
     const p = await tx.payment.findUniqueOrThrow({
       where: { id: head.paymentId },
-      include: { refunds: true, booking: { select: { id: true, userId: true, tenantId: true, viaTenantId: true, paymentStatus: true } }, feeInvoice: { select: { id: true, userId: true, number: true, paymentNote: true } } },
+      include: { refunds: true, booking: { select: { id: true, userId: true, guestToken: true, tenantId: true, viaTenantId: true, paymentStatus: true } }, feeInvoice: { select: { id: true, userId: true, number: true, paymentNote: true } } },
     });
     const refund = p.refunds.find((r) => r.id === refundId)!;
     const total = refundedCents(p.refunds);
@@ -126,6 +127,12 @@ async function finishRefund(tenantId: string, refundId: string, actor: Actor, pr
       .then((m) => m.mailGuest(guestId, "refunded", { dedupeKey: `event-guest-refund:${refund.id}`, amountCents: refund.amountCents }))
       .catch((e) => console.error("Mitteilung Rückerstattung:", (e as Error).message));
   }
+  if (p.booking?.guestToken) {
+    const bookingId = p.booking.id;
+    void import("@/modules/bookings/public-service")
+      .then((m) => m.mailBookingGuest(bookingId, "refunded", { dedupeKey: `booking-guest-refund:${refund.id}`, amountCents: refund.amountCents }))
+      .catch((e) => console.error("Mitteilung Rückerstattung:", (e as Error).message));
+  }
   const userId = p.booking?.userId ?? p.feeInvoice?.userId;
   if (userId) {
     const localeVars = (locale: string) => ({ amount: formatMoneyLocale(refund.amountCents, locale, refund.currency) });
@@ -153,7 +160,7 @@ export async function getTenantPayment(tenantId: string, paymentId: string) {
     where: { id: paymentId, ...inTenant(tenantId) },
     include: {
       refunds: { orderBy: { createdAt: "desc" } },
-      booking: { select: { id: true, startsAt: true, status: true, paymentStatus: true, user: { select: { name: true } }, resource: { select: { name: true } } } },
+      booking: { select: { id: true, startsAt: true, status: true, paymentStatus: true, user: { select: { name: true } }, guestName: true, resource: { select: { name: true } } } },
       eventGuest: { select: { name: true, event: { select: { id: true, title: true, startsAt: true } } } },
       feeInvoice: { select: { id: true, number: true, status: true, memberName: true, categoryName: true, year: true, runId: true, membershipId: true, run: { select: { title: true } } } },
     },

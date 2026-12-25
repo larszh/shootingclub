@@ -8,6 +8,7 @@ import type { BookingRow } from "@/modules/bookings/queries";
 import { personsSuffix } from "@/modules/bookings/pricing";
 import { bookingStatusView, formatDateL, formatTimeRangeL, paymentStatusViewT } from "@/modules/bookings/i18n";
 import { ResourceIcon } from "./resource-icon";
+import { bookerName } from "@/modules/bookings/guest";
 
 /**
  * Karte einer Buchung. `partner`: Abzeichen für gemeinsame Anlagen, z.B. «Partner: SG Muster» in der
@@ -16,7 +17,7 @@ import { ResourceIcon } from "./resource-icon";
  * erhalten das Abzeichen «Serie».
  */
 export function BookingCard({ b, showUser, partner, locale = "de" }: {
-  b: Pick<BookingRow, "id" | "status" | "paymentStatus" | "persons" | "isFlatRate" | "resource" | "user" | "startsAt" | "endsAt" | "totalCents" | "currency"> & { seriesId?: string | null };
+  b: Pick<BookingRow, "id" | "status" | "paymentStatus" | "persons" | "isFlatRate" | "resource" | "user" | "startsAt" | "endsAt" | "totalCents" | "currency"> & { guestName: string | null; guestToken: string | null; seriesId?: string | null };
   showUser?: boolean; partner?: string | null; locale?: Locale;
 }) {
   const t = getT(locale);
@@ -37,12 +38,13 @@ export function BookingCard({ b, showUser, partner, locale = "de" }: {
             ) : null}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="font-medium truncate">{b.resource.name}{showUser && b.user ? <span className="text-ink-3 font-normal"> · {displayUserName(b.user.name, t)}</span> : null}</div>
+            <div className="font-medium truncate">{b.resource.name}{showUser ? <span className="text-ink-3 font-normal"> · {displayUserName(bookerName(b), t)}</span> : null}</div>
             <div className="text-xs text-ink-3">{formatDateL(b.startsAt, locale)} · <span className="tabular-nums">{formatTimeRangeL(b.startsAt, b.endsAt, locale)}</span>{persons ? ` · ${persons}` : ""}</div>
             <div className="mt-1.5 flex flex-wrap gap-1">
               <Badge tone={st.tone}>{st.label}</Badge>
               {b.totalCents > 0 && !ps.void ? <Badge tone={ps.tone}>{ps.label}</Badge> : null}
               {b.seriesId ? <Badge tone="outline"><Repeat className="mr-1 inline h-3 w-3" aria-hidden />{t("bookings.series.badge")}</Badge> : null}
+              {showUser && b.guestToken ? <Badge tone="outline">{t("club.gbook.badge")}</Badge> : null}
               {partner ? <Badge tone="outline" className="max-w-full truncate">{partner}</Badge> : null}
             </div>
           </div>

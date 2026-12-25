@@ -11,6 +11,7 @@ import { getTenantPayment } from "@/lib/payments/refund";
 import { refundableCents, refundBlock } from "@/lib/payments/refund-rules";
 import { RefundForm, ResolveRefund } from "@/lib/payments/ui/refund-form";
 import { feeInvoiceTitle } from "@/modules/billing/fee-title";
+import { bookerName } from "@/modules/bookings/guest";
 
 export async function generateMetadata() {
   return { title: getT(await getRequestLocale())("club.refund.payment") };
@@ -63,7 +64,7 @@ export default async function PaymentPage({ params }: { params: Promise<{ id: st
         <Row k={t("club.refund.amount")} v={<span className="tabular-nums">{money(p.amountCents)}</span>} />
         {p.refundedCents ? <Row k={t("club.refund.refunded")} v={<span className="tabular-nums">{money(p.refundedCents)}</span>} /> : null}
         <Row k={t("club.refund.date")} v={formatDateTime(p.paidAt ?? p.createdAt, locale)} />
-        <Row k={t("club.refund.member")} v={displayUserName(fee?.memberName ?? p.booking?.user?.name ?? p.eventGuest?.name, t) ?? "–"} />
+        <Row k={t("club.refund.member")} v={displayUserName(fee?.memberName ?? (p.booking ? bookerName(p.booking) : null) ?? p.eventGuest?.name, t) ?? "–"} />
         {doc ? <Row k={t("club.refund.doc")} v={<Link href={doc.href} target={doc.external ? "_blank" : undefined} className="underline underline-offset-2">{doc.label}</Link>} /> : null}
         <Row k={t("club.refund.provider")} v={provider} />
         <Row k={t("club.refund.ref")} v={<span className="font-mono text-xs break-all">{p.providerRef}</span>} />

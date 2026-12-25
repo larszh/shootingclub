@@ -132,11 +132,12 @@ export async function loadJournalDocuments(tenantId: string, from: string, to: s
       },
       select: { id: true, invoiceNumber: true, invoiceIssuedAt: true, totalCents: true, currency: true, status: true, paymentStatus: true, paidAt: true, cancelledAt: true, updatedAt: true },
     }),
-    // Reservationen «Bar / vor Ort»: gelten beim Erfassen als bezahlt, ohne Rechnung und ohne Online-Zahlung.
+    // Reservationen «Bar / vor Ort», ohne Rechnung und ohne Online-Zahlung. Dazu Reservationen «online»,
+    // bei denen die Verwaltung das Geld von Hand als erhalten gemeldet hat (es gibt keine bezahlte Zahlung).
     db.booking.findMany({
       where: {
         tenantId,
-        paymentMethod: "CASH",
+        AND: [{ OR: [{ paymentMethod: "CASH" }, { paymentMethod: "ONLINE", payments: { none: { status: { in: PAYMENT_DONE } } } }] }],
         paymentStatus: { in: PAYMENT_DONE },
         totalCents: { gt: 0 },
         invoice: { is: null },

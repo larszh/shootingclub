@@ -98,6 +98,60 @@ test("Anlass mit Preis ohne Konto: offen, bar bezahlt, abgesagt, bar zurück", a
   await expect(page.getByText("Noch zurückzuzahlen")).toHaveCount(0);
 });
 
+test("Stand reservieren ohne Konto @handy: anfragen, freigeben, stornieren, ausschalten", async ({ page, browser }) => {
+  await login(page, ADMIN);
+  await page.goto("/admin/bookings/guests");
+  const save = async () => {
+    await page.getByRole("button", { name: "Änderungen speichern" }).click();
+    await expect(page.getByText("Gespeichert.").first()).toBeVisible();
+  };
+  await setSwitch(page, /Reservieren ohne Konto erlauben/, true);
+  await setSwitch(page, /Zuerst freigeben/, true);
+  await setSwitch(page, /Vor Ort bezahlen/, true);
+  await page.getByRole("checkbox", { name: /Indoor Bahn 1/ }).check();
+  await save();
+  const link = (await page.locator("main a[href*='/r/']").first().getAttribute("href"))!;
+
+  const guest = await (await browser.newContext({ locale: "de-CH", serviceWorkers: "block" })).newPage();
+  await guest.goto(link);
+  await guest.getByRole("button", { name: /^Indoor Bahn 1/ }).click();
+  const free = guest.locator("button:enabled").filter({ hasText: /^\d\d:\d\d/ });
+  for (let day = 0; day < 10; day++) {
+    // Mindestens drei Tage im Voraus, damit die Stornofrist noch nicht läuft
+    await guest.getByRole("button", { name: /nächster Tag/i }).click();
+    await guest.waitForTimeout(700);
+    if (day >= 2 && (await free.count()) > 0) break;
+  }
+  await free.first().click();
+  await guest.getByLabel("Vorname und Name").fill("Rita Reserviert");
+  const send = guest.getByRole("button", { name: "Anfrage senden" });
+  await send.click();
+  await expect(guest.getByText("Bitte eine gültige E-Mail-Adresse angeben.").first()).toBeVisible();
+  await expect(guest.getByLabel("Vorname und Name")).toHaveValue("Rita Reserviert");
+  await guest.getByLabel("E-Mail").fill(`e2e-r-${Date.now()}@example.ch`);
+  await send.click();
+  await expect(guest).toHaveURL(/\/r\/g\//);
+  await expect(guest.getByRole("heading", { name: "Anfrage ist beim Verein" })).toBeVisible();
+
+  await page.goto("/admin/bookings");
+  await page.locator("main a[href*='/bookings/c']").filter({ hasText: "Rita Reserviert" }).first().click();
+  await expect(page).toHaveURL(/\/bookings\/c/);
+  await expect(page.locator("main")).toContainText("Ohne Konto");
+  await page.getByRole("button", { name: "Freigeben", exact: true }).click();
+  await expect(page.locator("main")).toContainText("Bestätigt");
+  await guest.reload();
+  await expect(guest.getByRole("heading", { name: "Reservation bestätigt" })).toBeVisible();
+  await guest.getByRole("button", { name: "Stornieren", exact: true }).click();
+  await confirm(guest, "Stornieren");
+  await expect(guest.getByRole("heading", { name: "Reservation storniert" })).toBeVisible();
+
+  await page.goto("/admin/bookings/guests");
+  await setSwitch(page, /Reservieren ohne Konto erlauben/, false);
+  await save();
+  await guest.goto(link);
+  await expect(guest.locator("body")).toContainText("Hier kann man zurzeit nicht ohne Konto reservieren.");
+});
+
 test("Anonyme Umfrage: Mitglied stimmt ab, Vorstand sieht keine Namen", async ({ page, browser }) => {
   const title = `E2E Umfrage ${Date.now()}`;
   await login(page, ADMIN);

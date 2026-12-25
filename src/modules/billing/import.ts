@@ -5,6 +5,7 @@ import type { CamtCredit } from "./camt";
 import { creditKey } from "./part-payments";
 import { feeOpenCents } from "./types";
 import type { ImportPreviewItem, ImportTarget } from "./import-types";
+import { bookerName } from "@/modules/bookings/guest";
 
 export type { ImportPreviewItem, ImportTarget, ImportStatus } from "./import-types";
 
@@ -18,7 +19,7 @@ async function loadCandidates(tenantId: string, since: Date): Promise<Candidate[
     }),
     db.invoice.findMany({
       where: { tenantId, issuedAt: { gte: since } },
-      select: { id: true, number: true, reference: true, amountCents: true, currency: true, status: true, booking: { select: { user: { select: { name: true } }, resource: { select: { name: true } } } } },
+      select: { id: true, number: true, reference: true, amountCents: true, currency: true, status: true, booking: { select: { user: { select: { name: true } }, guestName: true, resource: { select: { name: true } } } } },
     }),
     // Munitionsrechnungen entstehen bei der Ausgabe (invoiceNumber + invoiceIssuedAt gesetzt).
     db.ammoOrder.findMany({
@@ -28,7 +29,7 @@ async function loadCandidates(tenantId: string, since: Date): Promise<Candidate[
   ]);
   return [
     ...fees.map((f) => ({ kind: "FEE" as const, id: f.id, number: f.number, reference: f.reference, amountCents: f.amountCents, openCents: feeOpenCents(f), currency: f.currency, status: f.status, name: f.memberName, label: `Beitrag ${f.year} · ${f.categoryName}` })),
-    ...invoices.map((i) => ({ kind: "BOOKING" as const, id: i.id, number: i.number, reference: i.reference, amountCents: i.amountCents, openCents: i.amountCents, currency: i.currency, status: i.status, name: i.booking.user?.name ?? "Gast", label: `Reservation ${i.booking.resource.name}` })),
+    ...invoices.map((i) => ({ kind: "BOOKING" as const, id: i.id, number: i.number, reference: i.reference, amountCents: i.amountCents, openCents: i.amountCents, currency: i.currency, status: i.status, name: bookerName(i.booking), label: `Reservation ${i.booking.resource.name}` })),
     ...ammo.map((a) => ({
       kind: "AMMO" as const,
       id: a.id,

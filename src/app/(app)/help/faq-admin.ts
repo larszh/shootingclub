@@ -1771,6 +1771,74 @@ export const ADMIN_FAQ: FaqSource[] = [
     },
   },
   {
+    id: "reservieren-ohne-konto",
+    audience: "admin",
+    de: {
+      q: "Können Leute ohne Konto einen Stand reservieren?",
+      keywords: "Reservation ohne Konto öffentlich Link Website QR-Code Aushang Gäste Auswärtige Firmenanlass Stand mieten Freigabe bezahlen",
+      a: [
+        { p: "Ja. Schalte es unter [Reservieren ohne Konto](/admin/bookings/guests) ein und wähle, was man reservieren darf. Danach bekommst du einen Link, einen QR-Code und einen Aushang." },
+        {
+          ul: [
+            "**Freigabe:** Am Anfang gibst du jede Anfrage zuerst frei. Das kannst du dort ausschalten.",
+            "**Bezahlen:** Online über deinen [Zahlungsanbieter](/admin/bookings/payments) oder vor Ort. Nach der Freigabe bleiben 24 Stunden zum Bezahlen, sonst wird der Termin wieder frei.",
+            "**Preise:** Unter [Preise](/admin/bookings/prices) kannst du für Personen ohne Konto eigene Regeln anlegen.",
+            "**Stornieren:** Über den persönlichen Link in der E-Mail, mit derselben Frist wie bei Mitgliedern.",
+          ],
+        },
+        { p: "Pro E-Mail-Adresse sind höchstens drei offene Reservationen möglich. Name und Kontaktangaben werden 90 Tage nach dem Termin gelöscht. Munition gehört nicht in den Preis, sie darf nicht online bezahlt werden." },
+      ],
+    },
+    fr: {
+      q: "Les personnes sans compte peuvent-elles réserver un stand ?",
+      keywords: "réservation sans compte public lien site web code QR affiche invités externes sortie d’entreprise louer stand validation payer",
+      a: [
+        { p: "Oui. Active-le sous [Réserver sans compte](/admin/bookings/guests) et choisis ce qui peut être réservé. Tu obtiens ensuite un lien, un code QR et une affiche." },
+        {
+          ul: [
+            "**Validation :** au départ, tu valides chaque demande. Tu peux le désactiver au même endroit.",
+            "**Paiement :** en ligne via ton [prestataire de paiement](/admin/bookings/payments) ou sur place. Après la validation, il reste 24 heures pour payer, sinon l’horaire est libéré.",
+            "**Prix :** sous [Prix](/admin/bookings/prices), tu peux créer des règles propres aux personnes sans compte.",
+            "**Annulation :** avec le lien personnel reçu par e-mail, dans le même délai que pour les membres.",
+          ],
+        },
+        { p: "Trois réservations en cours au maximum par adresse e-mail. Le nom et les coordonnées sont effacés 90 jours après le rendez-vous. La munition ne doit pas être comprise dans le prix, elle ne peut pas être payée en ligne." },
+      ],
+    },
+    it: {
+      q: "Chi non ha un account può prenotare un poligono?",
+      keywords: "prenotazione senza account pubblica link sito web codice QR cartello ospiti esterni evento aziendale affittare approvazione pagare",
+      a: [
+        { p: "Sì. Attivalo in [Prenotare senza account](/admin/bookings/guests) e scegli cosa si può prenotare. Ricevi poi un link, un codice QR e un cartello." },
+        {
+          ul: [
+            "**Approvazione:** all’inizio approvi ogni richiesta. Puoi disattivarlo nello stesso punto.",
+            "**Pagamento:** online tramite il tuo [fornitore di pagamento](/admin/bookings/payments) o sul posto. Dopo l’approvazione restano 24 ore per pagare, altrimenti l’orario torna libero.",
+            "**Prezzi:** in [Prezzi](/admin/bookings/prices) puoi creare regole proprie per chi non ha un account.",
+            "**Annullamento:** con il link personale ricevuto per e-mail, entro lo stesso termine dei soci.",
+          ],
+        },
+        { p: "Al massimo tre prenotazioni aperte per indirizzo e-mail. Nome e contatti vengono cancellati 90 giorni dopo l’appuntamento. Le munizioni non vanno incluse nel prezzo, non si possono pagare online." },
+      ],
+    },
+    en: {
+      q: "Can people without an account book a range?",
+      keywords: "booking without account public link website QR code poster visitors company event rent range approval pay",
+      a: [
+        { p: "Yes. Switch it on under [Booking without an account](/admin/bookings/guests) and choose what can be booked. You then get a link, a QR code and a poster." },
+        {
+          ul: [
+            "**Approval:** to begin with, you approve every request first. You can switch that off in the same place.",
+            "**Payment:** online through your [payment provider](/admin/bookings/payments) or on site. After approval there are 24 hours to pay, otherwise the time is released.",
+            "**Prices:** under [Prices](/admin/bookings/prices) you can add separate rules for people without an account.",
+            "**Cancelling:** through the personal link in the email, with the same deadline as for members.",
+          ],
+        },
+        { p: "At most three open bookings per email address. Name and contact details are deleted 90 days after the booking. Do not include ammunition in the price, it must not be paid for online." },
+      ],
+    },
+  },
+  {
     id: "anlass-bezahlen",
     audience: "admin",
     de: {

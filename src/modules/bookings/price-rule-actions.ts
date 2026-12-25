@@ -117,7 +117,7 @@ export async function deletePriceRuleAction(id: string): Promise<ActionResult> {
 // ---------------------------------------------------------------------------
 
 const testSchema = z.object({
-  /** Mitgliederstatus oder «partner:<Verein>». */
+  /** Mitgliederstatus, «GUESTS» (ohne Konto) oder «partner:<Verein>». */
   who: z.string().min(1).max(60),
   resourceId: z.string().min(1).max(40),
   date: z.string().refine(isCalendarDate),
@@ -148,6 +148,8 @@ export async function testPriceAction(input: PriceTestInput): Promise<ActionResu
     if (!share) return fail(t("bookings.rules.err.notShared"));
     booker = { kind: "PARTNER" };
     factor = share.priceFactorPercent;
+  } else if (who === "GUESTS") {
+    booker = { kind: "GUEST" };
   } else {
     if (!(RULE_STATUSES as readonly string[]).includes(who)) return fail(t("bookings.rules.err.invalid"));
     booker = { kind: "MEMBER", status: who };

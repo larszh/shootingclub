@@ -63,11 +63,11 @@ export async function cancelBooking(bookingId: string, actor: Actor, opts: { ref
 async function notifyRefundOpen(bookingId: string, actor: Actor) {
   const b = await db.booking.findUniqueOrThrow({
     where: { id: bookingId },
-    select: { tenantId: true, startsAt: true, totalCents: true, currency: true, resource: { select: { name: true } }, user: { select: { name: true } } },
+    select: { tenantId: true, startsAt: true, totalCents: true, currency: true, resource: { select: { name: true } }, user: { select: { name: true } }, guestName: true },
   });
   const userIds = (await tenantUserIdsWithRole(b.tenantId, ["OWNER", "ADMIN"])).filter((id) => id !== actor.id);
   if (!userIds.length) return;
-  const vars = { name: b.user?.name ?? actor.name, resource: b.resource.name };
+  const vars = { name: b.user?.name ?? b.guestName ?? actor.name, resource: b.resource.name };
   const localeVars = (locale: string) => ({ date: formatDateTime(b.startsAt, locale), amount: formatMoneyLocale(b.totalCents, locale, b.currency) });
   const de = getT("de");
   await notify({

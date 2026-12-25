@@ -8,6 +8,7 @@ import { runShiftReminders } from "@/modules/shifts/service";
 import { runWeaponReminders } from "@/modules/weapons/service";
 import { runFederalReminders } from "@/modules/federal/service";
 import { bookingReminders } from "@/modules/bookings/reminders";
+import { expireAllUnpaidBookings } from "@/modules/bookings/queries";
 import { purgeExpiredAiCache } from "@/lib/ai/cache";
 import { runEventGuestReminders } from "@/modules/events/public-service";
 import { runWaitlistPromotions } from "@/modules/events/waitlist-service";
@@ -27,6 +28,7 @@ const REMINDER_HOOKS: Array<{ name: string; fn: () => Promise<unknown> }> = [
   { name: "weapons", fn: () => runWeaponReminders() }, // ab 08 Uhr: überfällige Ausleihen, Meldefristen Minderjährige, Wartung
   { name: "federal", fn: () => runFederalReminders() }, // Fristen 14/3 Tage vorher, Vorabend-Erinnerung Obligatorisch
   { name: "bookings", fn: () => bookingReminders() }, // 07–21 Uhr: Reservation in den nächsten 24 h (Booking.reminderSentAt + dedupeKey)
+  { name: "booking-expiry", fn: () => expireAllUnpaidBookings() }, // Online-Zahlung nicht rechtzeitig: Termin frei, Mail an Personen ohne Konto
   { name: "event-guests", fn: () => runEventGuestReminders() }, // 10–20 Uhr am Vortag: Angemeldete ohne Konto (dedupeKey)
   { name: "event-waitlist", fn: () => runWaitlistPromotions() }, // Warteliste: Plätze, die ohne Abmeldung frei wurden (z.B. gelöschtes Konto)
   { name: "polls", fn: () => runPollReminders() }, // Umfrage endet in 24 h: wer noch nicht abgestimmt hat (dedupeKey)

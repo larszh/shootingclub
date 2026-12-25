@@ -4,6 +4,7 @@ import { cleanupExpiredSessions } from "@/lib/auth";
 import { cleanupPasskeyChallenges } from "@/modules/core/passkeys";
 import { purgeExpiredTrash } from "@/modules/scores/trash";
 import { anonymizeOldGuests } from "@/modules/events/public-service";
+import { anonymizeOldBookingGuests } from "@/modules/bookings/public-service";
 
 const DAY = 86_400_000;
 
@@ -37,6 +38,7 @@ export async function runCleanup(): Promise<Record<string, number>> {
     where: { status: { in: ["SENT", "SKIPPED"] }, createdAt: { lt: new Date(now - 90 * DAY) } },
   });
   const eventGuests = await anonymizeOldGuests();
+  const bookingGuests = await anonymizeOldBookingGuests();
   const trash = await purgeExpiredTrash();
-  return { sessions, passkeyChallenges, tokens: tokens.count, invitations: invitations.count, mails: mails.count, eventGuests, trash };
+  return { sessions, passkeyChallenges, tokens: tokens.count, invitations: invitations.count, mails: mails.count, eventGuests, bookingGuests, trash };
 }

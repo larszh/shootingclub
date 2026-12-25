@@ -3,6 +3,8 @@ import { db } from "@/lib/db";
 import { notify, tenantUserIdsWithRole } from "@/lib/notify";
 import { formatDateTime } from "@/lib/i18n/core";
 import { invoiceAttachRef } from "@/lib/pdf/attachment";
+import type { Actor } from "@/lib/payments/refund";
+import { mailBookingGuest } from "./public-service";
 
 // ---------------------------------------------------------------------------
 // Benachrichtigungen (nie blockierend: Fehler werden in notify() abgefangen)
@@ -20,11 +22,12 @@ const SELF_DE: Partial<Record<BookingNotice, [string, string]>> = {
  * Benachrichtigt Verwaltung (Anfrage) bzw. das buchende Mitglied (Entscheid, Stornierung).
  * Bei Buchungen von Partnervereinen (viaTenantId) gehört das Mitglied nicht zum Eigentümer-Verein:
  * die Mitteilung läuft dann über den Partnerverein, sonst würde notify() sie verwerfen.
+ * Wer ohne Konto reserviert hat (guestToken), bekommt immer eine Mail; `actor.id: null` = die Person selbst.
  */
-export async function notifyBooking(bookingId: string, notice: BookingNotice, actor: { id: string; name: string }) {
+export async function notifyBooking(bookingId: string, notice: BookingNotice, actor: Actor) {
   const b = await db.booking.findUnique({
     where: { id: bookingId },
-    select: { id: true, tenantId: true, viaTenantId: true, userId: true, startsAt: true, resource: { select: { name: true } }, user: { select: { name: true } }, tenant: { select: { name: true } }, invoice: { select: { id: true } } },
+    select: { id: true, tenantId: true, viaTenantId: true, userId: true, startsAt: true, resource: { select: { name: true } }, user: { select: { name: true } }, guestName: true, guestToken: true, tenant: { select: { name: true } }, invoice: { select: { id: true } } },
   });
   if (!b) return;
   // Bestätigte Reservation auf Rechnung: Rechnung als PDF mitschicken (sofern im Rechnungsprofil eingeschaltet).
@@ -36,7 +39,7 @@ export async function notifyBooking(bookingId: string, notice: BookingNotice, ac
     const via = b.viaTenantId ? await db.tenant.findUnique({ where: { id: b.viaTenantId }, select: { name: true } }) : null;
     const resource = b.viaTenantId ? `${b.resource.name} (Partnerverein ${via?.name ?? "gelöscht"})` : b.resource.name;
     const admins = (await tenantUserIdsWithRole(b.tenantId, ["OWNER", "ADMIN"])).filter((id) => id !== actor.id);
-    const name = b.user?.name ?? actor.name;
+    const name = b.user?.name ?? b.guestName ?? actor.name;
     await notify({
       tenantId: b.tenantId,
       userIds: admins,
@@ -50,7 +53,11 @@ export async function notifyBooking(bookingId: string, notice: BookingNotice, ac
     });
     return;
   }
-  if (!b.userId) return;
+  if (!b.userId) {
+    // Ohne Konto: Mail an die angegebene Adresse
+    if (b.guestToken && notice !== "created") await mailBookingGuest(b.id, notice === "cancelled" && !actor.id ? "selfCancelled" : notice === "confirmed" ? "confirm" : notice);
+    return;
+  }
   if (b.userId === actor.id) {
     // Eigene Aktion: nur eine Bestätigung per E-Mail (kein Push auf das Gerät, auf dem gerade gebucht wurde).
     const self = SELF_DE[notice];

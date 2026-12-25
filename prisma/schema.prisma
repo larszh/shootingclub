@@ -448,6 +448,13 @@ model BookingSettings {
   maxPersons                Int      @default(1) // Standard-Höchstzahl Personen pro Buchung
   flatExclusive             Boolean  @default(true) // Pauschalbuchung belegt die ganze Ressource
   capacityPerPerson         Boolean  @default(false) // true: jede Person belegt einen Platz der Kapazität
+  // Reservieren ohne Konto über einen öffentlichen Link (welche Anlagen: Resource.guestBookable)
+  guestEnabled              Boolean  @default(false)
+  guestToken                String?  @unique
+  guestApproval             Boolean  @default(true) // Anfragen ohne Konto müssen freigegeben werden
+  guestOnline               Boolean  @default(true) // online bezahlen anbieten (sofern ein Anbieter eingerichtet ist)
+  guestOnsite               Boolean  @default(true) // vor Ort bezahlen anbieten
+  guestInfo                 String?  @db.Text // Hinweise des Vereins auf der öffentlichen Seite
   updatedAt                 DateTime @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -463,6 +470,7 @@ model Resource {
   maxPersons          Int? // Abweichung von BookingSettings.maxPersons
   durationOptionsJson String?  @db.Text // optionale Abweichung von den Tenant-Optionen
   isActive            Boolean  @default(true)
+  guestBookable       Boolean  @default(false) // auch ohne Konto buchbar (BookingSettings.guestEnabled)
   sortOrder           Int      @default(0)
   createdAt           DateTime @default(now())
 
@@ -507,7 +515,7 @@ model Booking {
   units           Int       @default(1) // belegte Kapazitätseinheiten (Pauschal exklusiv = Kapazität der Ressource)
   isFlatRate      Boolean   @default(false) // Pauschalpreis (ganze Ressource)
   status          String    @default("CONFIRMED") // PENDING | CONFIRMED | REJECTED | CANCELLED
-  paymentMethod   String    @default("NONE") // NONE | INVOICE | ONLINE
+  paymentMethod   String    @default("NONE") // NONE | INVOICE | ONLINE | CASH (bar / vor Ort)
   paymentStatus   String    @default("NOT_REQUIRED") // NOT_REQUIRED | UNPAID | PENDING | PAID | FAILED | REFUNDED
   basePriceCents  Int       @default(0)
   discountCents   Int       @default(0)
@@ -525,6 +533,15 @@ model Booking {
   refundedAt      DateTime? // Online-Zahlung zurückerstattet (paymentStatus REFUNDED)
   seriesId        String? // gehört zu einer Serienbuchung
   reminderSentAt  DateTime? // Erinnerungsmail verschickt
+  payBy           DateTime? // Frist für die Online-Zahlung nach einer Freigabe (null = 30 Minuten ab Bestätigung)
+
+  // Reservation ohne Konto (userId leer): Kontakt und persönlicher Link, 90 Tage nach dem Termin gelöscht
+  guestName         String?
+  guestEmail        String?
+  guestPhone        String?
+  guestLocale       String?
+  guestToken        String?   @unique
+  guestAnonymizedAt DateTime?
 
   tenant   Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   resource Resource       @relation(fields: [resourceId], references: [id], onDelete: Cascade)
@@ -537,6 +554,7 @@ model Booking {
   @@index([resourceId, startsAt])
   @@index([userId])
   @@index([seriesId])
+  @@index([tenantId, guestEmail])
 }
 
 // Wiederkehrende Reservation (z.B. jeden Dienstag 18–20 Uhr); erzeugt einzelne Booking-Zeilen mit seriesId
@@ -2086,7 +2104,7 @@ model BookingPriceRule {
   tenantId   String
   resourceId String? // null = alle Ressourcen
   name       String
-  audience   String   @default("ALL") // ALL | MEMBERS (eigene Mitglieder) | PARTNERS (über Partnerverein) | Mitgliederstatus: ACTIVE | PASSIVE | HONORARY | JUNIOR | SUPPORTER
+  audience   String   @default("ALL") // ALL | MEMBERS (eigene Mitglieder) | PARTNERS (über Partnerverein) | GUESTS (ohne Konto) | Mitgliederstatus: ACTIVE | PASSIVE | HONORARY | JUNIOR | SUPPORTER
   weekdays   String? // ISO-Tage als CSV "1,2" (1 = Mo … 7 = So); null = alle
   startTime  String? // "HH:mm" Schweizer Zeit; Beginn der Buchung ab …
   endTime    String? // … bis vor (24:00 erlaubt)
