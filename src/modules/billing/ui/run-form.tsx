@@ -7,7 +7,7 @@ import { SubmitButton, submitKeepingValues } from "@/components/ui/form";
 import { Switch } from "@/components/ui/controls";
 import { useT } from "@/components/locale";
 
-export function RunForm({ year, defaults, eligible, invoices, alreadyInvoiced }: {
+export function RunForm({ year, defaults, eligible, invoices, alreadyInvoiced, rulesNote }: {
   year: number;
   defaults: { title: string; invoicePrefix: string; dueDays: number; note: string | null };
   /** Mitglieder, die noch eine Rechnung erhalten (ohne Ausgetretene und ohne bereits in einer Haushaltsrechnung Enthaltene) */
@@ -15,6 +15,8 @@ export function RunForm({ year, defaults, eligible, invoices, alreadyInvoiced }:
   /** Anzahl Rechnungen mit bzw. ohne «Haushalte zusammenfassen» */
   invoices: { combined: number; separate: number };
   alreadyInvoiced: number;
+  /** Was Familienrabatt und anteilige Beiträge in diesem Lauf ausmachen */
+  rulesNote?: string | null;
 }) {
   const t = useT();
   const [state, action, pending] = useActionState(createRunAction, null);
@@ -29,6 +31,7 @@ export function RunForm({ year, defaults, eligible, invoices, alreadyInvoiced }:
           {combine && count !== eligible ? ` (${t(count === 1 ? "adm1.run.combined.one" : "adm1.run.combined.other", { n: count })})` : ""}
           {alreadyInvoiced ? ` · ${t(alreadyInvoiced === 1 ? "adm1.run.already.one" : "adm1.run.already.other", { n: alreadyInvoiced })}` : ""}. {t("adm1.run.skipped")}
         </p>
+        {rulesNote ? <p className="text-sm font-medium">{rulesNote}</p> : null}
         <div className="grid grid-cols-[90px_1fr] gap-3">
           <Field label={t("adm1.common.year")}><Input name="year" type="number" defaultValue={year} readOnly className="bg-surface-2" /></Field>
           <Field label={t("adm1.run.title")}><Input name="title" defaultValue={defaults.title} required /></Field>

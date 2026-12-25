@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getTenantLocale } from "@/lib/i18n";
 import { isPlaceholderEmail } from "@/modules/members/types";
 import { HOUSEHOLD_INVOICE_RE } from "@/modules/members/types";
+import { applyFeeRules, NO_FEE_RULES, type FeeRules } from "./fee-rules";
 import { deriveHouseholdMembers, householdCoverage, planFeeInvoices, type FeeCandidate, type FeeCandidateInvoice, type FeeHousehold, type FeeSnapshot } from "./fee-run-plan";
 
 export type { FeeSnapshot } from "./fee-run-plan";
@@ -108,19 +109,27 @@ export async function withInvoiceMembers<M extends { feeInvoices: Array<FeeCandi
   return members.map((m, i) => ({ ...m, feeInvoices: lists[i]! as Array<M["feeInvoices"][number] & { members: string[] | null }> }));
 }
 
-/** Alle Mitgliedschaften (auch ausgetretene) als Kandidaten plus Haushalte für die Planung. */
-export async function loadFeeCandidates(client: Client, tenantId: string, year: number): Promise<{ candidates: FeeCandidate[]; households: FeeHousehold[] }> {
-  const [rawMembers, households] = await Promise.all([
+type LoadOptions = {
+  /** Diese Rechnung so behandeln, als gäbe es sie nicht (neu berechnen). */
+  ignoreInvoiceId?: string;
+  /** Ausgetretene, die trotzdem mitgerechnet werden. */
+  include?: ReadonlySet<string>;
+};
+
+/** Alle Mitgliedschaften (auch ausgetretene) als Kandidaten, Beitragsregeln bereits angewendet, plus Haushalte. */
+export async function loadFeeCandidates(client: Client, tenantId: string, year: number, opts: LoadOptions = {}): Promise<{ candidates: FeeCandidate[]; households: FeeHousehold[]; rules: FeeRules; currency: string }> {
+  const [rawMembers, households, profile] = await Promise.all([
     client.membership.findMany({
       where: { tenantId },
       select: {
-        id: true, userId: true, status: true, householdId: true, feeCategoryId: true, feeAmountOverrideCents: true, createdAt: true,
+        id: true, userId: true, status: true, householdId: true, feeCategoryId: true, feeAmountOverrideCents: true, createdAt: true, joinedAt: true, leftAt: true,
         user: { select: { name: true, email: true, street: true, zip: true, city: true } },
         feeCategory: { select: { name: true, amountCents: true } },
-        feeInvoices: { where: { year, status: { not: "CANCELLED" } }, select: invoiceSelect },
+        feeInvoices: { where: { year, status: { not: "CANCELLED" }, ...(opts.ignoreInvoiceId ? { id: { not: opts.ignoreInvoiceId } } : {}) }, select: invoiceSelect },
       },
     }),
     client.household.findMany({ where: { tenantId }, select: { id: true, name: true, payerUserId: true } }),
+    client.billingProfile.findUnique({ where: { tenantId }, select: { currency: true, familyDiscountPercent: true, familyDiscountFrom: true, familyMaxCents: true, proRataJoin: true, proRataLeave: true } }),
   ]);
   const members = await withInvoiceMembers(client, tenantId, rawMembers);
   const candidates: FeeCandidate[] = members.map((m) => ({
@@ -136,9 +145,12 @@ export async function loadFeeCandidates(client: Client, tenantId: string, year: 
     amountCents: m.feeAmountOverrideCents ?? m.feeCategory?.amountCents ?? null,
     householdId: m.householdId,
     createdAt: m.createdAt,
+    joinedAt: m.joinedAt,
+    leftAt: m.leftAt,
     invoices: m.feeInvoices,
   }));
-  return { candidates, households };
+  const { currency = "CHF", ...rules } = profile ?? NO_FEE_RULES as FeeRules & { currency?: string };
+  return { candidates: applyFeeRules(candidates, rules, year, opts.include), households, rules, currency };
 }
 
 /**
@@ -146,8 +158,40 @@ export async function loadFeeCandidates(client: Client, tenantId: string, year: 
  * Läuft innerhalb der Transaktion mit gesperrtem Jahreslauf (createInvoicesLocked).
  */
 export async function feeInvoicesToCreate(tx: Prisma.TransactionClient, tenantId: string, year: number, combineHouseholds: boolean): Promise<FeeSnapshot[]> {
-  const [{ candidates, households }, locale] = await Promise.all([loadFeeCandidates(tx, tenantId, year), getTenantLocale(tenantId)]);
-  return planFeeInvoices(candidates, combineHouseholds ? households : [], combineHouseholds, locale);
+  const [{ candidates, households, currency }, locale] = await Promise.all([loadFeeCandidates(tx, tenantId, year), getTenantLocale(tenantId)]);
+  return planFeeInvoices(candidates, combineHouseholds ? households : [], combineHouseholds, locale, { currency });
+}
+
+/** Rechnung für eine einzelne Mitgliedschaft nach denselben Regeln wie im Jahreslauf (auch für Ausgetretene). */
+export async function singleFeeInvoice(client: Client, tenantId: string, membershipId: string, year: number): Promise<FeeSnapshot[]> {
+  const only = new Set([membershipId]);
+  const [{ candidates, currency }, locale] = await Promise.all([loadFeeCandidates(client, tenantId, year, { include: only }), getTenantLocale(tenantId)]);
+  return planFeeInvoices(candidates, [], false, locale, { only, include: only, currency });
+}
+
+/**
+ * Was diese Rechnung nach heutigem Stand wäre (Austritt, neue Kategorie, geänderte Regeln), ohne etwas zu ändern.
+ * null = lässt sich nicht berechnen: storniert, keine Beitragsrechnung oder alte Familienrechnung ohne festgehaltene Mitglieder.
+ */
+export async function feeInvoiceToday(client: Client, tenantId: string, inv: { id: string; status: string; year: number; runId: string | null; membershipId: string | null; categoryName: string; issuedAt: Date }): Promise<{ plan: FeeSnapshot[]; totalCents: number; /** Beitrag wegen Ein- oder Austritt gekürzt */ partial: boolean } | null> {
+  if (inv.status === "CANCELLED" || !inv.runId || !inv.membershipId) return null;
+  const household = HOUSEHOLD_INVOICE_RE.test(inv.categoryName);
+  const members = household ? (await recordedHouseholdMembers(client, tenantId, [inv])).get(inv.id) : [inv.membershipId];
+  if (!members?.length) return null;
+  const only = new Set(members);
+  const [{ candidates, households, currency }, locale] = await Promise.all([loadFeeCandidates(client, tenantId, inv.year, { ignoreInvoiceId: inv.id, include: only }), getTenantLocale(tenantId)]);
+  const plan = planFeeInvoices(candidates, households, household, locale, { only, include: only, currency });
+  return { plan, totalCents: plan.reduce((s, p) => s + p.amountCents, 0), partial: candidates.some((c) => only.has(c.membershipId) && c.months !== undefined) };
+}
+
+/** Ausgetreten im Lauf des Jahres und schon verrechnet: Rechnung und heutiger Betrag, falls sie neu berechnet werden kann. */
+export async function leaverInvoiceToday(tenantId: string, membershipId: string, year: number) {
+  const inv = await db.feeInvoice.findFirst({
+    where: { tenantId, year, status: "OPEN", paidCents: 0, runId: { not: null }, OR: [{ membershipId }, { members: { some: { membershipId } } }] },
+    select: { id: true, status: true, year: true, runId: true, membershipId: true, categoryName: true, issuedAt: true, amountCents: true, currency: true },
+  });
+  const now = inv ? await feeInvoiceToday(db, tenantId, inv) : null;
+  return inv && now && now.totalCents !== inv.amountCents ? { ...inv, todayCents: now.totalCents } : null;
 }
 
 /**

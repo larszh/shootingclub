@@ -117,6 +117,7 @@ Details im README.
 
 ### Welle I: Weniger Handarbeit bei Geld und Mitgliedern (in Arbeit)
 - **Rückerstattung beim Stornieren** (`src/modules/bookings/cancel.ts`): die Verwaltung wählt im Storno-Dialog, ob online bezahltes Geld gleich zurückgeht; für Mitglieder lässt es sich in den Einstellungen automatisch einschalten (Standard aus). Bleibt Geld beim Verein liegen, bekommt die Verwaltung eine Nachricht.
+- **Familienrabatt und anteilige Beiträge** (`src/modules/billing/fee-rules.ts`): Rabatt ab der x-ten Person, Höchstbetrag pro Haushalt, Kürzung nach Monaten bei Ein- und Austritt (alles Standard aus). Offene Rechnungen lassen sich nach einem Austritt neu berechnen; bei bezahlten steht, wie viel zurückgeht.
 
 ## Nächste Wellen
 
@@ -129,7 +130,6 @@ Details im README.
 - **Vereinsmeisterschaft**: Vergleich mit dem eigenen Schnitt (die Wertung selbst ist mit der Jahresmeisterschaft umgesetzt).
 - **Scheiben-Druck**: Vektor-PDF serverseitig (z.B. mit `pdf-lib`) statt Browser-Druck.
 - **Reservationen, nächste Schritte** (Serien, Bestätigung und Erinnerung sind mit Welle D umgesetzt): Gästebuchungen ohne Konto mit Bezahlung.
-- **Mitgliederbeiträge, nächste Schritte**: Familienrabatte, pro-rata-Beitrag bei Austritt.
 
 ### Technik
 - **Datenbank**: MySQL/MariaDB bleibt (CloudPanel). Bei Bedarf später PostgreSQL mit Row-Level-Security pro Tenant als zweite Verteidigungslinie; das Schema ist dafür vorbereitet.

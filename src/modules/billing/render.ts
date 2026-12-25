@@ -15,7 +15,7 @@ export type InvoiceDocumentData = InvoiceDocumentProps & { qrMessage: string };
 type Inv = {
   id: string; tenantId: string; reference: string | null;
   number: string; issuedAt: Date; dueAt: Date; status: string; currency: string; amountCents: number; paidCents: number; year: number;
-  memberName: string; memberEmail: string | null; memberAddress: string | null; categoryName: string; remindedAt: Date | null;
+  memberName: string; memberEmail: string | null; memberAddress: string | null; categoryName: string; detail?: string | null; remindedAt: Date | null;
   runId?: string | null; membershipId?: string | null;
   run?: { title: string; note: string | null } | null;
   membership?: { memberNumber: string | null } | null;
@@ -67,7 +67,7 @@ export async function buildFeeInvoiceDocument(inv: Inv, tenantId: string, tenant
     currency: inv.currency,
     payee: creditor,
     debtor: { name: inv.memberName, email: inv.memberEmail, street, zip, city, memberNumber: inv.membership?.memberNumber ?? null },
-    lines: [{ label: feeLabel, sublabel: isStandaloneFeeInvoice(inv) ? null : inv.categoryName, amountCents: inv.amountCents, ...(items.length ? { items } : {}) }],
+    lines: [{ label: feeLabel, sublabel: isStandaloneFeeInvoice(inv) ? null : [inv.categoryName, inv.detail].filter(Boolean).join(" · "), amountCents: inv.amountCents, ...(items.length ? { items } : {}) }],
     totalCents: inv.amountCents,
     paidCents: inv.status === "OPEN" ? inv.paidCents : 0,
     intro: opts?.reminder ? t("invoice.reminderIntro", { number: inv.number }) : null,

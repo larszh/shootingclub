@@ -622,17 +622,22 @@ model Invoice {
 // ---------------------------------------------------------------------------
 
 model BillingProfile {
-  id                String   @id @default(cuid())
-  tenantId          String   @unique
-  payeeName         String?
-  payeeStreet       String?
-  payeeZip          String?
-  payeeCity         String?
-  iban              String?
-  attachInvoicePdf  Boolean  @default(true) // Rechnung als PDF an Rechnungs- und Mahnmails anhängen
-  onlineFeeProvider String   @default("NONE") // NONE | STRIPE | WORLDLINE | SUMUP | PAYREXX – Online-Zahlung von Beiträgen
-  currency          String   @default("CHF")
-  updatedAt         DateTime @updatedAt
+  id                    String   @id @default(cuid())
+  tenantId              String   @unique
+  payeeName             String?
+  payeeStreet           String?
+  payeeZip              String?
+  payeeCity             String?
+  iban                  String?
+  attachInvoicePdf      Boolean  @default(true) // Rechnung als PDF an Rechnungs- und Mahnmails anhängen
+  onlineFeeProvider     String   @default("NONE") // NONE | STRIPE | WORLDLINE | SUMUP | PAYREXX – Online-Zahlung von Beiträgen
+  currency              String   @default("CHF")
+  familyDiscountPercent Int      @default(0) // Familienrabatt in % (0 = aus)
+  familyDiscountFrom    Int      @default(2) // gilt ab der so vielten Person im Haushalt
+  familyMaxCents        Int? // Höchstbetrag pro Haushalt und Jahr
+  proRataJoin           Boolean  @default(false) // Beitrag bei Eintritt im Jahr nach Monaten kürzen
+  proRataLeave          Boolean  @default(false) // Beitrag bei Austritt im Jahr nach Monaten kürzen
+  updatedAt             DateTime @updatedAt
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 }
@@ -688,6 +693,7 @@ model FeeInvoice {
   memberEmail   String?
   memberAddress String? // mehrzeilig, Snapshot
   categoryName  String
+  detail        String? // Zusatz auf der Rechnung, z.B. Familienrabatt oder Monate
   amountCents   Int
   currency      String    @default("CHF")
   paidCents     Int       @default(0) // Summe der Teilzahlungen (FeePayment)

@@ -82,7 +82,7 @@ export default async function RunDetailPage({ params, searchParams }: { params: 
       <RunInvoiceList
         key={filter}
         invoices={list.map((i) => ({
-          id: i.id, memberName: i.memberName, number: i.number, categoryName: i.categoryName, amountCents: i.amountCents, paidCents: i.paidCents, currency: i.currency, status: i.status,
+          id: i.id, memberName: i.memberName, number: i.number, categoryName: i.categoryName, detail: i.detail, amountCents: i.amountCents, paidCents: i.paidCents, currency: i.currency, status: i.status,
           remindedAt: i.remindedAt, paidAt: i.paidAt, reminders: reminderCount(i.paymentNote, i.remindedAt), overdue: overdue(i), note: visiblePaymentNote(i.paymentNote),
         }))}
       />

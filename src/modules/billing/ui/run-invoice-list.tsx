@@ -17,7 +17,7 @@ import { formatDate } from "@/lib/i18n/core";
 import { useLocale, useT } from "@/components/locale";
 
 export type RunInvoiceDto = {
-  id: string; memberName: string; number: string; categoryName: string; amountCents: number; paidCents: number; currency: string; status: string;
+  id: string; memberName: string; number: string; categoryName: string; detail: string | null; amountCents: number; paidCents: number; currency: string; status: string;
   remindedAt: Date | null; paidAt: Date | null; reminders: number; overdue: boolean; note: string | null;
 };
 
@@ -71,7 +71,7 @@ export function RunInvoiceList({ invoices }: { invoices: RunInvoiceDto[] }) {
               <div className="min-w-0 flex-1">
                 <Link href={`/billing/invoices/${i.id}/print`} target="_blank" className="block truncate font-medium hover:underline">{i.memberName}</Link>
                 <div className="text-xs text-ink-3">
-                  {i.number} · {i.categoryName}
+                  {i.number} · {i.categoryName}{i.detail ? ` · ${i.detail}` : ""}
                   {i.paidAt ? ` · ${t("adm1.inv.paidOn", { date: d(i.paidAt) })}` : ""}
                 </div>
                 {i.reminders > 0 || i.overdue ? (

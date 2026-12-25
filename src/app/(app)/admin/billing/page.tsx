@@ -4,6 +4,7 @@ import { ChevronRight, Download, Landmark, Printer } from "lucide-react";
 import { requireBillingAdmin } from "@/modules/billing/guard";
 import { Badge, Card, PageHeader, SectionTitle } from "@/components/ui";
 import { AdminBillingTabs } from "@/modules/billing/ui/admin-tabs";
+import { formatMoneyLocale } from "@/lib/i18n/core";
 import { currentYear, feeRunPreview, feeStats, listRuns } from "@/modules/billing/queries";
 import { getBillingProfile } from "@/modules/billing/profile";
 import { RunForm } from "@/modules/billing/ui/run-form";
@@ -28,6 +29,10 @@ export default async function AdminBillingPage({ searchParams }: { searchParams:
   const run = runs.find((r) => r.year === year);
   // Gleiche Planung wie der Lauf selbst: ohne Ausgetretene und ohne Mitglieder in einer Haushaltsrechnung
   const eligible = preview.members;
+  const rulesNote = [
+    preview.discountCents ? t("club.fee.preview.discount", { amount: formatMoneyLocale(preview.discountCents, ui, preview.currency) }) : null,
+    preview.partial ? t(preview.partial === 1 ? "club.fee.preview.partial.one" : "club.fee.preview.partial.other", { n: preview.partial }) : null,
+  ].filter(Boolean).join(" · ") || null;
   const last = runs[0];
   const years = [...new Set([currentYear() + 1, currentYear(), currentYear() - 1, ...runs.map((r) => r.year)])].sort((a, b) => b - a);
 
@@ -70,7 +75,7 @@ export default async function AdminBillingPage({ searchParams }: { searchParams:
         </Link>
       ) : null}
       {eligible > 0 || !run ? (
-        <div className="mt-2.5"><RunForm year={year} defaults={{ title: run?.title ?? defaultTitle, invoicePrefix: run?.invoicePrefix ?? last?.invoicePrefix ?? "MB-", dueDays: run?.dueDays ?? last?.dueDays ?? 30, note: run?.note ?? last?.note ?? null }} eligible={eligible} invoices={{ combined: preview.invoicesCombined, separate: preview.invoicesSeparate }} alreadyInvoiced={preview.alreadyInvoiced} /></div>
+        <div className="mt-2.5"><RunForm year={year} defaults={{ title: run?.title ?? defaultTitle, invoicePrefix: run?.invoicePrefix ?? last?.invoicePrefix ?? "MB-", dueDays: run?.dueDays ?? last?.dueDays ?? 30, note: run?.note ?? last?.note ?? null }} eligible={eligible} invoices={{ combined: preview.invoicesCombined, separate: preview.invoicesSeparate }} alreadyInvoiced={preview.alreadyInvoiced} rulesNote={rulesNote} /></div>
       ) : (
         <p className="mt-2 text-xs text-ink-3">{t("adm1.bill.allInvoiced", { year })}</p>
       )}
