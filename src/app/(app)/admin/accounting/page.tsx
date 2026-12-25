@@ -5,6 +5,8 @@ import { todayZurich } from "@/lib/time";
 import { formatMoney } from "@/lib/money";
 import { formatDate, getRequestLocale, getT, type TFunction } from "@/lib/i18n";
 import { Alert, Button, buttonClasses, Card, EmptyState, Field, Input, LinkTabs, PageHeader, SectionTitle, Select, StatCard } from "@/components/ui";
+import { ShowMore } from "@/components/show-more";
+import { showLimit, showMoreHref } from "@/lib/show-more";
 import { getAccountingJournal } from "@/modules/accounting/queries";
 import type { AccountSummary } from "@/modules/accounting/journal";
 import { includeKioskCashParam, resolvePeriod, type Period, type PeriodKind, type PeriodParams } from "@/modules/accounting/period";
@@ -15,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: getT(await getRequestLocale())("adm1.home.accounting") };
 }
 
-const PREVIEW_LIMIT = 200;
+const STEP = 50;
 
 /** Deutsche Kontobezeichnung (aus der Saldoliste) → Feldschlüssel für die Übersetzung. */
 const ACCOUNT_KEY_BY_LABEL = new Map(ACCOUNT_FIELDS.map((f) => [f.label, f.key]));
@@ -51,7 +53,7 @@ function balanceText(t: TFunction, s: AccountSummary) {
     : { text: formatMoney(-s.balanceCents, s.currency), side: t("adm1.acc.creditBalance") };
 }
 
-export default async function AccountingPage({ searchParams }: { searchParams: Promise<PeriodParams> }) {
+export default async function AccountingPage({ searchParams }: { searchParams: Promise<PeriodParams & { show?: string }> }) {
   const ctx = await requirePermission("accounting.export");
   const sp = await searchParams;
   const locale = await getRequestLocale();
@@ -64,7 +66,8 @@ export default async function AccountingPage({ searchParams }: { searchParams: P
   const currentYear = Number(today.slice(0, 4));
   const years = Array.from({ length: 7 }, (_, i) => currentYear + 1 - i);
   const exportQuery = (format: string) => `/api/export/accounting?${new URLSearchParams({ format, from: period.from, to: period.to, ...(includeKioskCash ? {} : { kioskCash: "0" }) }).toString()}`;
-  const preview = entries.slice(0, PREVIEW_LIMIT);
+  const show = showLimit(sp.show, STEP);
+  const preview = entries.slice(0, show);
   const invalidCustom = period.kind === "custom" && (sp.from || sp.to) && (period.from !== sp.from || period.to !== sp.to);
   const periodEnded = period.to < today;
   const label = periodLabel(t, period, locale);
@@ -211,8 +214,11 @@ export default async function AccountingPage({ searchParams }: { searchParams: P
               </div>
             ))}
           </Card>
-          {entries.length > PREVIEW_LIMIT ? (
-            <p className="mt-2 text-xs text-ink-3">{t("adm1.acc.previewLimit", { limit: PREVIEW_LIMIT, n: entries.length })}</p>
+          {entries.length > show ? (
+            <>
+              <p className="mt-2 text-xs text-ink-3">{t("adm1.acc.previewLimit", { limit: show, n: entries.length })}</p>
+              <ShowMore href={showMoreHref("/admin/accounting", { period: sp.period, year: sp.year, q: sp.q, m: sp.m, from: sp.from, to: sp.to, kioskCash: sp.kioskCash }, show + STEP)} remaining={entries.length - show} locale={locale} />
+            </>
           ) : null}
         </>
       )}

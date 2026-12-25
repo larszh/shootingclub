@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Phone, Search, Users, X } from "lucide-react";
 import { Avatar } from "@/components/avatar";
-import { Badge, Card, EmptyState, Input } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, Input } from "@/components/ui";
 import { TENANT_ROLES } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { getT, type Locale, type TFunction } from "@/lib/i18n/core";
@@ -28,6 +28,8 @@ export type DirectoryMember = {
   isSelf: boolean;
 };
 
+const STEP = 50;
+
 function normalize(s: string) {
   return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
@@ -35,7 +37,9 @@ function normalize(s: string) {
 export function MemberDirectory({ members, locale = "de" }: { members: DirectoryMember[]; locale?: Locale }) {
   const t = useMemo(() => getT(locale), [locale]);
   const [query, setQuery] = useState("");
-  const [role, setRole] = useState<string | null>(null);
+  const [role, setRoleState] = useState<string | null>(null);
+  const [show, setShow] = useState(STEP);
+  const setRole = (r: string | null) => { setRoleState(r); setShow(STEP); };
 
   const counts = useMemo(() => {
     const c = new Map<string, number>();
@@ -52,7 +56,7 @@ export function MemberDirectory({ members, locale = "de" }: { members: Directory
     <div>
       <div className="relative">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" />
-        <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("shell.members.searchPlaceholder")} className="pl-10 pr-11" aria-label={t("shell.members.searchLabel")} />
+        <Input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setShow(STEP); }} placeholder={t("shell.members.searchPlaceholder")} className="pl-10 pr-11" aria-label={t("shell.members.searchLabel")} />
         {query ? (
           <button type="button" onClick={() => setQuery("")} className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-ink-3 hover:text-ink" aria-label={t("shell.help.clearSearch")}><X className="h-4 w-4" /></button>
         ) : null}
@@ -70,7 +74,7 @@ export function MemberDirectory({ members, locale = "de" }: { members: Directory
           <EmptyState icon={<Users className="h-5 w-5" />} title={t("shell.members.noneFound")} text={t("shell.members.noneFoundText")} />
         ) : (
           <Card className="divide-y divide-line overflow-hidden">
-            {filtered.map((m) => (
+            {filtered.slice(0, show).map((m) => (
               <div key={m.id} className="flex items-center gap-3 px-4 py-3">
                 <Avatar name={m.name} src={m.avatarUrl} size={44} />
                 <div className="min-w-0 flex-1">
@@ -91,6 +95,11 @@ export function MemberDirectory({ members, locale = "de" }: { members: Directory
             ))}
           </Card>
         )}
+        {filtered.length > show ? (
+          <div className="mt-3 flex justify-center">
+            <Button type="button" variant="secondary" onClick={() => setShow((n) => n + STEP)}>{t("club.hub.showMoreOf", { n: filtered.length - show })}</Button>
+          </div>
+        ) : null}
       </div>
     </div>
   );

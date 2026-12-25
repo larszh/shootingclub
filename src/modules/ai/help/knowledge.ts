@@ -53,7 +53,8 @@ export type HelpRoute = {
 /** Seiten der App, auf die der Assistent verlinken darf (nur wenn die Person sie öffnen kann). */
 export const HELP_ROUTES: HelpRoute[] = [
   { href: "/", labelKey: "shell.nav.start", about: "Start page with what is coming up." },
-  { href: "/me", labelKey: "shell.nav.more", about: "More: profile, language, appearance, notifications, switch or join another club, sign out, links to admin areas." },
+  { href: "/me", labelKey: "shell.nav.more", about: "More: notifications, switch or join another club, sign out, links to admin areas." },
+  { href: "/me/profile", labelKey: "club.hub.profile", about: "Own profile: photo, name, phone, address, light or dark appearance, memberships." },
   { href: "/me/notifications", about: "Notification settings (push, e-mail)." },
   { href: "/me/security", about: "Password, two-factor authentication, sessions." },
   { href: "/me/privacy", about: "Privacy: data export, delete account." },
@@ -83,7 +84,10 @@ export const HELP_ROUTES: HelpRoute[] = [
   { href: "/weapons", labelKey: "shell.nav.weapons", modules: ["weapons"], permission: "weapons.loan", tenant: true, about: "Club weapons, loans, maintenance." },
   { href: "/kiosk", labelKey: "shell.nav.kiosk", modules: ["kiosk"], tenant: true, about: "Clubhouse: own consumptions." },
   { href: "/members", modules: [], permission: "members.view", tenant: true, about: "Member directory with contact details." },
-  { href: "/admin", labelKey: "shell.admin.settings", permission: "tenant.manage", tenant: true, about: "Club settings: modules, logo, colours, join code." },
+  { href: "/admin", labelKey: "shell.admin.settings", permission: "tenant.manage", tenant: true, about: "Club settings menu: join code and links to all admin pages." },
+  { href: "/admin/modules", labelKey: "adm1.home.modules", permission: "tenant.manage", tenant: true, about: "Turn modules (features) of the club on and off." },
+  { href: "/admin/branding", labelKey: "adm1.home.branding", permission: "tenant.manage", tenant: true, about: "Club logo and colours." },
+  { href: "/admin/club", labelKey: "adm1.home.masterData", permission: "tenant.manage", tenant: true, about: "Club details: name, town, default language, website, reply address." },
   { href: "/admin/members", labelKey: "shell.admin.members", permission: "members.view", tenant: true, about: "Manage members, roles, invitations." },
   { href: "/admin/members/requests", labelKey: "shell.admin.requests", permission: "members.approve", tenant: true, about: "Approve membership requests." },
   { href: "/admin/members/import", labelKey: "shell.admin.import", permission: "members.manage", tenant: true, about: "Import members from a spreadsheet." },

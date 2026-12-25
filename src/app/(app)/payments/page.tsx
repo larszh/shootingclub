@@ -125,7 +125,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
 
       {!ctx.user.street ? (
         <p className="mt-6 text-xs text-ink-3">
-          {t("money.tip.addressBefore")}<Link href="/me" className="underline">{t("money.tip.addressLink")}</Link>{t("money.tip.addressAfterPlural")}
+          {t("money.tip.addressBefore")}<Link href="/me/profile" className="underline">{t("money.tip.addressLink")}</Link>{t("money.tip.addressAfterPlural")}
         </p>
       ) : null}
     </div>

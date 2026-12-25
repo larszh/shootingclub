@@ -3,6 +3,8 @@ import Link from "next/link";
 import { BarChart3, CalendarDays, CalendarPlus, ChevronRight, Plus, Settings } from "lucide-react";
 import { requireModule } from "@/lib/tenant";
 import { cn } from "@/lib/utils";
+import { ShowMore } from "@/components/show-more";
+import { showLimit, showMoreHref } from "@/lib/show-more";
 import { Alert, EmptyState, LinkButton, PageHeader, SectionTitle } from "@/components/ui";
 import { eventDescriptions, getBaseUrl, getCalendarTokens, listCurrentAnnouncements, listEvents, tenantFeedPath, userFeedPath, type EventListItem } from "@/modules/events/queries";
 import { EVENT_KINDS, isEventKind, monthKey } from "@/modules/events/types";
@@ -21,7 +23,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: getT(await getRequestLocale())("money.events.title") };
 }
 
-type SearchParams = Promise<{ tab?: string; kind?: string; denied?: string }>;
+type SearchParams = Promise<{ tab?: string; kind?: string; denied?: string; show?: string }>;
+
+const STEP = 30;
 
 function groupByMonth(events: EventListItem[], locale: Locale) {
   const groups: Array<{ key: string; label: string; items: EventListItem[] }> = [];
@@ -47,14 +51,16 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
   const locale = await getRequestLocale();
   const t = getT(locale);
 
-  const [rawEvents, announcements, tokens, base, sourceLocale, openPolls] = await Promise.all([
-    listEvents(ctx, { tab, kind }),
+  const show = showLimit(sp.show, STEP, 500);
+  const [allEvents, announcements, tokens, base, sourceLocale, openPolls] = await Promise.all([
+    listEvents(ctx, { tab, kind, limit: tab === "past" ? show + 1 : 500 }),
     tab === "upcoming" ? listCurrentAnnouncements(ctx.tenant.id, 10) : Promise.resolve([]),
     getCalendarTokens(ctx),
     getBaseUrl(),
     getTenantLocale(ctx.tenant.id),
     openPollsToAnswer(ctx, 20),
   ]);
+  const rawEvents = allEvents.slice(0, show);
   // Titel und Mitteilungen in der Sprache des Mitglieds, wenn aktuell übersetzt (sonst Original).
   // Titel nur übersetzt, wenn der ganze Anlass (auch die Beschreibung) aktuell übersetzt ist – wie in der Einzelansicht.
   const descriptions = locale === sourceLocale ? new Map<string, string | null>() : await eventDescriptions(ctx.tenant.id, rawEvents.map((e) => e.id));
@@ -74,7 +80,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
     const s = q.toString();
     return s ? `/events?${s}` : "/events";
   };
-  const openCount = events.filter((e) => e.rsvpOpen && !e.myStatus).length;
+  const openCount = allEvents.filter((e) => e.rsvpOpen && !e.myStatus).length;
 
   return (
     <div>
@@ -161,6 +167,8 @@ export default async function EventsPage({ searchParams }: { searchParams: Searc
           action={tab === "upcoming" && canManage ? <LinkButton href="/admin/events/new" size="sm"><Plus className="h-4 w-4" /> {t("money.events.create")}</LinkButton> : null}
         />
       )}
+
+      {allEvents.length > show ? <ShowMore href={showMoreHref("/events", { tab: tab === "past" ? "past" : null, kind }, show + STEP)} remaining={tab === "past" ? undefined : allEvents.length - show} locale={locale} /> : null}
 
       <details className="group mt-8">
         <summary className="press flex cursor-pointer list-none items-center gap-2 rounded-control px-1 py-2 text-sm font-medium text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">

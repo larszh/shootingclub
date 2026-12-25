@@ -797,28 +797,28 @@ export const MEMBER_FAQ: FaqSource[] = [
       q: "Wie ändere ich Profilbild, Darstellung oder Passwort?",
       keywords: "Profilbild Foto Avatar dunkel hell Darstellung Dark Mode Passwort Adresse Profil",
       a: [
-        { p: "Unter [Mehr](/me) findest du dein Profil: Foto hochladen, Name, Telefon und Adresse (für QR-Rechnungen) und Darstellung (System, Hell, Dunkel). Passwort, Zwei-Faktor-Anmeldung und angemeldete Geräte findest du unter [Sicherheit](/me/security)." },
+        { p: "Unter [Mehr → Profil und Darstellung](/me/profile) änderst du Foto, Name, Telefon, Adresse (für QR-Rechnungen) und Darstellung (System, Hell, Dunkel). Passwort, Zwei-Faktor-Anmeldung und angemeldete Geräte findest du unter [Sicherheit](/me/security)." },
       ],
     },
     fr: {
       q: "Comment changer la photo de profil, l’affichage ou le mot de passe ?",
       keywords: "photo de profil photo avatar sombre clair affichage mode sombre mot de passe adresse profil",
       a: [
-        { p: "Sous [Plus](/me), tu trouves ton profil : télécharger une photo, nom, téléphone et adresse (pour les QR-factures) et affichage (système, clair, sombre). Le mot de passe, la double authentification et les appareils connectés se trouvent sous [Sécurité](/me/security)." },
+        { p: "Sous [Plus → Profil et affichage](/me/profile), tu modifies ta photo, ton nom, ton téléphone, ton adresse (pour les QR-factures) et l’affichage (système, clair, sombre). Le mot de passe, la double authentification et les appareils connectés se trouvent sous [Sécurité](/me/security)." },
       ],
     },
     it: {
       q: "Come cambio foto del profilo, aspetto o password?",
       keywords: "foto del profilo foto avatar scuro chiaro aspetto modalità scura password indirizzo profilo",
       a: [
-        { p: "In [Altro](/me) trovi il tuo profilo: caricare una foto, nome, telefono e indirizzo (per le QR-fatture) e aspetto (sistema, chiaro, scuro). Password, autenticazione a due fattori e dispositivi connessi li trovi in [Sicurezza](/me/security)." },
+        { p: "In [Altro → Profilo e aspetto](/me/profile) cambi foto, nome, telefono, indirizzo (per le QR-fatture) e aspetto (sistema, chiaro, scuro). Password, autenticazione a due fattori e dispositivi connessi li trovi in [Sicurezza](/me/security)." },
       ],
     },
     en: {
       q: "How do I change my profile picture, appearance or password?",
       keywords: "profile picture photo avatar dark light appearance dark mode password address profile",
       a: [
-        { p: "Under [More](/me) you will find your profile: upload a photo, name, phone and address (for QR bills) and appearance (System, Light, Dark). You will find your password, two-factor sign-in and signed-in devices under [Security](/me/security)." },
+        { p: "Under [More → Profile and appearance](/me/profile) you change your photo, name, phone, address (for QR bills) and appearance (System, Light, Dark). You will find your password, two-factor sign-in and signed-in devices under [Security](/me/security)." },
       ],
     },
   },

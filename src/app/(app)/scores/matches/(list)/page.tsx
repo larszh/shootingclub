@@ -17,6 +17,12 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: getT(await getRequestLocale())("shooting.common.matches") };
 }
 
+import { ShowMore } from "@/components/show-more";
+import { showLimit, showMoreHref } from "@/lib/show-more";
+
+const STEP = 50;
+const MAX = 1000;
+
 type SP = { q?: string; programId?: string; status?: string; period?: string };
 
 function pick(v: string | string[] | undefined) {
@@ -45,11 +51,14 @@ export default async function MatchesPage({ searchParams }: { searchParams: Prom
     period: MATCH_PERIODS.some((p) => p.key && p.key === pick(raw.period)) ? pick(raw.period) : undefined,
   };
   const { range, exportQs } = rangeFor(values.period);
-  const [matches, programs, trashed] = await Promise.all([
-    listMatches(ctx, { limit: 100, programId: values.programId, status: values.status, q: values.q, ...range, locale }),
+  const show = showLimit(raw.show, STEP, MAX);
+  const [found, programs, trashed] = await Promise.all([
+    listMatches(ctx, { limit: show + 1, programId: values.programId, status: values.status, q: values.q, ...range, locale }),
     listPrograms(ctx, { includeArchived: true, includeHidden: true, locale }),
     countTrash(ctx),
   ]);
+  const matches = found.slice(0, show);
+  const hasMore = found.length > show;
   const viewAll = ctx.can("match.viewAll");
   const filtered = Boolean(values.q || values.programId || values.status || values.period);
 
@@ -63,11 +72,12 @@ export default async function MatchesPage({ searchParams }: { searchParams: Prom
       {matches.length ? (
         <>
           <p className="mb-2 text-xs text-ink-3" aria-live="polite">
-            {matches.length === 100 ? t("shooting.matches.latest100") : tCount(t, "shooting.board.attempts", matches.length)}
+            {hasMore ? t("shooting.matches.latest", { n: matches.length }) : tCount(t, "shooting.board.attempts", matches.length)}
           </p>
           <div className="stagger space-y-2.5">
             {matches.map((m) => <MatchRow key={m.id} m={m} againFor={ctx.can("match.create") ? ctx.user.id : undefined} locale={locale} />)}
           </div>
+          {hasMore && show < MAX ? <ShowMore href={showMoreHref("/scores/matches", values, show + STEP)} locale={locale} /> : null}
         </>
       ) : filtered ? (
         <EmptyState icon={<SearchX className="h-5 w-5" />} title={t("shooting.matches.nothing")} text={t("shooting.matches.nothingText")}

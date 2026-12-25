@@ -125,6 +125,13 @@ Details im README.
 - **Stand reservieren ohne Konto** (`src/modules/bookings/public-*.ts`, `/r/<token>`, umgesetzt): öffentlicher Link mit QR-Code und Aushang, Freigabe wählbar, online oder vor Ort bezahlen, eigene Preisregeln für Personen ohne Konto. Nach einer Freigabe bleiben 24 Stunden zum Bezahlen, auch für Mitglieder.
 - **Duell um Platz 3 im Cup** (`src/modules/contests/bracket.ts`, `Contest.thirdPlace`): einschaltbar, zweites Duell im Zeitraum des Finals; dazu die Plätze 1 bis 3 über dem Cup-Verlauf.
 
+### Welle K: Einfacher und schneller (umgesetzt)
+- **Texte getrennt vom JavaScript** (`src/lib/i18n/dictionaries.tsx`, `/i18n/<sprache>-<hash>.json`): der Browser lädt nur die eigene Sprache und behält sie, auch offline. JavaScript pro Seite rund 685 KB vorher, 183 bis 236 KB nachher.
+- **Einstellungen aufgeräumt**: `/admin` ist nur noch ein gruppiertes Menü. Module (`/admin/modules`), Logo und Farben (`/admin/branding`) und Stammdaten (`/admin/club`) haben eigene Seiten, der Startassistent verlinkt direkt dorthin.
+- **«Mehr» aufgeräumt**: Profil, Foto und Darstellung liegen unter `/me/profile`. Wer die Einstellungen öffnen darf, sieht in «Mehr» und in der Seitenleiste nur noch Einstellungen, Mitglieder und Beitrittsanfragen.
+- **Startseite für Neue**: eine Startkarte statt mehrerer leerer Abschnitte. Ohne Favoriten stehen die zuletzt geschossenen Programme zum Schnellstart bereit.
+- **Lange Listen** (`src/components/show-more.tsx`): Anlässe, Durchgänge, Ranglisten, offene Posten, Buchungsjournal, Rechnungsläufe und Mitgliederverzeichnis zeigen zuerst 30 bis 50 Einträge. Rechnungsläufe lassen sich durchsuchen.
+
 ## Nächste Wellen
 
 - **Live-Import aus elektronischen Trefferanzeigen**: Resultate während des Schiessens übernehmen (Meyton/SIUS, später Polytronic). Braucht Zugang zu den Herstellerschnittstellen und eine Anlage mit echter Hardware zum Testen; der Datei-Import deckt den Ablauf nach dem Schiessen ab.

@@ -170,3 +170,11 @@ export function getModule(key: string) {
 export function isModuleKey(key: string): key is ModuleKey {
   return MODULE_KEYS.includes(key as ModuleKey);
 }
+
+/** Gruppen auf der Seite «Module». Jedes Modul steht in genau einer (getestet). */
+export const MODULE_GROUPS: ReadonlyArray<{ key: "shooting" | "club" | "range" | "money"; modules: readonly ModuleKey[] }> = [
+  { key: "shooting", modules: ["scores", "targets", "federal", "championship", "courses"] },
+  { key: "club", modules: ["events", "chat", "files", "shifts", "ai"] },
+  { key: "range", modules: ["bookings", "range", "weapons"] },
+  { key: "money", modules: ["billing", "ammo", "kiosk"] },
+];

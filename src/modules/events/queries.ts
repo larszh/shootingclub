@@ -231,7 +231,7 @@ export async function getEventForEdit(tenantId: string, id: string) {
 
 /** Kompakte Liste für die Verwaltung. */
 export async function listEventsForAdmin(ctx: TenantCtx) {
-  const [upcoming, past] = await Promise.all([listEvents(ctx, { tab: "upcoming", limit: 100 }), listEvents(ctx, { tab: "past", limit: 20 })]);
+  const [upcoming, past] = await Promise.all([listEvents(ctx, { tab: "upcoming", limit: 500 }), listEvents(ctx, { tab: "past", limit: 20 })]);
   return { upcoming, past };
 }
 

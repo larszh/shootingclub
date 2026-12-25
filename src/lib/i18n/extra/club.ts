@@ -13,13 +13,14 @@ import guestBookings from "./club/guest-bookings";
 import guests from "./club/guests";
 import polls from "./club/polls";
 import contests from "./club/contests";
+import hub from "./club/hub";
 import setup from "./club/setup";
 import waitlist from "./club/waitlist";
 import trash from "./club/trash";
 import refunds from "./club/refunds";
 import partPayments from "./club/part-payments";
 
-const ROWS: Rows = { ...guests, ...polls, ...contests, ...setup, ...waitlist, ...trash, ...refunds, ...partPayments, ...cancel, ...feeRules, ...passkeys, ...guestPayments, ...guestBookings };
+const ROWS: Rows = { ...guests, ...polls, ...contests, ...setup, ...hub, ...waitlist, ...trash, ...refunds, ...partPayments, ...cancel, ...feeRules, ...passkeys, ...guestPayments, ...guestBookings };
 const pick = (i: 0 | 1 | 2 | 3, map: (s: string) => string = (s) => s) => Object.fromEntries(Object.entries(ROWS).map(([k, row]) => [k, map(row[i])]));
 
 /** Französisch: Vor ? ! ; : gehört ein Leerzeichen, auch wenn es im Tupel fehlt; frSpacing() macht es schmal. */
