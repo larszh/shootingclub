@@ -1943,13 +1943,13 @@ export const ADMIN_FAQ: FaqSource[] = [
     audience: "admin",
     de: {
       q: "Wie organisiere ich einen Gruppenwettkampf oder Cup?",
-      keywords: "Gruppenwettkampf Cup auslosen Setzliste Freilos Runden Daten Gleichstand Stechen Sieger von Hand",
+      keywords: "Gruppenwettkampf Cup auslosen Setzliste Freilos Platz 3 dritter Platz Runden Daten Gleichstand Stechen Sieger von Hand",
       a: [
         { p: "Das Modul Jahresmeisterschaft muss eingeschaltet sein. Dann unter [Gruppen und Cup](/championship/contests/new) Art, Programm und Zeitraum festlegen." },
         {
           ol: [
             "Gruppen: Mitglieder zuteilen und speichern. Auf Wunsch zählen nur die besten Resultate pro Gruppe.",
-            "Cup: Teilnehmende wählen, bei Bedarf Gäste, dann auslosen, rein zufällig oder nach Stärke gesetzt. Bei ungerader Zahl gibt es Freilose in der ersten Runde.",
+            "Cup: Teilnehmende wählen, bei Bedarf Gäste, dann auslosen, rein zufällig oder nach Stärke gesetzt. Bei ungerader Zahl gibt es Freilose in der ersten Runde. Auf Wunsch schiessen die Verlierer der Halbfinals um Platz 3.",
             "Veröffentlichen. Erst dann sehen es die Mitglieder.",
           ],
         },
@@ -1964,7 +1964,7 @@ export const ADMIN_FAQ: FaqSource[] = [
         {
           ol: [
             "Groupes : répartis les membres et enregistre. Si tu veux, seuls les meilleurs résultats par groupe comptent.",
-            "Coupe : choisis les participants, des invités si nécessaire, puis tire au sort, au hasard ou selon le niveau. Si le nombre ne tombe pas juste, il y a des exempts au premier tour.",
+            "Coupe : choisis les participants, des invités si nécessaire, puis tire au sort, au hasard ou selon le niveau. Si le nombre ne tombe pas juste, il y a des exempts au premier tour. Si tu veux, les perdants des demi-finales tirent pour la 3e place.",
             "Publie. Les membres ne le voient qu’à ce moment-là.",
           ],
         },
@@ -1979,7 +1979,7 @@ export const ADMIN_FAQ: FaqSource[] = [
         {
           ol: [
             "Gruppi: assegna i soci e salva. Se vuoi, contano solo i migliori risultati per gruppo.",
-            "Coppa: scegli i partecipanti, se serve anche ospiti, poi sorteggia, a caso o per livello. Se il numero non torna, ci sono dei bye al primo turno.",
+            "Coppa: scegli i partecipanti, se serve anche ospiti, poi sorteggia, a caso o per livello. Se il numero non torna, ci sono dei bye al primo turno. Se vuoi, chi perde in semifinale tira per il 3º posto.",
             "Pubblica. Solo allora i soci la vedono.",
           ],
         },
@@ -1994,7 +1994,7 @@ export const ADMIN_FAQ: FaqSource[] = [
         {
           ol: [
             "Teams: assign members and save. If you like, only the best results per team count.",
-            "Cup: choose the participants, guests if needed, then draw, purely at random or seeded by strength. If the number doesn’t work out evenly, there are byes in the first round.",
+            "Cup: choose the participants, guests if needed, then draw, purely at random or seeded by strength. If the number doesn’t work out evenly, there are byes in the first round. If you like, the losers of the semi-finals shoot for third place.",
             "Publish. Only then can members see it.",
           ],
         },

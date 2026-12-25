@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bracketSize, champion, firstRound, nextDuel, resolveBracket, roundCount, seedOrder, splitRounds, type StoredDuel } from "./bracket";
+import { bracketSize, champion, podium, firstRound, nextDuel, resolveBracket, roundCount, seedOrder, splitRounds, type StoredDuel } from "./bracket";
 import { pickScore, type ContestScore } from "./scores";
 import { rankTeams } from "./team-ranking";
 
@@ -92,6 +92,43 @@ describe("Cup: Verlauf", () => {
     expect(r[0]![0]).toMatchObject({ state: "bye", winner: "A" });
     expect(nextDuel(r, "w")).toMatchObject({ round: 2, state: "waiting" });
     expect(roundCount(3)).toBe(2);
+  });
+  describe("Duell um Platz 3", () => {
+    const third = (duels: StoredDuel[], scores: Record<string, number>, today: string, n = 4) =>
+      resolveBracket({ entryCount: n, duels, windows, today, pick: "BEST", thirdPlace: true, score: (id, round) => scores[`${id}:${round}`] ?? null });
+    const semis = { "w:1": 90, "z:1": 80, "x:1": 85, "y:1": 70 };
+    it("die Verlierer der Halbfinals schiessen in der letzten Runde", () => {
+      const r = third(stored(ids), { ...semis, "w:2": 88, "x:2": 91, "z:2": 60, "y:2": 75 }, "2027-01-21");
+      expect(r[1]!.map((d) => [d.a?.entryId, d.b?.entryId])).toEqual([["w", "x"], ["z", "y"]]);
+      expect(podium(r)).toEqual({ first: "x", second: "w", third: "y" });
+    });
+    it("ohne Einstellung bleibt es beim Final", () => {
+      const r = run(stored(ids), semis, "2027-01-11");
+      expect(r[1]).toHaveLength(1);
+      expect(podium(r)).toEqual({ first: null, second: null, third: null });
+    });
+    it("nächstes Duell der Verlierer, auch wenn der Gegner noch fehlt", () => {
+      expect(nextDuel(third(stored(ids), semis, "2027-01-11"), "z")).toMatchObject({ round: 2, position: 1, state: "open" });
+      const d = stored(ids);
+      d[0] = { ...d[0]!, winner: "A" };
+      expect(nextDuel(third(d, {}, "2027-01-02"), "z")).toMatchObject({ position: 1, state: "waiting" });
+    });
+    it("Entscheid von Hand gilt, Gleichstand bleibt offen", () => {
+      const hand: StoredDuel = { round: 2, position: 1, aEntryId: "z", bEntryId: "y", aScore: null, bScore: null, winner: "A" };
+      expect(podium(third([...stored(ids), hand], semis, "2027-01-11")).third).toBe("z");
+      expect(third(stored(ids), { ...semis, "z:2": 5, "y:2": 5 }, "2027-01-21")[1]![1]).toMatchObject({ state: "tie", winner: null });
+    });
+    it("zu dritt steht Platz 3 nach dem einzigen Halbfinal fest", () => {
+      const s3 = stored(["w", "x", "y"]);
+      expect(third(s3, {}, "2027-01-02", 3)[1]![1]).toMatchObject({ state: "waiting", a: null });
+      const r = third(s3, { "x:1": 5, "y:1": 9 }, "2027-01-11", 3);
+      expect(podium(r)).toEqual({ first: null, second: null, third: "x" });
+      expect(nextDuel(r, "x")).toBeNull();
+    });
+    it("zu zweit gibt es keinen dritten Platz", () => {
+      expect(resolveBracket({ entryCount: 2, duels: stored(["w", "x"]), windows, today: "2027-01-02", pick: "BEST", thirdPlace: true, score: () => null })).toHaveLength(1);
+      expect(resolveBracket({ entryCount: 2, duels: stored(["w", "x"]), windows, today: "2027-01-02", pick: "BEST", thirdPlace: true, score: () => null })[0]).toHaveLength(1);
+    });
   });
   it("von Hand eingetragene Resultate entscheiden sofort, wenn beide da sind", () => {
     const d = stored(ids);

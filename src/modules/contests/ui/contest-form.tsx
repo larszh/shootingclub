@@ -9,7 +9,7 @@ import { saveContestAction } from "../actions";
 import type { ContestKind } from "../types";
 
 export type ContestFormInitial = {
-  id: string | null; name: string; kind: ContestKind; programId: string; startsOn: string; endsOn: string; pick: string; officialOnly: boolean; countBest: number | null; rulesText: string;
+  id: string | null; name: string; kind: ContestKind; programId: string; startsOn: string; endsOn: string; pick: string; officialOnly: boolean; countBest: number | null; thirdPlace: boolean; rulesText: string;
   /** Cup ist ausgelost: Daten werden pro Runde geändert */
   datesLocked: boolean;
 };
@@ -57,7 +57,7 @@ export function ContestForm({ initial, programs }: { initial: ContestFormInitial
         </Field>
         {kind === "TEAM" ? (
           <Field label={t("club.contest.f.countBest")} hint={t("club.contest.f.countBestHint")} error={err.countBest}><Input name="countBest" type="number" inputMode="numeric" min={1} max={20} defaultValue={initial.countBest ?? ""} /></Field>
-        ) : null}
+        ) : <Switch name="thirdPlace" defaultChecked={initial.thirdPlace} label={t("club.contest.f.third")} description={t("club.contest.f.thirdHint")} />}
         <Switch name="officialOnly" defaultChecked={initial.officialOnly} label={t("club.contest.f.official")} description={t("club.contest.f.officialHint")} />
         <Field label={t("club.contest.f.rules")} error={err.rulesText}><Textarea name="rulesText" defaultValue={initial.rulesText} maxLength={5000} className="min-h-24" /></Field>
       </Card>

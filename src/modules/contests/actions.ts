@@ -42,7 +42,7 @@ export async function saveContestAction(contestId: string | null, _prev: ActionR
   const tenantId = ctx.tenant.id;
   const parsed = contestSchema.safeParse({
     name: fd.get("name") ?? "", kind: fd.get("kind"), programId: fd.get("programId") ?? "", startsOn: fd.get("startsOn") ?? "", endsOn: fd.get("endsOn") ?? "",
-    pick: fd.get("pick"), officialOnly: fd.get("officialOnly") === "on", countBest: fd.get("countBest"), rulesText: fd.get("rulesText"),
+    pick: fd.get("pick"), officialOnly: fd.get("officialOnly") === "on", thirdPlace: fd.get("thirdPlace") === "on", countBest: fd.get("countBest"), rulesText: fd.get("rulesText"),
   });
   if (!parsed.success) return invalid(t, parsed.error);
   const { kind, ...v } = parsed.data;
@@ -54,10 +54,10 @@ export async function saveContestAction(contestId: string | null, _prev: ActionR
     if (!c) return fail(t("club.contest.err.notFound"));
     // Ist der Cup ausgelost, gelten die Daten der Runden
     const { startsOn, endsOn, ...rest } = data;
-    await db.contest.update({ where: { id: c.id }, data: { ...rest, countBest: c.kind === "TEAM" ? v.countBest : null, ...(c._count.duels ? {} : { startsOn, endsOn }) } });
+    await db.contest.update({ where: { id: c.id }, data: { ...rest, countBest: c.kind === "TEAM" ? v.countBest : null, thirdPlace: c.kind === "CUP" && v.thirdPlace, ...(c._count.duels ? {} : { startsOn, endsOn }) } });
     await log(ctx, "update", c.id, v.name);
   } else {
-    id = (await db.contest.create({ data: { ...data, kind, countBest: kind === "TEAM" ? v.countBest : null, tenantId } })).id;
+    id = (await db.contest.create({ data: { ...data, kind, countBest: kind === "TEAM" ? v.countBest : null, thirdPlace: kind === "CUP" && v.thirdPlace, tenantId } })).id;
     await log(ctx, "create", id, v.name);
   }
   revalidate(id);

@@ -18,7 +18,7 @@ export default async function NewContestPage() {
   return (
     <div>
       <PageHeader title={t("club.contest.new")} back={{ href: "/championship/contests", label: t("club.contest.title") }} />
-      <ContestForm programs={programs} initial={{ id: null, name: "", kind: "TEAM", programId: "", startsOn: today, endsOn: addDays(today, 60), pick: "BEST", officialOnly: false, countBest: null, rulesText: "", datesLocked: false }} />
+      <ContestForm programs={programs} initial={{ id: null, name: "", kind: "TEAM", programId: "", startsOn: today, endsOn: addDays(today, 60), pick: "BEST", officialOnly: false, countBest: null, thirdPlace: false, rulesText: "", datesLocked: false }} />
     </div>
   );
 }

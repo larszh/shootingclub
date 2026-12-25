@@ -4,7 +4,7 @@ import { accessStatusWhere } from "@/lib/membership-access";
 import { addDays, todayZurich, zurichParts, zurichToUtc } from "@/lib/time";
 import { dayFromDb } from "@/modules/championship/queries";
 import { resultScore } from "@/modules/championship/ranking";
-import { champion, resolveBracket } from "./bracket";
+import { podium, resolveBracket } from "./bracket";
 import { pickScore, type ContestScore } from "./scores";
 import { rankTeams } from "./team-ranking";
 
@@ -33,7 +33,7 @@ export async function getContest(tenantId: string, id: string) {
   if (!c || (c.program.tenantId && c.program.tenantId !== tenantId)) return null;
   return {
     id: c.id, name: c.name, kind: c.kind as "TEAM" | "CUP", programId: c.programId, programName: c.program.name, startsOn: dayFromDb(c.startsOn), endsOn: dayFromDb(c.endsOn),
-    pick: c.pick, officialOnly: c.officialOnly, countBest: c.countBest, rulesText: c.rulesText, isPublished: c.isPublished,
+    pick: c.pick, officialOnly: c.officialOnly, countBest: c.countBest, thirdPlace: c.thirdPlace, rulesText: c.rulesText, isPublished: c.isPublished,
     teams: c.teams.map((t) => ({ id: t.id, name: t.name, members: t.members.map((m) => ({ userId: m.userId, name: m.user.name })) })),
     entries: c.entries.map((e) => ({ id: e.id, userId: e.userId, name: e.user?.name ?? e.guestName ?? "–", guest: !e.userId, seed: e.seed })),
     rounds: c.rounds.map((r) => ({ round: r.round, from: dayFromDb(r.startsOn), to: dayFromDb(r.endsOn) })),
@@ -73,14 +73,14 @@ export async function loadBracket(tenantId: string, c: ContestView, today: strin
   });
   const windows = new Map(c.rounds.map((r) => [r.round, r]));
   const rounds = resolveBracket({
-    entryCount: c.entries.length, duels: c.duels, windows: c.rounds, today, pick: c.pick,
+    entryCount: c.entries.length, duels: c.duels, windows: c.rounds, today, pick: c.pick, thirdPlace: c.thirdPlace,
     score: (entryId, round) => {
       const user = userOf.get(entryId);
       const w = windows.get(round);
       return user && w ? (pickScore(scores, user, w.from, w.to, c.pick)?.score ?? null) : null;
     },
   });
-  return { rounds, championId: champion(rounds) };
+  return { rounds, podium: podium(rounds) };
 }
 
 /** Mitglieder zur Auswahl; bereits Eingetragene bleiben wählbar, auch wenn sie ausgetreten sind. */
