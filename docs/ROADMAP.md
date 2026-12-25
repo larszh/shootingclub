@@ -108,11 +108,12 @@ Details im README.
 - **Gruppenwettkämpfe und Cup** (`/championship/contests`): Rangliste der Gruppen und Cup-Verlauf aus den Durchgängen gerechnet, Auslosung zufällig oder nach Stärke, Freilose, Eingriffe von Hand.
 - **Offen aus Welle G**: Cup ohne Hoffnungslauf und ohne Spiel um Platz 3; Anmeldung ohne Konto ohne Bezahlung.
 
-### Welle H: Anlässe und Geld rund machen (in Arbeit)
+### Welle H: Anlässe und Geld rund machen (umgesetzt)
 - **Warteliste** (`src/modules/events/waitlist*.ts`): gemeinsame Reihenfolge für Mitglieder und Personen ohne Konto; nachgerückt wird sofort nach jeder Abmeldung, der stündliche Job fängt den Rest auf und gibt auch die Plätze Ausgetretener frei. Gruppen, die nicht hineinpassen, werden übersprungen und behalten ihren Rang. Abmelden geht neu auch nach der Anmeldefrist bis zum Beginn.
 - **Papierkorb für Durchgänge** (`/scores/trash`, `src/modules/scores/trash.ts`): gelöschte Durchgänge liegen 30 Tage als Kopie in `TrashItem` und kommen mit allen Resultaten und derselben Adresse zurück.
 - **Rückerstattung beim Zahlungsanbieter** (`src/lib/payments/refund*.ts`): Payrexx, Stripe, Saferpay und SumUp, ganz oder teilweise, mit Schutz vor doppelter Auszahlung, Nachricht ans Mitglied und Buchung im Journal (Doppelzahlungen gegen Debitoren). Gegen nachgebaute Antworten getestet; ein Test mit echtem Konto steht aus.
 - **Teilzahlungen bei Beitragsrechnungen** (`src/modules/billing/part-payments.ts`): Raten von Hand, aus dem Bankimport oder online; QR-Rechnung, Mahnung und Online-Zahlung verlangen nur noch den Rest, das Journal bucht jede Rate an ihrem Tag.
+- **Deployment ohne Unterbruch** (`ecosystem.config.cjs`, `scripts/deploy.sh`): PM2 im Cluster-Modus mit einer Instanz, der neue Prozess übernimmt, bevor der alte endet. Das Script wechselt einmalig selbst vom alten Modus und schaltet bei Fehlern weiterhin zurück.
 
 ## Nächste Wellen
 
