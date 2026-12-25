@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { feeInvoiceTitle } from "@/modules/billing/fee-title";
 import { paymentReviewBadge } from "./logic";
+import { bookerName } from "@/modules/bookings/guest";
 
 export type TenantPaymentKind = "BOOKING" | "FEE" | "EVENT";
 
@@ -36,7 +37,7 @@ export async function listTenantPayments(tenantId: string, opts?: { kind?: Tenan
       ],
     },
     include: {
-      booking: { select: { id: true, startsAt: true, user: { select: { name: true } }, resource: { select: { name: true } } } },
+      booking: { select: { id: true, startsAt: true, user: { select: { name: true } }, guestName: true, resource: { select: { name: true } } } },
       eventGuest: { select: { name: true, event: { select: { title: true } } } },
       feeInvoice: { select: { id: true, number: true, memberName: true, categoryName: true, year: true, runId: true, membershipId: true, run: { select: { title: true } } } },
     },
@@ -57,7 +58,7 @@ export async function listTenantPayments(tenantId: string, opts?: { kind?: Tenan
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
       title: fee ? `${feeInvoiceTitle(fee, `Mitgliederbeitrag ${fee.year}`)} · ${fee.number}` : b ? `Reservation ${b.resource.name}` : p.eventGuest ? p.eventGuest.event.title : "Zahlung",
-      memberName: fee ? fee.memberName : b ? b.user?.name ?? "Gast" : p.eventGuest?.name ?? null,
+      memberName: fee ? fee.memberName : b ? bookerName(b) : p.eventGuest?.name ?? null,
       href: `/admin/bookings/payments/${p.id}`,
       refundedCents: p.refundedCents,
       review: paymentReviewBadge(p),

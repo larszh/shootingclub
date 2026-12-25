@@ -17,6 +17,7 @@ import { CancelBookingButton, DecideButtons, PaidToggle, PayNowButton, RefundedB
 import { onlineRefundableCents } from "@/lib/payments/refund-rules";
 import { formatMoney } from "@/lib/money";
 import { formatMoneyLocale } from "@/lib/i18n/core";
+import { payDeadline } from "@/modules/bookings/guest";
 import { personsSuffix } from "@/modules/bookings/pricing";
 import { partnerNameMap, resolveGuestShare } from "@/modules/sharing/queries";
 import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
@@ -50,6 +51,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
   const isAdmin = b.isOwnerAdmin;
   const { active, canCancel } = cancellationInfo(b, settings.cancellationHours, isAdmin);
   const canPay = b.isOwner && b.status === "CONFIRMED" && b.paymentMethod === "ONLINE" && ["UNPAID", "PENDING", "FAILED"].includes(b.paymentStatus);
+  const payBy = payDeadline(b);
   const again = repeatTarget(b.startsAt);
   // Partnerbuchungen: das Mitglied gehört nicht zum Verein, darum ohne Vorauswahl der Person.
   const adminAgainHref = `/admin/bookings/new?resourceId=${b.resourceId}&date=${again.date}&time=${again.time}&duration=${b.durationMinutes}${b.persons > 1 ? `&persons=${b.persons}` : ""}${b.userId && !b.viaTenantId ? `&userId=${b.userId}` : ""}`;
@@ -88,7 +90,9 @@ export default async function BookingDetailPage({ params, searchParams }: { para
         </div>
         {isAdmin && partner ? <Row k={t("bookings.detail.partner")} v={<Badge tone="outline">{partner}</Badge>} /> : null}
         {b.isGuest ? <Row k={t("bookings.detail.owner")} v={b.tenant.name} /> : null}
-        <Row k={t("bookings.detail.bookedBy")} v={<span className="inline-flex items-center gap-2">{b.user ? <Avatar name={b.user.name} src={userAvatarUrl(b.user)} size={24} tone="soft" /> : null}{displayUserName(b.user?.name, t) ?? t("bookings.detail.unknown")}</span>} />
+        <Row k={t("bookings.detail.bookedBy")} v={<span className="inline-flex items-center gap-2">{b.user ? <Avatar name={b.user.name} src={userAvatarUrl(b.user)} size={24} tone="soft" /> : null}{displayUserName(b.user?.name ?? b.guestName, t) ?? t("bookings.detail.unknown")}{b.guestToken || b.guestAnonymizedAt ? <Badge tone="outline">{t("club.gbook.badge")}</Badge> : null}</span>} />
+        {isAdmin && b.guestEmail ? <Row k={t("club.guest.f.email")} v={<a href={`mailto:${b.guestEmail}`} className="break-all underline underline-offset-2">{b.guestEmail}</a>} /> : null}
+        {isAdmin && b.guestPhone ? <Row k={t("adm2.common.phone")} v={<a href={`tel:${b.guestPhone.replace(/[^\d+]/g, "")}`} className="underline underline-offset-2">{b.guestPhone}</a>} /> : null}
         {b.persons > 1 || b.isFlatRate ? <Row k={t("bookings.detail.persons")} v={b.isFlatRate ? `${b.persons} · ${t("bookings.wizard.flatPriceShort")}` : String(b.persons)} /> : null}
         <Row k={t("bookings.detail.price")} v={b.totalCents ? <span className="tabular-nums">{b.discountCents > 0 ? <span className="text-ink-3 line-through mr-2">{formatMoney(b.basePriceCents, b.currency)}</span> : null}{formatMoney(b.totalCents, b.currency)}{b.discountReason ? <span className="text-ok text-xs ml-2">{discountReasonLabel(b.discountReason, t)}</span> : null}</span> : t("bookings.free")} />
         {b.priceRuleLabel ? <Row k={t("bookings.rules.test.rule")} v={b.priceRuleLabel} /> : null}
@@ -99,7 +103,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
         <Row k={t("bookings.detail.createdAt")} v={formatDateTimeL(b.createdAt, locale)} />
       </Card>
 
-      {canPay ? <div className="animate-rise [animation-delay:80ms] mt-4"><PayNowButton bookingId={b.id} locale={locale} /></div> : null}
+      {canPay ? <div className="animate-rise [animation-delay:80ms] mt-4"><PayNowButton bookingId={b.id} locale={locale} />{payBy ? <p className="mt-2 text-xs text-ink-3">{t("club.gbook.stateText.pay", { deadline: formatDateTimeL(payBy, locale) })}</p> : null}</div> : null}
 
       {b.invoice ? (
         <>

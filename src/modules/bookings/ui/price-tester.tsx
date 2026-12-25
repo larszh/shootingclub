@@ -71,6 +71,7 @@ export function PriceTester({ resources, partners, settings, today }: { resource
                   {partners.map((p) => <option key={p.id} value={`partner:${p.id}`}>{p.name}</option>)}
                 </optgroup>
               ) : null}
+              <option value="GUESTS">{t("bookings.rules.who.GUESTS")}</option>
             </Select>
           </Field>
           <Field label={t("bookings.rules.test.resource")}>

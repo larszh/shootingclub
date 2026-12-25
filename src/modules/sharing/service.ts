@@ -8,7 +8,11 @@ import { loadBookingWindows } from "@/modules/range/booking-window";
 import { applyWindowsToSlots } from "@/modules/range/logic";
 import { applyPriceFactor } from "./logic";
 import type { GuestShare } from "./queries";
+import type { Booker } from "@/modules/bookings/price-rules";
 import type { TFunction } from "@/lib/i18n/core";
+
+/** Was guestSlots von der Anlage wissen muss (auch für den öffentlichen Link ohne Konto). */
+export type SlotSource = Pick<GuestShare, "resource" | "settings" | "ownerHasRange" | "priceFactorPercent"> & { owner: { id: string } };
 
 /**
  * Freie Zeiten einer geteilten Ressource für ein Mitglied eines Partnervereins. Es gelten alle
@@ -18,7 +22,7 @@ import type { TFunction } from "@/lib/i18n/core";
  * Fehlertexte bleiben Deutsch (der Buchungsassistent übersetzt sie wie bei eigenen Ressourcen),
  * die Preisangabe «Partnertarif» kommt in der Sprache von `t`.
  */
-export async function guestSlots(g: GuestShare, dateStr: string, durationMinutes: number, persons: number, t?: TFunction): Promise<SlotsResult> {
+export async function guestSlots(g: SlotSource, dateStr: string, durationMinutes: number, persons: number, t?: TFunction, booker: Booker = { kind: "PARTNER" }): Promise<SlotsResult> {
   if (!isCalendarDate(dateStr)) return { slots: [], error: "Ungültiges Datum" };
   if (!Number.isFinite(durationMinutes)) return { slots: [], error: "Ungültige Eingabe" };
   if (!Number.isInteger(persons) || persons < 1) return { slots: [], error: "Ungültige Anzahl Personen" };
@@ -40,7 +44,7 @@ export async function guestSlots(g: GuestShare, dateStr: string, durationMinutes
     outsideWindow: windowed.outside,
     windowOverride: false,
     slots: windowed.slots.map((s) => {
-      const q = applyPriceFactor(quoteWithRules(option, { resourceId: resource.id, startsAt: s.startsAt, persons: plan.persons, booker: { kind: "PARTNER" } }, settings, rules), g.priceFactorPercent, t);
+      const q = applyPriceFactor(quoteWithRules(option, { resourceId: resource.id, startsAt: s.startsAt, persons: plan.persons, booker }, settings, rules), g.priceFactorPercent, t);
       return { time: s.time, available: s.available, reason: s.reason, remaining: s.remaining, ...q };
     }),
   };

@@ -528,7 +528,7 @@ export async function buildTenantArchiveFiles(tenantId: string): Promise<Record<
     }),
     db.booking.findMany({
       where: { tenantId },
-      select: { startsAt: true, endsAt: true, persons: true, isFlatRate: true, status: true, paymentMethod: true, paymentStatus: true, basePriceCents: true, priceRuleLabel: true, discountCents: true, totalCents: true, currency: true, note: true, createdAt: true, paidAt: true, user: { select: { name: true, email: true } }, resource: { select: { name: true } }, invoice: { select: { number: true, issuedAt: true, dueAt: true, status: true, amountCents: true, reference: true, paidAt: true } } },
+      select: { startsAt: true, endsAt: true, persons: true, isFlatRate: true, status: true, paymentMethod: true, paymentStatus: true, basePriceCents: true, priceRuleLabel: true, discountCents: true, totalCents: true, currency: true, note: true, createdAt: true, paidAt: true, user: { select: { name: true, email: true } }, guestName: true, guestEmail: true, guestPhone: true, guestAnonymizedAt: true, resource: { select: { name: true } }, invoice: { select: { number: true, issuedAt: true, dueAt: true, status: true, amountCents: true, reference: true, paidAt: true } } },
       orderBy: { startsAt: "desc" },
     }),
     db.feeInvoice.findMany({
@@ -670,10 +670,10 @@ export async function buildTenantArchiveFiles(tenantId: string): Promise<Record<
     }),
   ]);
   out["reservationen.csv"] = toCsv([
-    ["Beginn", "Ende", "Ressource", "Person", "E-Mail", "Personen", "Pauschal", "Status", "Zahlungsart", "Zahlungsstatus", "Grundpreis", "Preisregel", "Rabatt", "Total", "Währung", "Rechnung", "Bezahlt am", "Bemerkung", "Erfasst"],
+    ["Beginn", "Ende", "Ressource", "Person", "E-Mail", "Personen", "Pauschal", "Status", "Zahlungsart", "Zahlungsstatus", "Grundpreis", "Preisregel", "Rabatt", "Total", "Währung", "Rechnung", "Bezahlt am", "Bemerkung", "Erfasst", "Telefon (ohne Konto)", "Angaben gelöscht am"],
     ...bookings.map((b) => [
-      dt(b.startsAt), dt(b.endsAt), b.resource.name, b.user?.name ?? "", b.user?.email.endsWith(".invalid") ? "" : b.user?.email, b.persons, b.isFlatRate ? "ja" : "nein",
-      b.status, b.paymentMethod, b.paymentStatus, chf(b.basePriceCents), b.priceRuleLabel, chf(b.discountCents), chf(b.totalCents), b.currency, b.invoice?.number, dt(b.paidAt), b.note, dt(b.createdAt),
+      dt(b.startsAt), dt(b.endsAt), b.resource.name, b.user?.name ?? b.guestName ?? "", b.user?.email.endsWith(".invalid") ? "" : b.user?.email ?? b.guestEmail, b.persons, b.isFlatRate ? "ja" : "nein",
+      b.status, b.paymentMethod, b.paymentStatus, chf(b.basePriceCents), b.priceRuleLabel, chf(b.discountCents), chf(b.totalCents), b.currency, b.invoice?.number, dt(b.paidAt), b.note, dt(b.createdAt), b.guestPhone, dt(b.guestAnonymizedAt),
     ]),
   ]);
   out["rechnungen-beitraege.csv"] = toCsv([

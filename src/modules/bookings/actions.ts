@@ -17,6 +17,7 @@ import { ensureInvoiceForBooking } from "./invoice";
 import { startOnlinePayment } from "./payment-flow";
 import { notifyBooking } from "./notify";
 import { cancelBooking } from "./cancel";
+import { payByAfterApproval } from "./guest";
 import { createBookingIfFree, SLOT_TAKEN } from "./create";
 import { checkBookingWindow } from "@/modules/range/booking-window";
 import { bookingAccess, guestMayCancel } from "@/modules/sharing/logic";
@@ -184,7 +185,7 @@ export async function cancelBookingAction(bookingId: string, refund?: boolean): 
   if (access === "guest") void audit({ tenantId: b.tenantId, actorId: ctx.user.id, actorName: ctx.user.name, action: "booking.partner.cancel", entity: "Booking", entityId: b.id, detail: `Storniert durch Mitglied eines Partnervereins (${ctx.tenant.name})` });
   // Storniert die Verwaltung eine fremde Buchung, wird das Mitglied informiert; bei der eigenen
   // Stornierung erhält es eine Bestätigung per E-Mail (notifyBooking unterscheidet).
-  if (b.userId) void notifyBooking(bookingId, "cancelled", ctx.user).catch(() => undefined);
+  if (b.userId || b.guestToken) void notifyBooking(bookingId, "cancelled", ctx.user).catch(() => undefined);
   revalidatePath("/bookings");
   revalidatePath("/admin/bookings", "layout");
   if (res.refund === "done") return ok({ refundFailed: false }, t("club.cancel.done", { amount: formatMoneyLocale(res.amountCents, locale, b.currency) }));
@@ -455,9 +456,10 @@ export async function decideBookingAction(bookingId: string, decision: "APPROVE"
   if (b.status !== "PENDING") return lfail("Buchung wartet nicht auf Freigabe.");
   if (decision !== "APPROVE" && decision !== "REJECT") return lfail("Ungültige Entscheidung");
   adminNote = adminNote?.trim().slice(0, 191) || undefined;
+  const now = new Date();
   // Bedingt auf PENDING: bei gleichzeitiger Entscheidung gewinnt nur eine.
   const data = decision === "APPROVE"
-    ? { status: "CONFIRMED", confirmedAt: new Date(), adminNote: adminNote ?? b.adminNote }
+    ? { status: "CONFIRMED", confirmedAt: now, adminNote: adminNote ?? b.adminNote, ...(b.paymentMethod === "ONLINE" ? { payBy: payByAfterApproval(now, b.startsAt) } : {}) }
     : { status: "REJECTED", paymentStatus: ["UNPAID", "PENDING", "FAILED"].includes(b.paymentStatus) ? "NOT_REQUIRED" : b.paymentStatus, adminNote: adminNote ?? b.adminNote };
   const res = await db.booking.updateMany({ where: { id: bookingId, tenantId: ctx.tenant.id, status: "PENDING" }, data });
   if (res.count === 0) return lfail("Buchung wartet nicht auf Freigabe.");

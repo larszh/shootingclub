@@ -5,6 +5,7 @@ import { safeJson } from "@/lib/utils";
 import { computeSlots } from "./availability";
 import { bookingAccess } from "@/modules/sharing/logic";
 import { accessStatusWhere } from "@/lib/membership-access";
+import { PAY_MINUTES } from "./guest";
 import { bookingUnits } from "./pricing";
 import { DEFAULT_DURATIONS, DEFAULT_OPENING_HOURS, durationOptionSchema, openingHoursSchema, type DurationOption, type OpeningHours } from "./types";
 import { z } from "zod";
@@ -42,6 +43,13 @@ export type BookingSettingsView = {
   flatExclusive: boolean;
   /** Jede Person belegt einen Platz der Kapazität. */
   capacityPerPerson: boolean;
+  /** Reservieren ohne Konto (öffentlicher Link). */
+  guestEnabled: boolean;
+  guestToken: string | null;
+  guestApproval: boolean;
+  guestOnline: boolean;
+  guestOnsite: boolean;
+  guestInfo: string | null;
   exists: boolean;
 };
 
@@ -53,7 +61,8 @@ export async function getBookingSettings(tenantId: string): Promise<BookingSetti
       approvalRequired: false, allowInvoice: true, allowOnline: false, onlineProvider: "NONE",
       lastMinuteDiscountPercent: 0, lastMinuteWindowHours: 24, minLeadMinutes: 60, maxAdvanceDays: 60, cancellationHours: 24, autoRefund: false,
       invoiceDueDays: 30, invoicePrefix: "R-", invoiceNote: null,
-      personPricing: false, maxPersons: 1, flatExclusive: true, capacityPerPerson: false, exists: false,
+      personPricing: false, maxPersons: 1, flatExclusive: true, capacityPerPerson: false,
+      guestEnabled: false, guestToken: null, guestApproval: true, guestOnline: true, guestOnsite: true, guestInfo: null, exists: false,
     };
   }
   const d = z.array(durationOptionSchema).safeParse(safeJson(s.durationOptionsJson, []));
@@ -69,15 +78,17 @@ export async function getBookingSettings(tenantId: string): Promise<BookingSetti
 
 export type ResourceView = {
   id: string; name: string; description: string | null; kind: string; capacity: number; isActive: boolean; sortOrder: number;
+  /** Auch ohne Konto buchbar (öffentlicher Link). */
+  guestBookable: boolean;
   /** Abweichende Höchstzahl Personen (null = Vereinsstandard). */
   maxPersons: number | null;
   durationOptions: DurationOption[] | null;
 };
 
-export function toResourceView(r: { id: string; name: string; description: string | null; kind: string; capacity: number; maxPersons: number | null; isActive: boolean; sortOrder: number; durationOptionsJson: string | null }): ResourceView {
+export function toResourceView(r: { id: string; name: string; description: string | null; kind: string; capacity: number; maxPersons: number | null; isActive: boolean; guestBookable: boolean; sortOrder: number; durationOptionsJson: string | null }): ResourceView {
   const d = r.durationOptionsJson ? z.array(durationOptionSchema).safeParse(safeJson(r.durationOptionsJson, [])) : null;
   return {
-    id: r.id, name: r.name, description: r.description, kind: r.kind, capacity: r.capacity, isActive: r.isActive, sortOrder: r.sortOrder,
+    id: r.id, name: r.name, description: r.description, kind: r.kind, capacity: r.capacity, isActive: r.isActive, guestBookable: r.guestBookable, sortOrder: r.sortOrder,
     maxPersons: r.maxPersons && r.maxPersons > 0 ? r.maxPersons : null,
     durationOptions: d && d.success && d.data.length ? d.data : null,
   };
@@ -94,23 +105,42 @@ export async function getResource(tenantId: string, id: string) {
 }
 
 /**
- * Verfallene Online-Buchungen ohne Zahlung freigeben (lazy, beim Lesen). Die Frist läuft ab der
- * Bestätigung (bei Freigabe durch die Verwaltung erst ab dann). Buchungen mit einem gerade
+ * Verfallene Online-Buchungen ohne Zahlung freigeben (lazy, beim Lesen). Ohne Freigabe bleiben ab der
+ * Buchung 30 Minuten, nach einer Freigabe gilt `payBy` (siehe payDeadline). Buchungen mit einem gerade
  * laufenden Checkout bleiben bestehen; fehlgeschlagene Zahlungen geben den Platz ebenfalls frei.
  */
 export async function expireUnpaidOnlineBookings(tenantId: string) {
-  const cutoff = new Date(Date.now() - 30 * 60_000);
+  const where = unpaidOnlineWhere(new Date());
+  const due = await db.booking.findMany({ where: { tenantId, ...where }, select: { id: true, guestToken: true } });
+  if (!due.length) return;
   await db.booking.updateMany({
-    where: {
-      tenantId,
-      status: "CONFIRMED",
-      paymentMethod: "ONLINE",
-      paymentStatus: { in: ["UNPAID", "PENDING", "FAILED"] },
-      OR: [{ confirmedAt: { lt: cutoff } }, { confirmedAt: null, createdAt: { lt: cutoff } }],
-      payments: { none: { status: "PENDING", createdAt: { gte: cutoff } } },
-    },
+    where: { id: { in: due.map((b) => b.id) }, ...where },
     data: { status: "CANCELLED", cancelledAt: new Date(), paymentStatus: "NOT_REQUIRED", adminNote: "Automatisch storniert: Online-Zahlung nicht abgeschlossen." },
   });
+  const guests = due.filter((b) => b.guestToken);
+  if (guests.length) {
+    // Dynamischer Import: Dieses Modul liest selbst aus queries.
+    const { mailBookingGuest } = await import("./public-service");
+    for (const b of guests) await mailBookingGuest(b.id, "expired", { dedupeKey: `booking-guest-expired:${b.id}` });
+  }
+}
+
+function unpaidOnlineWhere(now: Date) {
+  const cutoff = new Date(now.getTime() - PAY_MINUTES * 60_000);
+  return {
+    status: "CONFIRMED",
+    paymentMethod: "ONLINE",
+    paymentStatus: { in: ["UNPAID", "PENDING", "FAILED"] },
+    OR: [{ payBy: { lt: now } }, { payBy: null, confirmedAt: { lt: cutoff } }, { payBy: null, confirmedAt: null, createdAt: { lt: cutoff } }],
+    payments: { none: { status: "PENDING", createdAt: { gte: cutoff } } },
+  } satisfies Prisma.BookingWhereInput;
+}
+
+/** Hintergrundjob: verfallene Reservationen aller Vereine, damit Personen ohne Konto rechtzeitig Bescheid bekommen. */
+export async function expireAllUnpaidBookings(): Promise<number> {
+  const tenants = await db.booking.findMany({ where: unpaidOnlineWhere(new Date()), select: { tenantId: true }, distinct: ["tenantId"] });
+  for (const x of tenants) await expireUnpaidOnlineBookings(x.tenantId);
+  return tenants.length;
 }
 
 /**

@@ -16,7 +16,7 @@ import { weekdaysLabelL } from "./i18n";
 
 /** Mitgliederstatus, nach denen eine Regel unterscheiden kann (ohne LEFT und PENDING: kein Zugang). */
 export const RULE_STATUSES = ["ACTIVE", "JUNIOR", "PASSIVE", "HONORARY", "SUPPORTER"] as const;
-export const RULE_AUDIENCES = ["ALL", "MEMBERS", ...RULE_STATUSES, "PARTNERS"] as const;
+export const RULE_AUDIENCES = ["ALL", "MEMBERS", ...RULE_STATUSES, "PARTNERS", "GUESTS"] as const;
 export type RuleAudience = (typeof RULE_AUDIENCES)[number];
 
 /** Höchster Prozentsatz (z.B. 150 = Zuschlag am Wochenende). */
@@ -40,15 +40,16 @@ export type PriceRule = RuleEffect & {
 
 /**
  * Wer bucht: Mitglied des Vereins mit seinem Status (null = keine Mitgliedschaft, z.B. Plattform-Admin)
- * oder Mitglied eines Partnervereins über eine gemeinsame Anlage.
+ * oder Mitglied eines Partnervereins über eine gemeinsame Anlage oder jemand ohne Konto über den öffentlichen Link.
  */
-export type Booker = { kind: "MEMBER"; status: string | null } | { kind: "PARTNER" };
+export type Booker = { kind: "MEMBER"; status: string | null } | { kind: "PARTNER" } | { kind: "GUEST" };
 
 export type PriceContext = { resourceId: string; startsAt: Date; booker: Booker };
 
 function audienceMatches(audience: string, booker: Booker) {
   if (audience === "ALL") return true;
   if (booker.kind === "PARTNER") return audience === "PARTNERS";
+  if (booker.kind === "GUEST") return audience === "GUESTS";
   if (!booker.status) return false;
   return audience === "MEMBERS" || (audience === booker.status && (RULE_STATUSES as readonly string[]).includes(audience));
 }

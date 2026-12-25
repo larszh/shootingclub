@@ -11,7 +11,7 @@ import { longDateL, whenLabelL } from "./i18n";
 type PublicTenant = PublicEvent["tenant"];
 
 /** Rahmen der öffentlichen Seiten: Verein, Inhalt, Sprachwahl. Keine Navigation, kein Konto nötig. */
-export function PublicShell({ tenant, publicToken, locale, children }: { tenant: PublicTenant | null; publicToken: string | null; locale: Locale; children: React.ReactNode }) {
+export function PublicShell({ tenant, publicToken, locale, base = "/e", children }: { tenant: PublicTenant | null; publicToken: string | null; /** Pfad, unter dem das Logo liegt */ base?: "/e" | "/r"; locale: Locale; children: React.ReactNode }) {
   const t = getT(locale);
   return (
     <div className="flex min-h-dvh flex-col">
@@ -19,7 +19,7 @@ export function PublicShell({ tenant, publicToken, locale, children }: { tenant:
       <main className="mx-auto w-full max-w-lg flex-1 px-4 pb-10 pt-6">
         {tenant ? (
           <div className="animate-fade mb-5 flex items-center gap-3">
-            <Avatar name={tenant.name} src={tenant.logoPath && publicToken ? `/e/${publicToken}/logo?v=${tenant.updatedAt.getTime()}` : null} size={44} tone="soft" className="rounded-control" />
+            <Avatar name={tenant.name} src={tenant.logoPath && publicToken ? `${base}/${publicToken}/logo?v=${tenant.updatedAt.getTime()}` : null} size={44} tone="soft" className="rounded-control" />
             <p className="min-w-0 truncate font-semibold">{tenant.name}</p>
           </div>
         ) : null}

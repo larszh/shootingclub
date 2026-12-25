@@ -6,14 +6,15 @@ import { beginCheckout, refreshPaymentStatus, settleByProviderRef, settlePayment
 import { formatDateTimeZurich } from "@/lib/time";
 import { notify } from "@/lib/notify";
 import { formatDateTime, formatMoneyLocale, getT } from "@/lib/i18n/core";
+import { guestBookingPaid } from "./public-service";
 
 type BookingLike = { id: string; tenantId: string; totalCents: number; currency: string; startsAt: Date; resourceId: string };
 
-/** Online-Zahlung starten; Fehlermeldungen in der Sprache `locale` (Standard Deutsch). */
-export async function startOnlinePayment(b: BookingLike, customerEmail?: string, locale?: string | null): Promise<{ ok: true; redirectUrl: string } | { ok: false; error: string }> {
+/** Online-Zahlung starten; Fehlermeldungen in der Sprache `locale` (Standard Deutsch). `opts`: ohne Konto (eigene Rückkehrseite). */
+export async function startOnlinePayment(b: BookingLike, customerEmail?: string, locale?: string | null, opts?: { providerKey?: string | null; successUrl: string; cancelUrl: string }): Promise<{ ok: true; redirectUrl: string } | { ok: false; error: string }> {
   const t = getT(locale);
-  const settings = await db.bookingSettings.findUnique({ where: { tenantId: b.tenantId } });
-  const provider = await getActiveProvider(b.tenantId, settings?.onlineProvider ?? "NONE");
+  const settings = opts ? null : await db.bookingSettings.findUnique({ where: { tenantId: b.tenantId } });
+  const provider = await getActiveProvider(b.tenantId, (opts ? opts.providerKey : settings?.onlineProvider) ?? "NONE");
   if (!provider) return { ok: false, error: t("misc.booking.pay.notConfigured") };
   const resource = await db.resource.findUnique({ where: { id: b.resourceId }, select: { name: true } });
   try {
@@ -23,14 +24,15 @@ export async function startOnlinePayment(b: BookingLike, customerEmail?: string,
       currency: b.currency,
       reference: b.id,
       description: `Reservation ${resource?.name ?? ""} ${formatDateTimeZurich(b.startsAt)}`.trim(),
-      successUrl: appUrl(`/bookings/${b.id}/return`),
-      cancelUrl: appUrl(`/bookings/${b.id}?cancelled=1`),
+      successUrl: opts?.successUrl ?? appUrl(`/bookings/${b.id}/return`),
+      cancelUrl: opts?.cancelUrl ?? appUrl(`/bookings/${b.id}?cancelled=1`),
       customerEmail,
       metadata: { bookingId: b.id },
     });
     await db.$transaction([
       db.payment.create({ data: paymentData }),
-      db.booking.update({ where: { id: b.id }, data: { paymentStatus: "PENDING" } }),
+      // Nur wenn nicht inzwischen eine andere Zahlung eingegangen ist
+      db.booking.updateMany({ where: { id: b.id, paymentStatus: { notIn: ["PAID", "REFUNDED"] } }, data: { paymentStatus: "PENDING" } }),
     ]);
     return { ok: true, redirectUrl };
   } catch (e) {
@@ -84,10 +86,11 @@ export async function notifyBookingPaid(bookingId: string): Promise<void> {
     const b = await db.booking.findUnique({
       where: { id: bookingId },
       select: {
-        id: true, tenantId: true, viaTenantId: true, userId: true, status: true, paymentMethod: true, paymentStatus: true,
+        id: true, tenantId: true, viaTenantId: true, userId: true, guestToken: true, status: true, paymentMethod: true, paymentStatus: true,
         startsAt: true, totalCents: true, currency: true, resource: { select: { name: true } }, tenant: { select: { name: true } },
       },
     });
+    if (b?.guestToken) return await guestBookingPaid(b.id);
     if (!b?.userId || b.status !== "CONFIRMED" || b.paymentStatus !== "PAID" || b.paymentMethod !== "ONLINE") return;
     const resource = b.viaTenantId ? `${b.resource.name} (${b.tenant.name})` : b.resource.name;
     const localeVars = (locale: string) => ({ date: formatDateTime(b.startsAt, locale), amount: formatMoneyLocale(b.totalCents, locale, b.currency) });

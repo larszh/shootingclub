@@ -1,10 +1,12 @@
 "use client";
 
 import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ChevronLeft, ChevronRight, Clock, CreditCard, FileText, Info, MapPin, Tag, Users } from "lucide-react";
+import { Banknote, ChevronLeft, ChevronRight, Clock, CreditCard, FileText, Info, MapPin, Tag, Users } from "lucide-react";
 import { createBookingAction } from "@/modules/bookings/actions";
 import { fetchSlotsAction, type SlotDto, type SlotsResult } from "@/modules/bookings/slot-actions";
 import { createGuestBookingAction, fetchGuestSlotsAction } from "@/modules/sharing/actions";
+import type { GuestPay } from "@/modules/bookings/guest";
+import { createPublicBookingAction, fetchPublicSlotsAction } from "@/modules/bookings/public-actions";
 import { applyPriceFactorCents } from "@/modules/sharing/logic";
 import { formatDuration, type DurationOption } from "@/modules/bookings/types";
 import { basePriceFor, formatShortMoney, maxPersonsFor } from "@/modules/bookings/pricing";
@@ -12,7 +14,7 @@ import { discountReasonLabel, formatDayLabel, personsText, placesText, resourceK
 import { getT, type Locale } from "@/lib/i18n/core";
 import { PersonsStepper } from "./persons-stepper";
 import { Alert, Card, Field, Input } from "@/components/ui";
-import { SubmitButton, Spinner } from "@/components/ui/form";
+import { SubmitButton, Spinner, submitKeepingValues } from "@/components/ui/form";
 import type { ActionResult } from "@/lib/action-result";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -30,6 +32,8 @@ type SettingsDto = {
   personPricing: boolean; maxPersons: number; flatExclusive: boolean; capacityPerPerson: boolean;
 };
 
+type PayMethod = "INVOICE" | GuestPay;
+
 function shiftDate(dateStr: string, days: number) {
   const d = new Date(`${dateStr}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
@@ -41,8 +45,9 @@ export type WizardPrefill = { resourceId: string; duration: number; date: string
 /**
  * Reservations-Assistent. Mit `shared` bucht ein Mitglied eine Anlage eines Partnervereins:
  * Zeiten und Buchung laufen über die Gast-Actions (Freigabe wird serverseitig geprüft), bezahlt wird per Rechnung.
+ * Mit `guest` bucht jemand ohne Konto über den öffentlichen Link: dazu kommen Name, E-Mail und Telefon.
  */
-export function BookingWizard({ resources, settings, today, prefill, shared, locale = "de" }: { resources: ResourceDto[]; settings: SettingsDto; today: string; prefill?: WizardPrefill | null; shared?: { ownerName: string } | null; locale?: Locale }) {
+export function BookingWizard({ resources, settings, today, prefill, shared, guest, locale = "de" }: { resources: ResourceDto[]; settings: SettingsDto; today: string; prefill?: WizardPrefill | null; shared?: { ownerName: string } | null; guest?: { token: string; clubName: string; pay: GuestPay[] } | null; locale?: Locale }) {
   const t = useMemo(() => getT(locale), [locale]);
   const weekdayLabel = (d: string) => {
     // Nur den ersten Buchstaben gross schreiben (FR/IT: «Samedi 7 novembre», Monat bleibt klein).
@@ -50,7 +55,8 @@ export function BookingWizard({ resources, settings, today, prefill, shared, loc
     return label.charAt(0).toUpperCase() + label.slice(1);
   };
   const partnerRate = (percent: number) => t("bookings.partnerRate", { percent });
-  const fetchSlots = shared ? fetchGuestSlotsAction : fetchSlotsAction;
+  const fetchSlots = (rid: string, day: string, minutes: number, n: number) =>
+    guest ? fetchPublicSlotsAction(guest.token, rid, day, minutes, n) : (shared ? fetchGuestSlotsAction : fetchSlotsAction)(rid, day, minutes, n);
   const factorFor = (rid: string) => resources.find((r) => r.id === rid)?.priceFactorPercent ?? 100;
   const optionsFor = (rid: string) => resources.find((r) => r.id === rid)?.durationOptions ?? settings.durationOptions;
   const maxFor = (rid: string) => {
@@ -80,7 +86,7 @@ export function BookingWizard({ resources, settings, today, prefill, shared, loc
   const [windowInfo, setWindowInfo] = useState<Pick<SlotsResult, "windowHint" | "outsideWindow" | "windowOverride"> | null>(null);
   const [time, setTime] = useState<string | null>(null);
   const [loading, start] = useTransition();
-  const [paymentMethod, setPaymentMethod] = useState<"INVOICE" | "ONLINE">(settings.allowOnline ? "ONLINE" : "INVOICE");
+  const [paymentMethod, setPaymentMethod] = useState<PayMethod>(guest ? (guest.pay[0] ?? "CASH") : settings.allowOnline ? "ONLINE" : "INVOICE");
 
   // Nur die Antwort der jeweils letzten Anfrage übernehmen (schnelles Blättern).
   const requestId = useRef(0);
@@ -95,10 +101,10 @@ export function BookingWizard({ resources, settings, today, prefill, shared, loc
       setTime((t) => (t && r.slots.some((x) => x.time === t && x.available) ? t : null));
     });
   };
-  const [state, action] = useActionState(async (prev: ActionResult | null, formData: FormData) => {
-    const r = await (shared ? createGuestBookingAction : createBookingAction)(prev, formData);
+  const [state, action, pending] = useActionState(async (prev: ActionResult | null, formData: FormData) => {
+    const r = await (guest ? createPublicBookingAction(guest.token, prev, formData) : (shared ? createGuestBookingAction : createBookingAction)(prev, formData));
     // Abgelehnt (belegt, Preis geändert …): Zeiten und Preise auf den neuesten Stand bringen.
-    if (r && !r.ok) load(sel);
+    if (r && !r.ok && !r.fieldErrors) load(sel);
     return r;
   }, null);
   const update = (patch: Partial<typeof sel>) => {
@@ -148,11 +154,12 @@ export function BookingWizard({ resources, settings, today, prefill, shared, loc
   const selected = loading ? null : slots?.find((s) => s.time === time && s.available) ?? null;
   const maxDate = shiftDate(today, settings.maxAdvanceDays);
   const payChoices = useMemo(() => {
-    const c: Array<"INVOICE" | "ONLINE"> = [];
+    if (guest) return guest.pay;
+    const c: PayMethod[] = [];
     if (settings.allowInvoice) c.push("INVOICE");
     if (settings.allowOnline && settings.onlineProvider !== "NONE") c.push("ONLINE");
     return c;
-  }, [settings]);
+  }, [settings, guest]);
   // Preisregeln des gewählten Tages: Hinweis bei den Grundpreisen und Preise bei den Zeiten, wenn sie sich unterscheiden.
   const dayRules = loading ? [] : [...new Set((slots ?? []).filter((s) => s.available && s.priceRuleLabel).map((s) => s.priceRuleLabel!))];
   const showSlotPrices = dayRules.length > 0 && new Set(slots!.filter((s) => s.available).map((s) => s.totalCents)).size > 1;
@@ -162,10 +169,11 @@ export function BookingWizard({ resources, settings, today, prefill, shared, loc
   const showPersons = maxPersons > 1;
   const stepWhen = showPersons ? 4 : 3;
   const showRemaining = settings.capacityPerPerson && (resource?.capacity ?? 1) > 1;
+  const errors = (guest && state && !state.ok ? state.fieldErrors : null) ?? {};
   const tooFew = !!slots?.some((s) => s.reason === "Nicht genug Plätze frei");
 
   return (
-    <form action={action} className="space-y-5">
+    <form onSubmit={submitKeepingValues(action)} className="space-y-5" noValidate={!!guest}>
       <input type="hidden" name="resourceId" value={resourceId} />
       <input type="hidden" name="date" value={date} />
       <input type="hidden" name="time" value={time ?? ""} />
@@ -318,14 +326,23 @@ export function BookingWizard({ resources, settings, today, prefill, shared, loc
               {payChoices.map((c) => (
                 <button key={c} type="button" onClick={() => setPaymentMethod(c)}
                   className={cn("press h-12 rounded-control border text-sm font-medium inline-flex items-center justify-center gap-2", paymentMethod === c ? "bg-ink text-bg border-ink" : "bg-surface border-line")}>
-                  {c === "ONLINE" ? <><CreditCard className="h-4 w-4" /> {t("bookings.wizard.payOnline")}</> : <><FileText className="h-4 w-4" /> {t("bookings.wizard.payInvoice")}</>}
+                  {c === "ONLINE" ? <><CreditCard className="h-4 w-4" /> {t(guest ? "club.gbook.admin.online" : "bookings.wizard.payOnline")}</> : c === "CASH" ? <><Banknote className="h-4 w-4" /> {t("club.gbook.payOnsite")}</> : <><FileText className="h-4 w-4" /> {t("bookings.wizard.payInvoice")}</>}
                 </button>
               ))}
             </div>
           ) : needsPayment && payChoices.length === 1 ? (
-            <p className="text-sm text-ink-3">{payChoices[0] === "ONLINE" ? t("bookings.wizard.onlineAfter") : shared ? t("bookings.wizard.invoiceFrom", { owner: shared.ownerName }) : t("bookings.wizard.invoice")}</p>
+            <p className="text-sm text-ink-3">{payChoices[0] === "CASH" ? t("club.gpay.priceOnsite") : payChoices[0] === "ONLINE" ? t(settings.approvalRequired ? "bookings.detail.payAfterApproval" : "bookings.wizard.onlineAfter") : shared ? t("bookings.wizard.invoiceFrom", { owner: shared.ownerName }) : t("bookings.wizard.invoice")}</p>
           ) : null}
-          <Field label={t("bookings.wizard.note")}><Input name="note" placeholder={t("bookings.wizard.notePlaceholder")} maxLength={191} /></Field>
+          {guest ? (
+            <div className="space-y-3 border-t border-line pt-3">
+              <Field label={t("club.guest.f.name")} error={errors.name}><Input name="name" autoComplete="name" maxLength={80} required /></Field>
+              <Field label={t("club.guest.f.email")} hint={t("club.gbook.emailHint")} error={errors.email}><Input name="email" type="email" inputMode="email" autoComplete="email" maxLength={191} required /></Field>
+              <Field label={t("club.guest.f.phone")} hint={t("club.gbook.phoneHint")} error={errors.phone}><Input name="phone" type="tel" autoComplete="tel" maxLength={40} /></Field>
+              {/* Falle für Formular-Roboter: unsichtbar und nicht erreichbar mit Tastatur oder Vorleseprogramm */}
+              <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden"><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
+            </div>
+          ) : null}
+          <Field label={t("bookings.wizard.note")}><Input name="note" placeholder={guest ? undefined : t("bookings.wizard.notePlaceholder")} maxLength={191} /></Field>
           <p className="text-xs text-ink-3">
             {settings.approvalRequired ? t("bookings.wizard.approvalInfo") : t("bookings.wizard.instantInfo")}
             {settings.cancellationHours > 0 ? ` ${t("bookings.wizard.freeCancel", { hours: settings.cancellationHours })}` : ""}
@@ -334,8 +351,9 @@ export function BookingWizard({ resources, settings, today, prefill, shared, loc
       </section>
 
       {state && !state.ok ? <Alert>{state.error}</Alert> : null}
+      {guest ? <p className="text-xs text-ink-3">{t("club.gbook.privacy")}</p> : null}
       <div className="sticky bottom-24 md:bottom-4">
-        <SubmitButton size="lg" className="w-full shadow-lg" disabled={!selected} pendingText={t("bookings.wizard.submitting")}>
+        <SubmitButton size="lg" className="w-full shadow-lg" disabled={!selected} pending={pending} pendingText={t("bookings.wizard.submitting")}>
           {t(selected && needsPayment && (payChoices.length === 1 ? payChoices[0] : paymentMethod) === "ONLINE" && !settings.approvalRequired ? "bookings.wizard.submitPay" : settings.approvalRequired ? "bookings.wizard.submitRequest" : "bookings.wizard.submit")}
         </SubmitButton>
       </div>

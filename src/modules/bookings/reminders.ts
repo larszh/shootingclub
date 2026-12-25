@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { notify } from "@/lib/notify";
 import { formatDateTime } from "@/lib/i18n/core";
 import { zurichParts } from "@/lib/time";
+import { mailBookingGuest } from "./public-service";
 import { reminderDay, reminderDue, REMINDER_LEAD_HOURS, REMINDER_HOURS } from "./reminder-logic";
 
 const HOUR = 3_600_000;
@@ -25,12 +26,14 @@ export async function bookingReminders(now: Date = new Date()): Promise<{ sent: 
     where: {
       status: "CONFIRMED",
       reminderSentAt: null,
-      userId: { not: null },
+      OR: [{ userId: { not: null } }, { guestToken: { not: null } }],
+      // Online noch nicht bezahlt: Der Termin kann noch verfallen, die Zahlungsaufforderung ist schon verschickt
+      NOT: { userId: null, paymentMethod: "ONLINE", paymentStatus: { not: "PAID" } },
       startsAt: { gt: now, lte: new Date(now.getTime() + REMINDER_LEAD_HOURS * HOUR) },
       tenant: { deletedAt: null },
     },
     select: {
-      id: true, tenantId: true, viaTenantId: true, userId: true, startsAt: true, endsAt: true, createdAt: true, confirmedAt: true, seriesId: true,
+      id: true, tenantId: true, viaTenantId: true, userId: true, guestToken: true, startsAt: true, endsAt: true, createdAt: true, confirmedAt: true, seriesId: true,
       resource: { select: { name: true } }, tenant: { select: { name: true } },
     },
     orderBy: { startsAt: "asc" },
@@ -41,8 +44,12 @@ export async function bookingReminders(now: Date = new Date()): Promise<{ sent: 
     // Zuerst markieren: parallele Läufe (oder ein Neustart mitten im Versand) verschicken nichts doppelt.
     const claimed = await db.booking.updateMany({ where: { id: b.id, reminderSentAt: null }, data: { reminderSentAt: now } });
     if (claimed.count === 0) continue;
-    if (!b.userId || !reminderDue(b, now)) {
+    if (!reminderDue(b, now)) {
       result.skipped += 1;
+      continue;
+    }
+    if (!b.userId) {
+      if (await mailBookingGuest(b.id, "reminder", { dedupeKey: `booking-reminder:${b.id}` })) result.sent += 1;
       continue;
     }
     const resource = b.viaTenantId ? `${b.resource.name} (${b.tenant.name})` : b.resource.name;

@@ -1,4 +1,5 @@
 import { addDays, formatTimeRange, todayZurich, zurichParts, zurichToUtc } from "@/lib/time";
+import { bookerName } from "./guest";
 
 /** Montag der Woche, in der `dateStr` liegt (Schweizer Kalender). */
 export function mondayOf(dateStr: string) {
@@ -27,6 +28,8 @@ const DAY_LONG = new Intl.DateTimeFormat("de-CH", { weekday: "long", day: "numer
 export type CalendarBooking = {
   id: string; resourceId: string; startsAt: Date; endsAt: Date; status: string; paymentStatus: string; totalCents: number;
   user: { id: string; name: string; avatarPath: string | null; updatedAt: Date } | null;
+  /** Reservation ohne Konto */
+  guestName: string | null;
   note: string | null;
   persons?: number;
   isFlatRate?: boolean;
@@ -74,7 +77,7 @@ export function buildWeek(monday: string, resources: Array<{ id: string; name: s
       const items: CalendarCellItem[] = [];
       for (const b of bookings) {
         if (b.resourceId !== r.id || !overlaps(b.startsAt, b.endsAt, start, end)) continue;
-        items.push({ type: "booking", id: b.id, time: clippedRange(b.startsAt, b.endsAt, start, end), name: displayName(b.user?.name ?? "Gast"), status: b.status, unpaid: b.totalCents > 0 && !["PAID", "NOT_REQUIRED", "REFUNDED"].includes(b.paymentStatus), user: b.user, note: b.note, persons: b.persons ?? 1, isFlatRate: !!b.isFlatRate, partner: b.partner ?? null, series: !!b.seriesId, sort: b.startsAt.getTime() });
+        items.push({ type: "booking", id: b.id, time: clippedRange(b.startsAt, b.endsAt, start, end), name: displayName(bookerName(b)), status: b.status, unpaid: b.totalCents > 0 && !["PAID", "NOT_REQUIRED", "REFUNDED"].includes(b.paymentStatus), user: b.user, note: b.note, persons: b.persons ?? 1, isFlatRate: !!b.isFlatRate, partner: b.partner ?? null, series: !!b.seriesId, sort: b.startsAt.getTime() });
       }
       for (const bl of blocks) {
         if ((bl.resourceId && bl.resourceId !== r.id) || !overlaps(bl.startsAt, bl.endsAt, start, end)) continue;

@@ -3,7 +3,7 @@ import { getT } from "../../lib/i18n/core";
 import { zurichToUtc } from "../../lib/time";
 import { applyPriceFactor } from "../sharing/logic";
 import { quotePrice, quoteWithRules } from "./pricing";
-import { applyPriceRuleCents, describeRule, findPriceRule, moveInOrder, parseAmount, parseRuleInput, ruleMatches, ruleMode, weekdayRangesLabel, type Booker, type PriceRule, type RuleInput } from "./price-rules";
+import { applyPriceRuleCents, describeRule, findPriceRule, moveInOrder, parseAmount, parseRuleInput, ruleMatches, ruleMode, RULE_AUDIENCES, weekdayRangesLabel, type Booker, type PriceRule, type RuleInput } from "./price-rules";
 
 const rule = (r: Partial<PriceRule> = {}): PriceRule => ({
   id: "r1", name: "Regel", resourceId: null, audience: "ALL", weekdays: null, startTime: null, endTime: null, kind: "PERCENT", value: 50, isActive: true, sortOrder: 0, ...r,
@@ -177,6 +177,15 @@ describe("parseRuleInput", () => {
     expect(parseAmount("15.–")).toBe(1500);
     expect(parseAmount("1.234")).toBeNull();
     expect(parseAmount("9999999")).toBeNull();
+  });
+});
+
+describe("Personen ohne Konto", () => {
+  it("bekommen nur Regeln für «Alle» und «Personen ohne Konto»", () => {
+    const hits = (booker: Booker) => RULE_AUDIENCES.filter((audience) => ruleMatches(rule({ audience }), at(MON, "10:00", booker)));
+    expect(hits({ kind: "GUEST" })).toEqual(["ALL", "GUESTS"]);
+    expect(hits(partner)).toEqual(["ALL", "PARTNERS"]);
+    expect(hits(member("ACTIVE"))).not.toContain("GUESTS");
   });
 });
 

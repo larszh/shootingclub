@@ -13,6 +13,7 @@ import { feeOpenCents } from "./types";
 import { canPayFeeInvoiceOnline, feeInvoicePayPath, sourceAllowsOnlinePayment } from "@/lib/payments/logic";
 import { providerLabel as paymentProviderLabel, providerMethods } from "@/lib/payments/catalog";
 import { bookingInvoiceStatus, normalizeInvoiceStatus, partnerInvoiceItem, partnerInvoiceWhere, partnerPaymentItem, toPaymentPayee, type PaymentPayee } from "./partner-items";
+import { bookerName } from "@/modules/bookings/guest";
 
 export { bookingInvoiceStatus, partnerInvoiceItem, partnerInvoiceWhere, partnerPaymentItem, toPaymentPayee, type PaymentPayee } from "./partner-items";
 
@@ -393,7 +394,7 @@ export async function listOpenItems(ctx: TenantCtx, now: Date): Promise<OpenItem
     src.booking
       ? db.invoice.findMany({
           where: { tenantId, status: "OPEN" },
-          select: { id: true, number: true, amountCents: true, currency: true, issuedAt: true, dueAt: true, reference: true, bookingId: true, booking: { select: { user: { select: { name: true } }, resource: { select: { name: true } } } } },
+          select: { id: true, number: true, amountCents: true, currency: true, issuedAt: true, dueAt: true, reference: true, bookingId: true, booking: { select: { user: { select: { name: true } }, guestName: true, resource: { select: { name: true } } } } },
           orderBy: { dueAt: "asc" },
           take: 5000,
         })
@@ -420,7 +421,7 @@ export async function listOpenItems(ctx: TenantCtx, now: Date): Promise<OpenItem
     })),
     ...invoices.map<PaymentItem>((i) => ({
       key: `BOOKING:${i.id}`, source: "BOOKING", id: i.id, number: i.number,
-      title: `Reservation ${i.booking.resource.name}`, detail: null, memberName: i.booking.user?.name ?? "Gast",
+      title: `Reservation ${i.booking.resource.name}`, detail: null, memberName: bookerName(i.booking),
       amountCents: i.amountCents, currency: i.currency, status: "OPEN", group: "open",
       issuedAt: i.issuedAt, dueAt: i.dueAt, paidAt: null, overdue: isOverdue(i.dueAt, now), reference: ref(i.reference),
       href: `/bookings/${i.bookingId}/invoice`, external: true,
