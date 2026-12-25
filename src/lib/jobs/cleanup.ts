@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { cleanupExpiredSessions } from "@/lib/auth";
+import { cleanupPasskeyChallenges } from "@/modules/core/passkeys";
 import { purgeExpiredTrash } from "@/modules/scores/trash";
 import { anonymizeOldGuests } from "@/modules/events/public-service";
 
@@ -8,7 +9,7 @@ const DAY = 86_400_000;
 
 /**
  * Stündliches Aufräumen:
- * - abgelaufene Sessions
+ * - abgelaufene Sessions und nicht eingelöste Passkey-Aufgaben
  * - abgelaufene oder benutzte AuthTokens älter als 7 Tage (Wiederherstellungscodes laufen nie ab
  *   und werden nur nach Benutzung entfernt)
  * - abgelaufene Einladungen älter als 30 Tage
@@ -20,6 +21,7 @@ export async function runCleanup(): Promise<Record<string, number>> {
   const now = Date.now();
   const weekAgo = new Date(now - 7 * DAY);
   const sessions = await cleanupExpiredSessions();
+  const passkeyChallenges = await cleanupPasskeyChallenges();
   const tokens = await db.authToken.deleteMany({
     where: {
       OR: [
@@ -36,5 +38,5 @@ export async function runCleanup(): Promise<Record<string, number>> {
   });
   const eventGuests = await anonymizeOldGuests();
   const trash = await purgeExpiredTrash();
-  return { sessions, tokens: tokens.count, invitations: invitations.count, mails: mails.count, eventGuests, trash };
+  return { sessions, passkeyChallenges, tokens: tokens.count, invitations: invitations.count, mails: mails.count, eventGuests, trash };
 }

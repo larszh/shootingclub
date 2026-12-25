@@ -211,6 +211,8 @@ export const THROTTLE = {
   resetEmail: { limit: 3, windowMs: 60 * 60_000 },
   /** Zweiter Faktor (Code) pro Benutzer */
   twoFactor: { limit: 6, windowMs: 15 * 60_000 },
+  /** Begonnene Passkey-Anmeldungen pro IP (jede legt eine Zeile an) */
+  passkeyIp: { limit: 100, windowMs: 15 * 60_000 },
   /** Beitrittscode-Versuche pro IP bzw. pro Benutzer */
   joinCode: { limit: 10, windowMs: 15 * 60_000 },
 } as const;

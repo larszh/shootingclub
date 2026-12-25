@@ -260,6 +260,8 @@ async function setPasswordWithToken(kinds: string[], formData: FormData): Promis
   // Alle anderen offenen Links dieses Benutzers entwerten.
   await db.authToken.updateMany({ where: { userId: row.userId, kind: { in: ["RESET", "INVITE"] }, usedAt: null }, data: { usedAt: new Date() } });
   await destroyAllSessions(row.userId);
+  // Zurücksetzen heisst: niemand sonst soll noch hineinkommen. Passkeys richtet man danach neu ein.
+  if (row.kind === "RESET") await db.passkey.deleteMany({ where: { userId: row.userId } });
   resetThrottle(`login-acct:${row.user.email}`);
   await audit({
     actorId: row.userId,

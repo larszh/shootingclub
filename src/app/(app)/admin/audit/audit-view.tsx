@@ -9,7 +9,7 @@ import { AUDIT_PAGE_SIZE } from "./queries";
 
 function actionTone(action: string): "danger" | "warn" | "ok" | "neutral" {
   if (/(delete|purge|remove|revoke|fail)/.test(action)) return "danger";
-  if (/(role|superadmin|password|2fa|totp|settings|import|export)/.test(action)) return "warn";
+  if (/(role|superadmin|password|passkey|2fa|totp|settings|import|export)/.test(action)) return "warn";
   if (/(create|restore|accept|grant)/.test(action)) return "ok";
   return "neutral";
 }

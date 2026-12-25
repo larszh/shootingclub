@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { formatDate, formatDateTime, getRequestLocale, getT, type TFunction } from "@/lib/i18n";
 import { Badge, Card, PageHeader, SectionTitle } from "@/components/ui";
 import { countRecoveryCodes } from "@/modules/core/two-factor";
+import { PasskeyCard } from "./passkeys";
 import { PasswordCard, SessionsCard, TwoFactorCard } from "./forms";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -46,6 +47,7 @@ export default async function SecurityPage() {
   const [user, sessions, current] = await loadSecurity(ctx.user.id);
   const enabled = !!user?.totpEnabledAt;
   const recoveryLeft = enabled ? await countRecoveryCodes(ctx.user.id) : 0;
+  const passkeys = await db.passkey.findMany({ where: { userId: ctx.user.id }, orderBy: { createdAt: "asc" }, select: { id: true, label: true, synced: true, createdAt: true, lastUsedAt: true } });
   const locale = await getRequestLocale();
   const t = getT(locale);
 
@@ -68,6 +70,21 @@ export default async function SecurityPage() {
 
       <SectionTitle>{t("shell.security.changePassword")}</SectionTitle>
       <PasswordCard email={ctx.user.email} />
+
+      <SectionTitle>{t("club.passkey.title")}</SectionTitle>
+      <PasskeyCard
+        twoFactor={enabled}
+        email={ctx.user.email}
+        passkeys={passkeys.map((p) => ({
+          id: p.id,
+          device: deviceLabel(p.label, t),
+          info: [
+            t("club.passkey.since", { date: formatDate(p.createdAt, locale) }),
+            p.lastUsedAt ? t("club.passkey.used", { date: formatDate(p.lastUsedAt, locale) }) : null,
+            p.synced ? t("club.passkey.synced") : null,
+          ].filter(Boolean).join(" · "),
+        }))}
+      />
 
       <SectionTitle>
         <span className="inline-flex items-center gap-2">{t("shell.security.twofa")} {enabled ? <Badge tone="ok">{t("shell.security.on")}</Badge> : <Badge tone="outline">{t("shell.security.off")}</Badge>}</span>

@@ -206,6 +206,7 @@ export async function collectPersonalData(userId: string) {
     : [];
   const kioskInvoiceNumber = new Map(kioskInvoices.map((i) => [i.id, i.number]));
   const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+  const passkeys = await db.passkey.findMany({ where: { userId }, select: { label: true, createdAt: true, lastUsedAt: true }, orderBy: { createdAt: "asc" } });
 
   return {
     exportedAt: new Date().toISOString(),
@@ -217,6 +218,7 @@ export async function collectPersonalData(userId: string) {
       theme: user.themePref, superAdmin: user.isSuperAdmin, hasAvatar: !!user.avatarPath,
       twoFactorSince: iso(user.totpEnabledAt), passwordSetAt: iso(user.passwordSetAt),
       createdAt: iso(user.createdAt), updatedAt: iso(user.updatedAt),
+      passkeys: passkeys.map((p) => ({ device: p.label, createdAt: iso(p.createdAt), lastUsedAt: iso(p.lastUsedAt) })),
       activeSessions: sessionCount, pushDevices: pushCount,
     },
     memberships: memberships.map((m) => ({
@@ -388,6 +390,8 @@ export async function pseudonymizeUser(userId: string): Promise<{ email: string;
     db.mailMessage.updateMany({ where: { toEmail: user.email, status: "QUEUED" }, data: { status: "SKIPPED", lastError: "Konto gelöscht" } }),
     db.session.deleteMany({ where: { userId } }),
     db.pushSubscription.deleteMany({ where: { userId } }),
+    db.passkey.deleteMany({ where: { userId } }),
+    db.passkeyChallenge.deleteMany({ where: { userId } }),
     db.authToken.deleteMany({ where: { userId } }),
     db.notificationPreference.deleteMany({ where: { userId } }),
     db.chatMember.deleteMany({ where: { userId } }),

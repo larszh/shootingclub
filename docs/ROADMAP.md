@@ -115,9 +115,10 @@ Details im README.
 - **Teilzahlungen bei Beitragsrechnungen** (`src/modules/billing/part-payments.ts`): Raten von Hand, aus dem Bankimport oder online; QR-Rechnung, Mahnung und Online-Zahlung verlangen nur noch den Rest, das Journal bucht jede Rate an ihrem Tag.
 - **Deployment ohne Unterbruch** (`ecosystem.config.cjs`, `scripts/deploy.sh`): PM2 im Cluster-Modus mit einer Instanz, der neue Prozess übernimmt, bevor der alte endet. Das Script wechselt einmalig selbst vom alten Modus und schaltet bei Fehlern weiterhin zurück.
 
-### Welle I: Weniger Handarbeit bei Geld und Mitgliedern (in Arbeit)
+### Welle I: Weniger Handarbeit bei Geld und Mitgliedern (umgesetzt)
 - **Rückerstattung beim Stornieren** (`src/modules/bookings/cancel.ts`): die Verwaltung wählt im Storno-Dialog, ob online bezahltes Geld gleich zurückgeht; für Mitglieder lässt es sich in den Einstellungen automatisch einschalten (Standard aus). Bleibt Geld beim Verein liegen, bekommt die Verwaltung eine Nachricht.
 - **Familienrabatt und anteilige Beiträge** (`src/modules/billing/fee-rules.ts`): Rabatt ab der x-ten Person, Höchstbetrag pro Haushalt, Kürzung nach Monaten bei Ein- und Austritt (alles Standard aus). Offene Rechnungen lassen sich nach einem Austritt neu berechnen; bei bezahlten steht, wie viel zurückgeht.
+- **Anmelden mit Fingerabdruck oder Gesicht** (Passkeys, `src/modules/core/passkeys.ts`): einrichten unter `/me/security`, danach ohne E-Mail und Passwort anmelden. Ersetzt den Code aus der Authenticator-App, weil das Gerät die Person selbst prüft.
 
 ## Nächste Wellen
 
@@ -133,6 +134,6 @@ Details im README.
 
 ### Technik
 - **Datenbank**: MySQL/MariaDB bleibt (CloudPanel). Bei Bedarf später PostgreSQL mit Row-Level-Security pro Tenant als zweite Verteidigungslinie; das Schema ist dafür vorbereitet.
-- **Rate-Limiting** über mehrere Instanzen (heute In-Memory pro Prozess, ebenso TOTP-Wiederholschutz, Chat-Präsenz und Push-Verzögerung), optional Passkeys. Sitzungen mit Gerätename/User-Agent (Schema-Erweiterung).
+- **Rate-Limiting** über mehrere Instanzen (heute In-Memory pro Prozess, ebenso TOTP-Wiederholschutz, Chat-Präsenz und Push-Verzögerung). Sitzungen mit Gerätename/User-Agent (Schema-Erweiterung).
 - **Storage-Adapter** für S3/Cloudflare R2 statt lokalem Dateisystem.
 - **Caching**: Programme und Scheiben pro Tenant mit `unstable_cache`/Tags, Invalidierung über Actions.
