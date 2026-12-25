@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { cleanupExpiredSessions } from "@/lib/auth";
 import { cleanupPasskeyChallenges } from "@/modules/core/passkeys";
+import { purgeOldErrors } from "@/lib/errors/record";
 import { purgeExpiredTrash } from "@/modules/scores/trash";
 import { anonymizeOldGuests } from "@/modules/events/public-service";
 import { anonymizeOldBookingGuests } from "@/modules/bookings/public-service";
@@ -17,6 +18,7 @@ const DAY = 86_400_000;
  * - versandte/übersprungene Mails älter als 90 Tage
  * - Papierkorb: gelöschte Durchgänge nach 30 Tagen
  * - Kontaktangaben von Anmeldungen ohne Konto 90 Tage nach dem Anlass
+ * - Fehlerprotokoll: Fehler ohne Wiederholung seit 90 Tagen
  */
 export async function runCleanup(): Promise<Record<string, number>> {
   const now = Date.now();
@@ -40,5 +42,6 @@ export async function runCleanup(): Promise<Record<string, number>> {
   const eventGuests = await anonymizeOldGuests();
   const bookingGuests = await anonymizeOldBookingGuests();
   const trash = await purgeExpiredTrash();
-  return { sessions, passkeyChallenges, tokens: tokens.count, invitations: invitations.count, mails: mails.count, eventGuests, bookingGuests, trash };
+  const errors = await purgeOldErrors();
+  return { sessions, passkeyChallenges, tokens: tokens.count, invitations: invitations.count, mails: mails.count, eventGuests, bookingGuests, trash, errors };
 }

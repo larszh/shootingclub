@@ -106,7 +106,7 @@ export function Counter({ members, orders, products, requireIdCheck, approvalReq
                   <Avatar name={m.name} src={m.avatarUrl} size={44} tone="soft" />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[17px] font-medium">{m.name}</span>
-                    <span className="block truncate text-xs text-ink-3">{m.memberNumber ? `${t("adm1.ammo.counter.no", { n: m.memberNumber })} · ` : ""}{m.email}</span>
+                    <span className="block truncate text-xs text-ink-3">{[m.memberNumber ? t("adm1.ammo.counter.no", { n: m.memberNumber }) : null, m.email].filter(Boolean).join(" · ")}</span>
                   </span>
                   {n ? <Badge tone="accent">{t("adm1.ammo.counter.openCount", { n })}</Badge> : null}
                 </button>
@@ -126,7 +126,7 @@ export function Counter({ members, orders, products, requireIdCheck, approvalReq
         <Avatar name={selected.name} src={selected.avatarUrl} size={52} tone="soft" />
         <div className="min-w-0 flex-1 basis-40">
           <div className="text-lg font-semibold">{selected.name}</div>
-          <div className="truncate text-xs text-ink-3">{selected.memberNumber ? `${t("adm1.ammo.counter.no", { n: selected.memberNumber })} · ` : ""}{selected.email}</div>
+          <div className="truncate text-xs text-ink-3">{[selected.memberNumber ? t("adm1.ammo.counter.no", { n: selected.memberNumber }) : null, selected.email].filter(Boolean).join(" · ")}</div>
         </div>
         <Button type="button" variant="secondary" onClick={() => choose(null)}><ArrowLeft className="h-4 w-4" /> {t("adm1.ammo.counter.otherMember")}</Button>
       </Card>

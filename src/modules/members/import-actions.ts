@@ -1,6 +1,5 @@
 "use server";
 
-import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -34,6 +33,7 @@ import {
   type MappedRow,
 } from "./import";
 import { localizeColumnNames, localizeMemberImportMessage } from "./import-messages";
+import { newUserId } from "./create-service";
 import { profilesManagedByTenant } from "./ownership";
 import { isXlsx, readXlsxBytes } from "./xlsx";
 import { dateOnly, isPlaceholderEmail, placeholderEmail, toDbDate } from "./types";
@@ -234,11 +234,6 @@ async function updateMemberUnlessPending(tx: Tx, id: string, data: ReturnType<ty
   const where = { id, status: { not: "PENDING" } };
   if (!Object.keys(data).length) return (await tx.membership.count({ where })) > 0;
   return (await tx.membership.updateMany({ where, data })).count > 0;
-}
-
-function newUserId() {
-  // cuid-ähnlich: Buchstabe + Zeitanteil + Zufall (für Platzhalter-E-Mail und ID identisch)
-  return `c${Date.now().toString(36)}${randomBytes(8).toString("hex")}`;
 }
 
 /** Nur gesetzte Werte übernehmen – leere Zellen überschreiben nichts. */

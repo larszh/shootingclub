@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { accessStatusWhere } from "@/lib/membership-access";
 import { attendanceIndex, attendanceSummary, completionMatrix, dbDay, parseIdCsv, splitGrantNote } from "./logic";
+import { displayEmail } from "@/modules/members/types";
 
 // --- Programme / Mitglieder ------------------------------------------------------------------------------
 
@@ -57,7 +58,7 @@ export async function memberOptions(tenantId: string): Promise<CourseMemberOptio
     orderBy: { user: { name: "asc" } },
   });
   return rows.map((m) => ({
-    userId: m.user.id, name: m.user.name, email: m.user.email, phone: m.user.phone, birthDate: dbDay(m.user.birthDate),
+    userId: m.user.id, name: m.user.name, email: displayEmail(m.user.email) ?? "", phone: m.user.phone, birthDate: dbDay(m.user.birthDate),
     street: m.user.street, zip: m.user.zip, city: m.user.city, guardianName: m.guardianName, guardianEmail: m.guardianEmail, guardianPhone: m.guardianPhone,
   }));
 }

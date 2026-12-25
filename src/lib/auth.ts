@@ -193,6 +193,15 @@ export function throttle(key: string, limit: number, windowMs: number): string |
   return `Zu viele Versuche. Bitte in ${minutes} ${minutes === 1 ? "Minute" : "Minuten"} erneut versuchen.`;
 }
 
+/**
+ * Nimmt einen gezählten Versuch zurück, wenn er gültig war. So zählen pro IP nur Fehlversuche: Am Vereinsabend
+ * treten viele Leute über dasselbe WLAN bei. (Erst zählen, dann zurücknehmen, damit parallele Anfragen das Limit nicht umgehen.)
+ */
+export function refundThrottle(key: string) {
+  const bucket = throttleStore.get(key);
+  if (bucket && bucket.count > 0) bucket.count -= 1;
+}
+
 /** Setzt den Zähler zurück (z.B. nach erfolgreichem Login). */
 export function resetThrottle(key: string) {
   throttleStore.delete(key);
@@ -204,8 +213,10 @@ export const THROTTLE = {
   loginAccount: { limit: 10, windowMs: 15 * 60_000 },
   /** Login-Versuche pro IP */
   loginIp: { limit: 30, windowMs: 15 * 60_000 },
-  /** Registrierungen pro IP */
+  /** Registrierungen pro IP ohne Verein */
   registerIp: { limit: 10, windowMs: 60 * 60_000 },
+  /** Registrierungen pro IP mit gültigem Beitrittscode oder Einladung (Vereinsabend, alle im selben WLAN) */
+  registerClubIp: { limit: 80, windowMs: 60 * 60_000 },
   /** Passwort vergessen: Anfragen pro IP bzw. pro E-Mail */
   resetIp: { limit: 10, windowMs: 60 * 60_000 },
   resetEmail: { limit: 3, windowMs: 60 * 60_000 },
@@ -213,7 +224,7 @@ export const THROTTLE = {
   twoFactor: { limit: 6, windowMs: 15 * 60_000 },
   /** Begonnene Passkey-Anmeldungen pro IP (jede legt eine Zeile an) */
   passkeyIp: { limit: 100, windowMs: 15 * 60_000 },
-  /** Beitrittscode-Versuche pro IP bzw. pro Benutzer */
+  /** Falsche Beitrittscodes pro IP bzw. pro Benutzer (gültige werden zurückgenommen) */
   joinCode: { limit: 10, windowMs: 15 * 60_000 },
 } as const;
 

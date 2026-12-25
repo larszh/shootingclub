@@ -15,6 +15,7 @@ import { TranslatedNote } from "@/modules/ai/content/ui/translated-note";
 import { deadlineLabelL, longDateL, rsvpLabel, whenLabelL } from "@/modules/events/ui/i18n";
 import { localizeMessage, tPlural } from "@/modules/billing/ui/i18n";
 import { DateBadge, KindChip, RichText } from "@/modules/events/ui/bits";
+import { MemberRsvpButton } from "@/modules/events/ui/member-rsvp";
 import { RsvpPanel } from "@/modules/events/ui/rsvp-panel";
 import { ShareButton } from "@/modules/events/ui/share-button";
 import { EventManageBar } from "@/modules/events/ui/manage-actions";
@@ -225,6 +226,7 @@ export default async function EventDetailPage({ params, searchParams }: { params
                   </div>
                 ) : null}
                 <p className="mt-4 text-xs text-ink-3">{tPlural(t, "money.events.detail.noAnswer", d.noAnswer)}</p>
+                {e.isCancelled ? null : <div className="mt-3"><MemberRsvpButton eventId={e.id} /></div>}
               </>
             ) : null}
           </Card>

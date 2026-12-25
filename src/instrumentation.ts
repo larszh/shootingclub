@@ -1,3 +1,5 @@
+import type { Instrumentation } from "next";
+
 /**
  * Läuft einmal beim Start des Next.js-Servers. Lädt die Übersetzungs-Übersteuerungen und startet die Hintergrundjobs
  * (Mailversand, Aufräumen, Löschfristen) im langlebigen Node-Prozess unter PM2.
@@ -24,3 +26,11 @@ export async function register() {
     console.error("[jobs] Start fehlgeschlagen:", err instanceof Error ? err.message : err);
   }
 }
+
+/** Von Next aufgerufen bei jedem Fehler auf dem Server (Seiten, Aktionen, Routen): ins Betriebsprotokoll unter /super/errors. */
+export const onRequestError: Instrumentation.onRequestError = async (error, _request, context) => {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { recordError } = await import("@/lib/errors/record");
+  const e = error as Error & { digest?: string };
+  await recordError("SERVER", e, { route: context.routePath, digest: e?.digest });
+};

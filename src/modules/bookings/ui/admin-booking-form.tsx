@@ -153,7 +153,7 @@ export function AdminBookingForm({ members, resources, durationOptions, currency
         {member ? (
           <Card className="p-3 flex items-center gap-3">
             <Avatar name={member.name} src={member.avatarUrl} size={44} />
-            <div className="min-w-0 flex-1"><div className="font-medium truncate">{member.name}</div><div className="text-xs text-ink-3 truncate">{member.email}{member.memberNumber ? ` · ${t("adm1.bk.form.memberNo", { n: member.memberNumber })}` : ""}</div></div>
+            <div className="min-w-0 flex-1"><div className="font-medium truncate">{member.name}</div><div className="text-xs text-ink-3 truncate">{[member.email, member.memberNumber ? t("adm1.bk.form.memberNo", { n: member.memberNumber }) : null].filter(Boolean).join(" · ")}</div></div>
             <button type="button" onClick={() => pickMember("")} className="press h-11 rounded-control px-3 text-sm font-medium border border-line">{t("adm1.bk.form.change")}</button>
           </Card>
         ) : (

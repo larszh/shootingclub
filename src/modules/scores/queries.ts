@@ -9,6 +9,7 @@ import { parseHits } from "./hits";
 import { plannedShotsForStages } from "./totals";
 import { backfillMatchTotals, recomputeMatchTotals } from "./sync";
 import { localizeProgram, localizedProgramName, localizedStageName } from "./preset-i18n";
+import { displayEmail } from "@/modules/members/types";
 
 export type ProgramView = {
   id: string;
@@ -247,7 +248,7 @@ export async function listTenantMembers(tenantId: string) {
   return ms.map((m) => ({
     id: m.user.id,
     name: m.user.name,
-    email: m.user.email,
+    email: displayEmail(m.user.email) ?? "",
     role: m.role,
     avatarUrl: m.user.avatarPath ? `/api/avatars/user/${m.user.id}?v=${m.user.updatedAt.getTime()}` : null,
   }));

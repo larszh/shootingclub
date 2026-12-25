@@ -11,6 +11,7 @@ import { guestBalance, type GuestMoney } from "./guest-payment";
 import { guestMoneySelect } from "./guest-payment-service";
 import { enabledEventTenantIds, isEventsModuleEnabled } from "./queries";
 import { EVENT_KINDS, kindMeta } from "./types";
+import { displayEmail } from "@/modules/members/types";
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,64}$/;
 
@@ -309,11 +310,11 @@ export async function buildAttendanceCsv(user: { id: string; isSuperAdmin: boole
   type Row = { name: string; email: string; memberNumber: string | null; status: string; guests: number; note: string | null; at: Date | null };
   const rows: Row[] = members.map((m) => {
     const r = byUser.get(m.userId);
-    return { name: m.user.name, email: m.user.email, memberNumber: m.memberNumber, status: r?.status ?? "NONE", guests: r?.guests ?? 0, note: r?.note ?? null, at: r?.updatedAt ?? null };
+    return { name: m.user.name, email: displayEmail(m.user.email) ?? "", memberNumber: m.memberNumber, status: r?.status ?? "NONE", guests: r?.guests ?? 0, note: r?.note ?? null, at: r?.updatedAt ?? null };
   });
   // Antworten ehemaliger Mitglieder trotzdem aufführen
   const memberIds = new Set(members.map((m) => m.userId));
-  for (const r of rsvps) if (!memberIds.has(r.userId)) rows.push({ name: r.user.name, email: r.user.email, memberNumber: null, status: r.status, guests: r.guests, note: r.note, at: r.updatedAt });
+  for (const r of rsvps) if (!memberIds.has(r.userId)) rows.push({ name: r.user.name, email: displayEmail(r.user.email) ?? "", memberNumber: null, status: r.status, guests: r.guests, note: r.note, at: r.updatedAt });
   rows.sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) || a.name.localeCompare(b.name, "de-CH"));
 
   const dt = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });

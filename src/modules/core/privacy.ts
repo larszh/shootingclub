@@ -46,7 +46,7 @@ export async function collectPersonalData(userId: string) {
   const [
     user, memberships, participations, bookings, feeInvoices, ammoOrders, rsvps, messages, files, prefs, pushCount, sessionCount,
     rangeVisits, guestsHosted, rulesAcceptances, qualifications, courseParticipations, weaponLoans, shiftAssignments, workLogs, incidentsReported, rangeDuties,
-    kioskEntries, bookingSeries, associationRoles, aiUsage, contentTranslations, pollVotes, contestTeams, contestEntries, refunds,
+    kioskEntries, bookingSeries, associationRoles, aiUsage, contentTranslations, pollVotes, contestTeams, contestEntries, refunds, feedback,
   ] = await Promise.all([
     db.user.findUnique({
       where: { id: userId },
@@ -198,6 +198,7 @@ export async function collectPersonalData(userId: string) {
       select: { amountCents: true, currency: true, doneAt: true, payment: { select: { provider: true, booking: { select: { startsAt: true } }, feeInvoice: { select: { number: true } } } } },
       orderBy: { createdAt: "desc" },
     }),
+    db.feedback.findMany({ where: { userId }, orderBy: { createdAt: "desc" } }),
   ]);
   if (!user) return null;
   const kioskInvoiceIds = [...new Set(kioskEntries.map((k) => k.billedInvoiceId).filter((id): id is string => !!id))];
@@ -252,6 +253,7 @@ export async function collectPersonalData(userId: string) {
       ...contestTeams.map((m) => ({ club: m.contest.tenant.name, contest: m.contest.name, team: m.team.name })),
       ...contestEntries.map((e) => ({ club: e.contest.tenant.name, contest: e.contest.name, seed: e.seed })),
     ],
+    feedbackToOperator: feedback.map((f) => ({ kind: f.kind, message: f.message, page: f.path, device: f.device, sentAt: iso(f.createdAt), reply: f.reply, repliedAt: iso(f.repliedAt) })),
     chatMessages: messages.map((m) => ({ club: m.conversation.tenant.name, conversation: m.conversation.kind === "GROUP" ? m.conversation.title ?? "Gruppe" : "Direktnachricht", sentAt: iso(m.createdAt), editedAt: iso(m.editedAt), text: m.body })),
     uploadedFiles: files.map((f) => ({ club: f.tenant.name, name: f.name, type: f.mimeType, bytes: f.sizeBytes, area: f.context, uploadedAt: iso(f.createdAt) })),
     notificationPreferences: prefs,
@@ -314,6 +316,7 @@ export async function buildPersonalExportZip(userId: string): Promise<Uint8Array
     "Waffenausleihen, Helfereinsätze und Arbeitsstunden, gemeldete Vorfälle, Standdienste,",
     "deine Konsumationen in der Schützenstube, wiederkehrende Reservationen (Serien),",
     "offene Beitrittsanfragen (Mitgliedschaft mit Status PENDING), Rollen in Verbänden,",
+    "deine Meldungen an den Betreiber mit den Antworten,",
     "Anfragen an Claude (nur Funktion, Zeitpunkt und Tokens, ohne Inhalt) und von dir bearbeitete",
     "Übersetzungen (nur Metadaten).",
     "",
@@ -426,6 +429,8 @@ export async function pseudonymizeUser(userId: string): Promise<{ email: string;
     // Claude: Nutzungsprotokoll bleibt für die Abrechnung des Vereins, aber ohne Personenbezug;
     // persönliche Zwischenspeicher (Trainingsauswertungen) werden gelöscht; Vereinsentwürfe
     // (z.B. Jahresbericht mit Änderungen des Vorstands) bleiben erhalten, nur ohne Personenbezug.
+    // Meldungen an den Betreiber können Personendaten im Text enthalten: ganz entfernen.
+    db.feedback.deleteMany({ where: { userId } }),
     db.aiUsage.updateMany({ where: { userId }, data: { userId: null } }),
     db.aiCache.deleteMany({ where: { userId, feature: "coach" } }),
     db.aiCache.updateMany({ where: { userId }, data: { userId: null } }),

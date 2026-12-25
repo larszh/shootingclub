@@ -13,6 +13,7 @@ import { formatMoney } from "@/lib/money";
 import { formatDate, formatDateTime, getRequestLocale, getT } from "@/lib/i18n";
 import { formatQrReference } from "@/lib/qr-reference";
 import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
+import { displayEmail } from "@/modules/members/types";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: getT(await getRequestLocale())("adm1.ammo.order.metaTitle") };
@@ -41,7 +42,7 @@ export default async function AdminAmmoOrderPage({ params }: { params: Promise<{
         <Avatar name={order.user?.name ?? "?"} src={order.user ? userAvatarUrl(order.user) : null} size={44} tone="soft" />
         <div className="min-w-0 flex-1">
           <div className="font-semibold">{order.user?.name ?? t("adm1.ammo.deletedAccount")}</div>
-          {order.user ? <div className="truncate text-xs text-ink-3">{order.user.email}</div> : null}
+          {order.user ? <div className="truncate text-xs text-ink-3">{displayEmail(order.user.email)}</div> : null}
         </div>
         <div className="flex flex-col items-end gap-1">
           <Badge tone={st.tone}>{adminOrderStatusT(order.status, t)}</Badge>

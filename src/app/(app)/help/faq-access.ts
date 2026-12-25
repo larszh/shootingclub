@@ -27,6 +27,8 @@ export const ENTRY_PERMISSION: Partial<Record<string, Permission>> = {
   "gaeste-zuordnen": "match.viewAll",
   "anmeldung-ohne-konto": "events.manage",
   "anlass-bezahlen": "events.manage",
+  "fuer-jemanden-antworten": "events.manage",
+  "mitglied-erfassen": "members.manage",
   "umfrage-erstellen": "events.manage",
   "cup-admin": "championship.manage",
 };

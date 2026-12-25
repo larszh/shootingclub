@@ -17,9 +17,9 @@ import { removeUserFromTenantChats } from "@/modules/chat/service";
 import { createInvitation, sendSetPasswordMail } from "@/modules/core/invitations";
 import { profileManagedByTenant, profilesManagedByTenant } from "./ownership";
 import { listMemberIds } from "./queries";
+import { memberSchema } from "./schema";
 import { sortByMemberNumber } from "./number-sort";
 import {
-  MEMBER_STATUSES,
   dateOnly,
   isMemberStatus,
   isPlaceholderEmail,
@@ -43,34 +43,6 @@ const canTouchOwner = (ctx: Ctx) => ctx.user.isSuperAdmin || ctx.tenant.role ===
 const idList = z.array(z.string().min(1).max(64)).min(1, "Keine Mitglieder ausgewählt").max(5000, "Höchstens 5000 auf einmal");
 
 // --- Mitglied bearbeiten ---------------------------------------------------------
-
-const optText = (max: number, label: string) =>
-  z.string().trim().max(max, `${label}: höchstens ${max} Zeichen`).transform((v) => v || null);
-const optDate = (label: string) =>
-  z.string().trim().refine((v) => !v || toDbDate(v) !== null, `${label}: ungültiges Datum`).transform((v) => (v ? v : null));
-
-const memberSchema = z.object({
-  name: z.string().trim().min(2, "Name: mindestens 2 Zeichen").max(191, "Name zu lang"),
-  email: z.string().trim().toLowerCase().max(191),
-  phone: optText(40, "Telefon"),
-  birthDate: optDate("Geburtsdatum"),
-  street: optText(80, "Strasse"),
-  zip: optText(12, "PLZ"),
-  city: optText(80, "Ort"),
-  memberNumber: optText(40, "Mitgliedernummer"),
-  licenseNumber: optText(40, "Lizenznummer"),
-  status: z.enum(MEMBER_STATUSES),
-  joinedAt: optDate("Eintritt"),
-  leftAt: optDate("Austritt"),
-  feeCategoryId: z.string().max(64).transform((v) => v || null),
-  feeOverride: z.string().trim().max(20),
-  householdId: z.string().max(64).transform((v) => v || null),
-  guardianName: optText(191, "Name der Vertretung"),
-  guardianEmail: z.string().trim().toLowerCase().max(191).refine((v) => !v || isValidEmail(v), "E-Mail der Vertretung ist ungültig").transform((v) => v || null),
-  guardianPhone: optText(40, "Telefon der Vertretung"),
-  adminNote: optText(5000, "Notiz"),
-  workHoursExempt: z.boolean(),
-});
 
 const FIELD_NAMES: Record<string, string> = {
   name: "Name", email: "E-Mail", phone: "Telefon", birthDate: "Geburtsdatum", address: "Adresse", memberNumber: "Mitgliedernummer",

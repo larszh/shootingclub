@@ -2034,4 +2034,76 @@ export const ADMIN_FAQ: FaqSource[] = [
       ],
     },
   },
+  {
+    id: "mitglied-erfassen",
+    audience: "admin",
+    de: {
+      q: "Wie erfasse ich ein Mitglied ohne E-Mail?",
+      keywords: "Mitglied erfassen von Hand ohne E-Mail Papier Anmeldeformular neu hinzufügen Post Brief",
+      a: [
+        { p: "Unter [Mitglied erfassen](/admin/members/new) reicht der Name. Die Person kommt in Listen, Anlässe und Rechnungen, kann sich aber nicht anmelden. Trägst du später eine E-Mail ein, kannst du den Zugang verschicken." },
+        { p: "Gibt es den Namen oder die Mitgliedernummer schon, fragt die App nach. Rechnungen für Mitglieder ohne E-Mail druckst du im Rechnungslauf mit «Nur Post» auf einmal." },
+      ],
+    },
+    fr: {
+      q: "Comment saisir un membre sans e-mail ?",
+      keywords: "saisir membre à la main sans e-mail papier formulaire nouveau ajouter courrier lettre",
+      a: [
+        { p: "Sous [Saisir un membre](/admin/members/new), le nom suffit. La personne figure dans les listes, les manifestations et les factures, mais ne peut pas se connecter. Si tu ajoutes un e-mail plus tard, tu peux envoyer l’accès." },
+        { p: "Si le nom ou le numéro de membre existe déjà, l’app demande confirmation. Dans la série de factures, « Courrier » imprime en une fois les factures des membres sans e-mail." },
+      ],
+    },
+    it: {
+      q: "Come registro un socio senza e-mail?",
+      keywords: "registrare socio a mano senza e-mail carta modulo nuovo aggiungere posta lettera",
+      a: [
+        { p: "In [Registrare un socio](/admin/members/new) basta il nome. La persona compare in elenchi, eventi e fatture, ma non può accedere. Se più tardi aggiungi un’e-mail, puoi inviare l’accesso." },
+        { p: "Se il nome o il numero di socio esiste già, l’app chiede conferma. Nella serie di fatture, «Solo posta» stampa in una volta le fatture dei soci senza e-mail." },
+      ],
+    },
+    en: {
+      q: "How do I add a member without an email address?",
+      keywords: "add member by hand without email paper form new post letter",
+      a: [
+        { p: "Under [Add a member](/admin/members/new) the name is enough. The person appears in lists, events and invoices but cannot sign in. If you add an email address later, you can send them access." },
+        { p: "If the name or member number already exists, the app asks first. In the invoice run, the option for post prints all invoices for members without an email address in one go." },
+      ],
+    },
+  },
+  {
+    id: "fuer-jemanden-antworten",
+    audience: "admin",
+    de: {
+      q: "Jemand meldet sich telefonisch für einen Anlass an. Wie trage ich das ein?",
+      keywords: "anmelden abmelden für jemanden Mitglied Telefon Anruf Anlass nach Frist nachtragen Stellvertretung",
+      a: [
+        { p: "Öffne den Anlass unter [Anlässe](/events) und tippe bei «Wer kommt» auf «Für jemanden antworten». Person suchen, «Kommt» oder «Kommt nicht» wählen, fertig. Das geht auch nach der Anmeldefrist." },
+        { p: "Ist der Anlass ausgebucht, kommt die Person auf die Warteliste. Wer ein Konto hat, bekommt eine Nachricht und kann die Antwort selbst ändern." },
+      ],
+    },
+    fr: {
+      q: "Quelqu’un s’inscrit par téléphone. Comment le saisir ?",
+      keywords: "inscrire désinscrire pour quelqu’un membre téléphone appel manifestation après le délai",
+      a: [
+        { p: "Ouvre la manifestation sous [Manifestations](/events) et appuie sur « Répondre pour quelqu’un » dans la liste des participants. Cherche la personne, choisis « Vient » ou « Ne vient pas », c’est tout. Possible aussi après le délai." },
+        { p: "Si c’est complet, la personne passe sur la liste d’attente. Si elle a un compte, elle reçoit un message et peut modifier la réponse." },
+      ],
+    },
+    it: {
+      q: "Qualcuno si iscrive per telefono. Come lo registro?",
+      keywords: "iscrivere disdire per qualcuno socio telefono chiamata evento dopo il termine",
+      a: [
+        { p: "Apri l’evento in [Eventi](/events) e tocca «Rispondi per qualcuno» nell’elenco dei partecipanti. Cerca la persona, scegli «Viene» o «Non viene», ed è fatto. Possibile anche dopo il termine." },
+        { p: "Se è al completo, la persona va in lista d’attesa. Chi ha un account riceve un messaggio e può cambiare la risposta." },
+      ],
+    },
+    en: {
+      q: "Someone signs up for an event by phone. How do I enter that?",
+      keywords: "sign up for someone member phone call event after deadline on behalf",
+      a: [
+        { p: "Open the event under [Events](/events) and tap “Reply for someone” in the list of participants. Search for the person, choose “Coming” or “Not coming”, done. This also works after the deadline." },
+        { p: "If the event is full, the person joins the waiting list. Anyone with an account gets a message and can change the reply." },
+      ],
+    },
+  },
 ];

@@ -36,7 +36,8 @@ export default async function InvitationsPage() {
       <SectionTitle>{t("adm1.inv.send")}</SectionTitle>
       <InviteForm locale={locale} canInviteAdmin={ctx.can("tenant.manage")} />
       <p className="mt-2 px-1 text-xs text-ink-3">
-        {t("adm1.inv.explain")}
+        {t("adm1.inv.explain")}{" "}
+        <Link href="/admin/members/new" className="underline">{t("club.newmem.noEmailLink")}</Link>
         {ctx.can("tenant.manage") ? <> {t("adm1.inv.alternative")} <strong className="font-mono">{tenant.joinCode}</strong> (<Link href="/admin" className="underline">{t("adm1.home.title")}</Link>).</> : null}
       </p>
 

@@ -17,6 +17,7 @@ import {
   hashOpaqueToken,
   hashPassword,
   peekThrottle,
+  refundThrottle,
   resetThrottle,
   setPendingTwoFactor,
   throttle,
@@ -62,10 +63,6 @@ export async function registerAction(_prev: ActionResult | null, formData: FormD
   if (!parsed.success) return fail("Bitte Eingaben prüfen.", fieldErrors(parsed.error.issues));
   const { name, email, password, joinCode } = parsed.data;
   const ip = await clientIp();
-  const limited = throttle(`register-ip:${ip}`, THROTTLE.registerIp.limit, THROTTLE.registerIp.windowMs);
-  if (limited) return fail(limited);
-  const existing = await db.user.findUnique({ where: { email } });
-  if (existing) return fail("Diese E-Mail ist bereits registriert. Bitte melde dich an oder nutze «Passwort vergessen».", { email: "Bereits registriert" });
 
   let tenantId: string | null = null;
   let joinStatus: "ACTIVE" | "PENDING" = "ACTIVE";
@@ -74,6 +71,7 @@ export async function registerAction(_prev: ActionResult | null, formData: FormD
     if (joinLimited) return fail(joinLimited);
     const t = await db.tenant.findUnique({ where: { joinCode } });
     if (!t || t.deletedAt) return fail("Beitrittscode nicht gefunden.", { joinCode: "Unbekannter Code" });
+    refundThrottle(`join-ip:${ip}`);
     tenantId = t.id;
     // Beitritt mit Freigabe: Mitgliedschaft wartet auf die Verwaltung (kein Zugang bis dahin).
     joinStatus = joinStatusFor(t);
@@ -83,6 +81,12 @@ export async function registerAction(_prev: ActionResult | null, formData: FormD
   const inviteToken = String(formData.get("invite") ?? "");
   const inv = inviteToken ? await findInvitation(inviteToken) : null;
   const inviteMatches = !!inv && inv.state === "open" && inv.email === email;
+  const limited = tenantId || inviteMatches
+    ? throttle(`register-club-ip:${ip}`, THROTTLE.registerClubIp.limit, THROTTLE.registerClubIp.windowMs)
+    : throttle(`register-ip:${ip}`, THROTTLE.registerIp.limit, THROTTLE.registerIp.windowMs);
+  if (limited) return fail(limited);
+  const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
+  if (existing) return fail("Diese E-Mail ist bereits registriert. Bitte melde dich an oder nutze «Passwort vergessen».", { email: "Bereits registriert" });
   // Neue Konten übernehmen die auf den Anmeldeseiten gewählte Sprache (Cookie standchef_locale, sonst
   // Accept-Language), andernfalls die Sprache des Vereins, dem sie beitreten.
   // Eingeladene Personen sind bereits freigegeben (Einladung für denselben Verein).
@@ -253,6 +257,7 @@ async function setPasswordWithToken(kinds: string[], formData: FormData): Promis
   if (limited) return fail(limited);
   const row = await findValidAuthToken(token, kinds);
   if (!row) return fail("Dieser Link ist ungültig oder abgelaufen. Bitte fordere einen neuen an.");
+  refundThrottle(`token-ip:${ip}`);
   // Atomar: nur ein Request kann den Token verbrauchen.
   const used = await db.authToken.updateMany({ where: { id: row.id, usedAt: null }, data: { usedAt: new Date() } });
   if (used.count !== 1) return fail("Dieser Link wurde bereits verwendet.");

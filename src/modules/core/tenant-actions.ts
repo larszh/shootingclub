@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { THROTTLE, clientIp, getCurrentUser, throttle } from "@/lib/auth";
+import { THROTTLE, clientIp, getCurrentUser, refundThrottle, throttle } from "@/lib/auth";
 import { requirePermission, requireSuperAdmin, setActiveTenantCookie } from "@/lib/tenant";
 import { isModuleKey } from "@/lib/modules";
 import { ROLE_LABELS, isTenantRole, type TenantRole } from "@/lib/permissions";
@@ -61,12 +61,16 @@ export async function joinTenantAction(_prev: ActionResult | null, formData: For
   if (!user) redirect("/login");
   const code = String(formData.get("joinCode") ?? "").trim().toUpperCase();
   if (!code) return fail("Code fehlt.");
+  const userKey = `join-user:${user.id}`;
+  const ipKey = `join-ip:${await clientIp()}`;
   const limited =
-    throttle(`join-user:${user.id}`, THROTTLE.joinCode.limit, THROTTLE.joinCode.windowMs) ??
-    throttle(`join-ip:${await clientIp()}`, THROTTLE.joinCode.limit, THROTTLE.joinCode.windowMs);
+    throttle(userKey, THROTTLE.joinCode.limit, THROTTLE.joinCode.windowMs) ??
+    throttle(ipKey, THROTTLE.joinCode.limit, THROTTLE.joinCode.windowMs);
   if (limited) return fail(limited);
   const tenant = await db.tenant.findUnique({ where: { joinCode: code } });
   if (!tenant || tenant.deletedAt) return fail("Beitrittscode nicht gefunden.");
+  refundThrottle(userKey);
+  refundThrottle(ipKey);
   const existing = await db.membership.findUnique({ where: { userId_tenantId: { userId: user.id, tenantId: tenant.id } }, select: { status: true } });
   const attempt = joinAttempt(existing?.status, tenant);
   if (attempt.kind === "left") return fail("Deine Mitgliedschaft in diesem Verein ist beendet. Bitte wende dich an den Vorstand.");

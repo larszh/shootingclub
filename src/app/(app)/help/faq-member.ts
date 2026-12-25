@@ -1482,4 +1482,40 @@ export const MEMBER_FAQ: FaqSource[] = [
       ],
     },
   },
+  {
+    id: "problem-melden",
+    audience: "member",
+    de: {
+      q: "Etwas funktioniert nicht. Wo melde ich das?",
+      keywords: "Fehler Problem melden Bug Support Kontakt Idee Vorschlag Frage Betreiber geht nicht kaputt",
+      a: [
+        { p: "Unter [Problem melden oder Idee schicken](/help/feedback). Schreib kurz, was du gemacht hast und was passiert ist. Die Meldung geht an die Betreiber von Standchef, die Antwort findest du auf derselben Seite." },
+        { p: "Erscheint eine Fehlerseite, tippe dort auf «Problem melden». Dann geht der Fehlercode gleich mit. Fragen zu Beiträgen, Terminen oder Resultaten beantwortet dein Verein." },
+      ],
+    },
+    fr: {
+      q: "Quelque chose ne fonctionne pas. Où le signaler ?",
+      keywords: "erreur problème signaler bug support contact idée suggestion question exploitant ne marche pas",
+      a: [
+        { p: "Sous [Signaler un problème ou envoyer une idée](/help/feedback). Écris brièvement ce que tu as fait et ce qui s’est passé. Le message va aux exploitants de Standchef et tu trouves la réponse sur la même page." },
+        { p: "Si une page d’erreur s’affiche, appuie sur « Signaler le problème ». Le code d’erreur est alors transmis. Pour les cotisations, les dates ou les résultats, adresse-toi à ta société." },
+      ],
+    },
+    it: {
+      q: "Qualcosa non funziona. Dove lo segnalo?",
+      keywords: "errore problema segnalare bug supporto contatto idea proposta domanda gestore non va",
+      a: [
+        { p: "In [Segnalare un problema o inviare un’idea](/help/feedback). Scrivi in breve che cosa hai fatto e che cosa è successo. Il messaggio va ai gestori di Standchef e trovi la risposta sulla stessa pagina." },
+        { p: "Se appare una pagina di errore, tocca «Segnala il problema». Così viene inviato anche il codice di errore. Per quote, date o risultati rivolgiti alla tua società." },
+      ],
+    },
+    en: {
+      q: "Something does not work. Where do I report it?",
+      keywords: "error problem report bug support contact idea suggestion question operator broken",
+      a: [
+        { p: "Under [Report a problem or send an idea](/help/feedback). Briefly write what you did and what happened. The message goes to the people behind Standchef, and you will find the reply on the same page." },
+        { p: "If an error page appears, tap “Report this problem” there. The error code is then sent along. For fees, dates or results, please ask your club." },
+      ],
+    },
+  },
 ];

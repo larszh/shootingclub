@@ -7,6 +7,7 @@ import { slugify } from "@/lib/utils";
 import { formatQrReference } from "@/lib/qr-reference";
 import { csvAmount, csvResponse, toCsv } from "@/modules/billing/csv";
 import { ORDER_STATUS, PAYMENT_STATUS } from "@/modules/ammo/types";
+import { displayEmail } from "@/modules/members/types";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
       day(o.invoiceIssuedAt),
       day(o.dueAt),
       o.user?.name ?? "",
-      o.user?.email ?? "",
+      displayEmail(o.user?.email) ?? "",
       i.caliber,
       i.productName,
       i.quantity,
