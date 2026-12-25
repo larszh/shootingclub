@@ -2195,6 +2195,7 @@ model Contest {
   pick         String   @default("BEST") // BEST | FIRST – welches Resultat im Zeitraum zählt
   officialOnly Boolean  @default(false)
   countBest    Int? // TEAM: so viele Resultate zählen pro Gruppe (null = alle)
+  thirdPlace   Boolean  @default(false) // CUP: Verlierer der Halbfinals schiessen um Platz 3 (im Zeitraum des Finals)
   rulesText    String?  @db.Text
   isPublished  Boolean  @default(false)
   createdAt    DateTime @default(now())

@@ -49,7 +49,7 @@ export async function seedDemoWaveG(db: Db, tenantId: string, userIds: string[])
 
   const cup = await db.contest.create({
     data: {
-      tenantId, kind: "CUP", name: "Vereinscup", programId: program.id, startsOn: day(today), endsOn: day(addDays(today, 41)), isPublished: true,
+      tenantId, kind: "CUP", name: "Vereinscup", thirdPlace: true, programId: program.id, startsOn: day(today), endsOn: day(addDays(today, 41)), isPublished: true,
       entries: { create: [...userIds.slice(0, 3).map((userId, i) => ({ userId, seed: i + 1 })), { guestName: "Hans Gast", seed: Math.min(userIds.length, 3) + 1 }] },
     },
     include: { entries: { orderBy: { seed: "asc" } } },

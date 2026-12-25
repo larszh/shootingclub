@@ -221,6 +221,43 @@ test("Cup: auslosen, veröffentlichen, Duell von Hand entscheiden", async ({ pag
   await expect(page).toHaveURL(/\/championship\/contests$/);
 });
 
+test("Cup zu viert: Verlierer der Halbfinals schiessen um Platz 3", async ({ page }) => {
+  await login(page, ADMIN);
+  await page.goto("/championship/contests/new");
+  await page.getByText("Cup", { exact: true }).click();
+  await page.locator("input[name=name]").fill(`E2E Podest ${Date.now()}`);
+  await page.locator("select[name=programId]").selectOption({ index: 1 });
+  await setSwitch(page, /Duell um Platz 3/, true);
+  await page.getByRole("button", { name: "Weiter", exact: true }).click();
+  await expect(page).toHaveURL(/\/setup$/);
+  for (const g of ["Gast Eins", "Gast Zwei", "Gast Drei", "Gast Vier"]) {
+    await page.getByLabel("Name des Gasts").fill(g);
+    await page.getByRole("button", { name: "Gast hinzufügen" }).click();
+  }
+  await page.getByRole("button", { name: "Auslosen", exact: true }).click();
+  await expect(page).toHaveURL(/\/contests\/[a-z0-9]{20,}$/);
+
+  // Immer gewinnt die obere Person: Halbfinals, dann Final und Duell um Platz 3
+  const decide = async (section: string, index: number) => {
+    const duel = page.locator("section", { has: page.getByRole("heading", { name: new RegExp(`^${section}`) }) });
+    const edit = duel.getByRole("button", { name: "Von Hand eintragen" });
+    await edit.nth(index).click();
+    await duel.getByRole("button", { name: /gewinnt$/ }).first().click();
+    await duel.getByRole("button", { name: "Speichern", exact: true }).click();
+    await expect(duel.getByText("Von Hand entschieden")).toHaveCount(index + 1);
+  };
+  await decide("Halbfinal", 0);
+  await decide("Halbfinal", 1);
+  await decide("Duell um Platz 3", 0);
+  await expect(page.locator("main")).toContainText(/3\. Platz: Gast/);
+  await decide("Final", 0);
+  await expect(page.locator("main")).toContainText("Siegerin oder Sieger");
+  await expect(page.locator("main")).toContainText(/2\. Platz: Gast/);
+  await page.getByRole("button", { name: "Löschen", exact: true }).click();
+  await confirm(page, "Löschen");
+  await expect(page).toHaveURL(/\/championship\/contests$/);
+});
+
 test("Warteliste @handy: ausgebucht, warten, automatisch nachrücken", async ({ page, browser }) => {
   const title = `E2E Grillabend ${Date.now()}`;
   await login(page, ADMIN);

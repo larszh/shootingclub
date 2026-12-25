@@ -106,7 +106,7 @@ Details im README.
 - **Mitglieder** werden neu auch informiert, wenn Zeit oder Ort eines Anlasses ändern.
 - **Umfragen und Terminsuche** (`/events/polls`): auf Wunsch anonym, Zielgruppe und Sichtbarkeit wählbar, Erinnerung einen Tag vor dem Ende, Termin als Anlass übernehmen.
 - **Gruppenwettkämpfe und Cup** (`/championship/contests`): Rangliste der Gruppen und Cup-Verlauf aus den Durchgängen gerechnet, Auslosung zufällig oder nach Stärke, Freilose, Eingriffe von Hand.
-- **Offen aus Welle G**: Cup ohne Hoffnungslauf und ohne Spiel um Platz 3; Anmeldung ohne Konto ohne Bezahlung.
+- **Offen aus Welle G**: Cup ohne Hoffnungslauf (Duell um Platz 3 und Bezahlen ohne Konto kamen mit Welle J).
 
 ### Welle H: Anlässe und Geld rund machen (umgesetzt)
 - **Warteliste** (`src/modules/events/waitlist*.ts`): gemeinsame Reihenfolge für Mitglieder und Personen ohne Konto; nachgerückt wird sofort nach jeder Abmeldung, der stündliche Job fängt den Rest auf und gibt auch die Plätze Ausgetretener frei. Gruppen, die nicht hineinpassen, werden übersprungen und behalten ihren Rang. Abmelden geht neu auch nach der Anmeldefrist bis zum Beginn.
@@ -120,10 +120,10 @@ Details im README.
 - **Familienrabatt und anteilige Beiträge** (`src/modules/billing/fee-rules.ts`): Rabatt ab der x-ten Person, Höchstbetrag pro Haushalt, Kürzung nach Monaten bei Ein- und Austritt (alles Standard aus). Offene Rechnungen lassen sich nach einem Austritt neu berechnen; bei bezahlten steht, wie viel zurückgeht.
 - **Anmelden mit Fingerabdruck oder Gesicht** (Passkeys, `src/modules/core/passkeys.ts`): einrichten unter `/me/security`, danach ohne E-Mail und Passwort anmelden. Ersetzt den Code aus der Authenticator-App, weil das Gerät die Person selbst prüft.
 
-### Welle J: Gäste bezahlen und reservieren (in Arbeit)
+### Welle J: Gäste bezahlen und reservieren (umgesetzt)
 - **Bezahlen bei der Anmeldung ohne Konto** (`src/modules/events/guest-payment*.ts`, umgesetzt): Preis pro Person am Anlass, online oder bar, Quittung per Mail. Abmeldung, weniger Personen oder Absage zeigen der Verwaltung, was zurückgeht. Ertrag auf eigenem Konto «Anlässe».
 - **Stand reservieren ohne Konto** (`src/modules/bookings/public-*.ts`, `/r/<token>`, umgesetzt): öffentlicher Link mit QR-Code und Aushang, Freigabe wählbar, online oder vor Ort bezahlen, eigene Preisregeln für Personen ohne Konto. Nach einer Freigabe bleiben 24 Stunden zum Bezahlen, auch für Mitglieder.
-- **Duell um Platz drei im Cup**: folgt.
+- **Duell um Platz 3 im Cup** (`src/modules/contests/bracket.ts`, `Contest.thirdPlace`): einschaltbar, zweites Duell im Zeitraum des Finals; dazu die Plätze 1 bis 3 über dem Cup-Verlauf.
 
 ## Nächste Wellen
 

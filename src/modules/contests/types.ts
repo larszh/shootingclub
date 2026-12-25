@@ -20,6 +20,7 @@ export const contestSchema = z
     endsOn: day,
     pick: z.enum(["BEST", "FIRST"], "club.contest.v.form"),
     officialOnly: z.boolean(),
+    thirdPlace: z.boolean(),
     countBest: z.preprocess(blank, z.coerce.number().int("club.contest.v.countBest").min(1, "club.contest.v.countBest").max(MAX_TEAM_MEMBERS, "club.contest.v.countBest").nullable()),
     rulesText: z.preprocess(blank, z.string().trim().max(5000, "club.contest.v.rules").nullable()),
   })

@@ -9,10 +9,10 @@ import { todayZurich } from "@/lib/time";
 import { canManageChampionship, requireChampionship } from "@/modules/championship/guard";
 import { chDay } from "@/modules/championship/queries";
 import { formatPoints } from "@/modules/championship/types";
-import { nextDuel, type DuelSide, type ResolvedDuel } from "@/modules/contests/bracket";
+import { isThirdPlaceDuel, nextDuel, type DuelSide, type ResolvedDuel } from "@/modules/contests/bracket";
 import { getContest, loadBracket, loadTeamRanking, type ContestView } from "@/modules/contests/queries";
 import { DuelEditor } from "@/modules/contests/ui/duel-editor";
-import { roundKey } from "@/modules/contests/ui/labels";
+import { duelKey } from "@/modules/contests/ui/labels";
 import { ContestManage } from "@/modules/contests/ui/manage";
 import { RichText } from "@/modules/events/ui/bits";
 
@@ -86,30 +86,41 @@ async function Cup({ tenantId, userId, c, manage, t }: Props) {
   const mine = me ? nextDuel(bracket.rounds, me.id) : null;
   const myWindow = mine ? c.rounds.find((r) => r.round === mine.round) : null;
   const total = bracket.rounds.length;
-  const label = (round: number) => t(roundKey(round, total), { n: round });
+  const label = (d: { round: number; position: number }) => t(duelKey(d, total), { n: d.round });
+  const { first, second, third } = bracket.podium;
+  // Das Duell um Platz 3 steht im selben Zeitraum wie der Final, aber unter eigenem Titel
+  const sections = bracket.rounds.flatMap((duels) => {
+    const extra = duels.filter((d) => isThirdPlaceDuel(d, total));
+    return [duels.filter((d) => !extra.includes(d)), ...(extra.length ? [extra] : [])];
+  });
   const needs = manage ? bracket.rounds.flat().filter((d) => d.state === "tie" || d.state === "missing").length : 0;
   return (
     <>
-      {bracket.championId ? (
+      {first || third ? (
         <Card className="animate-pop mb-4 flex items-center gap-3 border-accent bg-accent-soft p-4">
           <Trophy className="h-8 w-8 shrink-0 text-accent" aria-hidden />
-          <div className="min-w-0"><p className="text-sm text-ink-2">{t("club.contest.champion")}</p><p className="truncate text-lg font-semibold">{names.get(bracket.championId) ?? "–"}</p></div>
+          <div className="min-w-0">
+            {first ? <><p className="text-sm text-ink-2">{t("club.contest.champion")}</p><p className="truncate text-lg font-semibold">{names.get(first) ?? "–"}</p></> : null}
+            {second ? <p className="truncate text-sm text-ink-2">{t("club.contest.place", { n: 2, name: names.get(second) ?? "–" })}</p> : null}
+            {third ? <p className="truncate text-sm text-ink-2">{t("club.contest.place", { n: 3, name: names.get(third) ?? "–" })}</p> : null}
+          </div>
         </Card>
       ) : null}
       {mine && myWindow && me ? (
         <Card className="mb-4 p-4">
-          <p className="text-xs text-ink-3">{t("club.contest.yourDuel")} · {label(mine.round)}</p>
+          <p className="text-xs text-ink-3">{t("club.contest.yourDuel")} · {label(mine)}</p>
           <p className="mt-0.5 font-medium">{t("club.contest.against", { name: nameOf(mine.a?.entryId === me.id ? mine.b : mine.a) })}</p>
           <p className="text-sm text-ink-2">{t(myWindow.from > today ? "club.contest.windowLater" : "club.contest.window", { from: chDay(myWindow.from), to: chDay(myWindow.to) })}</p>
           {myWindow.from <= today && myWindow.to >= today ? <LinkButton href={`/scores/matches/new?programId=${c.programId}`} className="mt-3 w-full">{t("club.contest.shootNow")}</LinkButton> : null}
         </Card>
       ) : null}
       {needs ? <Alert tone="warn" className="mb-4">{t(`club.contest.needs.${needs === 1 ? "one" : "other"}`, { n: needs })}</Alert> : null}
-      {bracket.rounds.map((duels, i) => {
-        const w = c.rounds.find((r) => r.round === i + 1);
+      {sections.map((duels) => {
+        const head = duels[0]!;
+        const w = c.rounds.find((r) => r.round === head.round);
         return (
-          <section key={i} className="mt-6">
-            <SectionTitle>{label(i + 1)}{w ? <span className="ml-2 text-xs font-normal text-ink-3">{chDay(w.from)} – {chDay(w.to)}</span> : null}</SectionTitle>
+          <section key={`${head.round}:${head.position}`} className="mt-6">
+            <SectionTitle>{label(head)}{w ? <span className="ml-2 text-xs font-normal text-ink-3">{chDay(w.from)} – {chDay(w.to)}</span> : null}</SectionTitle>
             <div className="grid gap-2.5 sm:grid-cols-2">
               {duels.map((d) => <Duel key={d.position} d={d} />)}
             </div>
