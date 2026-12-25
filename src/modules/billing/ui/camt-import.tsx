@@ -13,8 +13,10 @@ import { formatMoney } from "@/lib/money";
 import { formatQrReference } from "@/lib/qr-reference";
 import { cn } from "@/lib/utils";
 
-const SELECTABLE: ImportStatus[] = ["matched", "amount_mismatch"];
-const ORDER: ImportStatus[] = ["matched", "amount_mismatch", "ambiguous", "unmatched", "already_paid", "duplicate"];
+const SELECTABLE: ImportStatus[] = ["matched", "partial", "amount_mismatch"];
+const ORDER: ImportStatus[] = ["matched", "partial", "amount_mismatch", "ambiguous", "unmatched", "already_paid", "duplicate"];
+
+const statusText = (t: TFunction, s: ImportStatus) => t(s === "partial" ? "club.part.importStatus" : `adm1.camt.status.${s}`);
 
 function swissDate(d: string) {
   const [y, m, day] = d.split("-");
@@ -73,7 +75,7 @@ export function CamtImport() {
 function PreviewList({ preview }: { preview: ImportPreview }) {
   const t = useT();
   const router = useRouter();
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(preview.items.filter((i) => i.status === "matched").map((i) => i.key)));
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(preview.items.filter((i) => !i.target?.maybeBooked && (i.status === "matched" || (i.status === "partial" && i.matchedBy === "reference"))).map((i) => i.key)));
   const [filter, setFilter] = useState<ImportStatus | "all">("all");
   const [pending, start] = useTransition();
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -101,7 +103,7 @@ function PreviewList({ preview }: { preview: ImportPreview }) {
   const confirm = () => start(async () => {
     const r = await confirmCamtImportAction({
       fileName: preview.fileName,
-      items: chosen.map((i) => ({ kind: i.target!.kind, id: i.target!.id, bookingDate: i.bookingDate, amountCents: i.amountCents, currency: i.currency, reference: i.reference, debtorName: i.debtorName })),
+      items: chosen.map((i) => ({ kind: i.target!.kind, id: i.target!.id, bookingDate: i.bookingDate, amountCents: i.amountCents, currency: i.currency, reference: i.reference, debtorName: i.debtorName, bankRef: i.bankRef })),
     });
     setResult(r.ok ? { ok: true, text: r.message ?? t("adm1.camt.booked") } : { ok: false, text: r.error });
     if (r.ok) {
@@ -122,7 +124,7 @@ function PreviewList({ preview }: { preview: ImportPreview }) {
 
       <div className="flex gap-1.5 overflow-x-auto pb-2 -mx-4 px-4 mb-2 [scrollbar-width:none]">
         <FilterChip active={filter === "all"} onClick={() => setFilter("all")}>{t("adm1.common.all")} ({preview.items.length})</FilterChip>
-        {ORDER.filter((s) => counts[s] > 0).map((s) => <FilterChip key={s} active={filter === s} onClick={() => setFilter(s)}>{t(`adm1.camt.status.${s}`)} ({counts[s]})</FilterChip>)}
+        {ORDER.filter((s) => counts[s] > 0).map((s) => <FilterChip key={s} active={filter === s} onClick={() => setFilter(s)}>{statusText(t, s)} ({counts[s]})</FilterChip>)}
       </div>
 
       {visible.length ? (
@@ -148,7 +150,7 @@ function FilterChip({ active, onClick, children }: { active: boolean; onClick: (
 
 function ItemRow({ item, checked, done, onToggle }: { item: ImportPreviewItem; checked: boolean; done: boolean; onToggle: () => void }) {
   const t = useT();
-  const st = done ? { label: t("adm1.camt.bookedBadge"), tone: "ok" as const } : { label: t(`adm1.camt.status.${item.status}`), tone: IMPORT_STATUS_LABEL[item.status].tone };
+  const st = done ? { label: t("adm1.camt.bookedBadge"), tone: "ok" as const } : { label: statusText(t, item.status), tone: IMPORT_STATUS_LABEL[item.status].tone };
   const selectable = !done && !!item.target && SELECTABLE.includes(item.status);
   return (
     <label className={cn("flex items-start gap-3 px-4 py-3", selectable ? "cursor-pointer hover:bg-surface-2" : "opacity-80")}>
@@ -175,7 +177,9 @@ function ItemRow({ item, checked, done, onToggle }: { item: ImportPreviewItem; c
           <div className="mt-1.5 text-xs text-ink-3">{t("adm1.camt.possible", { list: item.candidates.map((c) => `${c.number} (${localizeName(t, c.name)})`).join(", ") })}</div>
         ) : null}
         {item.reason ? <div className="mt-1 text-xs text-warn">{localizeReason(t, item.reason)}</div> : null}
-        {item.status === "amount_mismatch" && item.target ? <div className="mt-1 text-xs text-warn">{t("adm1.camt.expected", { amount: formatMoney(item.target.amountCents, item.target.currency) })}</div> : null}
+        {item.status === "amount_mismatch" && item.target ? <div className="mt-1 text-xs text-warn">{t("adm1.camt.expected", { amount: formatMoney(item.target.openCents, item.target.currency) })}</div> : null}
+        {item.target?.maybeBooked ? <div className="mt-1 text-xs text-warn">{t("club.part.importMaybe")}</div> : null}
+        {item.status === "partial" && item.target ? <div className="mt-1 text-xs text-ink-2">{t("club.part.import", { amount: formatMoney(item.target.openCents - item.amountCents, item.target.currency) })}</div> : null}
       </div>
     </label>
   );

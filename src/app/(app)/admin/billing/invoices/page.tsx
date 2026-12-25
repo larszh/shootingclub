@@ -7,6 +7,7 @@ import { AdminBillingTabs } from "@/modules/billing/ui/admin-tabs";
 import { YearSelect } from "@/modules/billing/ui/year-select";
 import { currentYear, listStandaloneInvoices, standaloneInvoiceYears } from "@/modules/billing/queries";
 import { matchesStandaloneFilter, parseStandaloneFilter, type StandaloneStatusFilter } from "@/modules/billing/standalone-hints";
+import { feeOpenCents, feePaidCents } from "@/modules/billing/types";
 import { StandaloneInvoiceList } from "@/modules/billing/ui/standalone-invoice-list";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -45,8 +46,8 @@ export default async function StandaloneInvoicesPage({ searchParams }: { searchP
       <AdminBillingTabs />
 
       <div className="stagger mb-4 grid grid-cols-2 gap-2.5">
-        <StatCard label={t("money.status.OPEN")} value={formatMoney(open.reduce((s, i) => s + i.amountCents, 0), currency)} hint={t(open.length === 1 ? "money.payments.invoices.one" : "money.payments.invoices.other", { n: open.length })} tone={open.length ? "warn" : "neutral"} />
-        <StatCard label={t("money.status.PAID")} value={formatMoney(paid.reduce((s, i) => s + i.amountCents, 0), currency)} hint={t(paid.length === 1 ? "money.payments.invoices.one" : "money.payments.invoices.other", { n: paid.length })} />
+        <StatCard label={t("money.status.OPEN")} value={formatMoney(open.reduce((s, i) => s + feeOpenCents(i), 0), currency)} hint={t(open.length === 1 ? "money.payments.invoices.one" : "money.payments.invoices.other", { n: open.length })} tone={open.length ? "warn" : "neutral"} />
+        <StatCard label={t("money.status.PAID")} value={formatMoney(all.reduce((s, i) => s + feePaidCents(i), 0), currency)} hint={t(paid.length === 1 ? "money.payments.invoices.one" : "money.payments.invoices.other", { n: paid.length })} />
       </div>
 
       <div className="animate-fade -mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">

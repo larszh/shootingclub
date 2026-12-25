@@ -5,6 +5,7 @@ import { getT, getTenantLocale } from "@/lib/i18n";
 import { dueDateInDays } from "@/modules/billing/dates";
 import { getBillingProfile, profileToCreditor, type BillingProfileView } from "./profile";
 import { ensureReference } from "./reference";
+import { feeOpenCents } from "./types";
 import { feeInvoiceTitle, isStandaloneFeeInvoice } from "./fee-title";
 import type { InvoiceDocumentProps } from "@/components/invoice-document";
 
@@ -13,7 +14,7 @@ export type InvoiceDocumentData = InvoiceDocumentProps & { qrMessage: string };
 
 type Inv = {
   id: string; tenantId: string; reference: string | null;
-  number: string; issuedAt: Date; dueAt: Date; status: string; currency: string; amountCents: number; year: number;
+  number: string; issuedAt: Date; dueAt: Date; status: string; currency: string; amountCents: number; paidCents: number; year: number;
   memberName: string; memberEmail: string | null; memberAddress: string | null; categoryName: string; remindedAt: Date | null;
   runId?: string | null; membershipId?: string | null;
   run?: { title: string; note: string | null } | null;
@@ -45,7 +46,7 @@ export async function buildFeeInvoiceDocument(inv: Inv, tenantId: string, tenant
   const purpose = `${feeLabel} ${inv.number}`;
   const reference = inv.status === "OPEN" && profile.qrIban ? await ensureReference("FEE", inv, profile.iban) : inv.reference;
   const qr = inv.status === "OPEN"
-    ? await renderQrBillSvg({ amountCents: inv.amountCents, currency: inv.currency, creditor, debtor: { name: inv.memberName, street, zip, city }, message: purpose, reference: profile.qrIban ? reference : null, locale })
+    ? await renderQrBillSvg({ amountCents: feeOpenCents(inv), currency: inv.currency, creditor, debtor: { name: inv.memberName, street, zip, city }, message: purpose, reference: profile.qrIban ? reference : null, locale })
     : null;
   // Schützenstube-Einzelrechnung: die verrechneten Konsumationen einzeln aufführen.
   const kioskEntries = inv.runId
@@ -68,6 +69,7 @@ export async function buildFeeInvoiceDocument(inv: Inv, tenantId: string, tenant
     debtor: { name: inv.memberName, email: inv.memberEmail, street, zip, city, memberNumber: inv.membership?.memberNumber ?? null },
     lines: [{ label: feeLabel, sublabel: isStandaloneFeeInvoice(inv) ? null : inv.categoryName, amountCents: inv.amountCents, ...(items.length ? { items } : {}) }],
     totalCents: inv.amountCents,
+    paidCents: inv.status === "OPEN" ? inv.paidCents : 0,
     intro: opts?.reminder ? t("invoice.reminderIntro", { number: inv.number }) : null,
     note: inv.run?.note ?? null,
     reference: profile.qrIban ? reference : null,

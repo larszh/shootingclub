@@ -5,7 +5,7 @@ import { slugify } from "@/lib/utils";
 import { formatQrReference } from "@/lib/qr-reference";
 import { adminExportContext, csvAmount, csvResponse, toCsv } from "@/modules/billing/csv";
 import { feeInvoiceTitle } from "@/modules/billing/fee-title";
-import { FEE_INVOICE_STATUS, reminderCount, visiblePaymentNote } from "@/modules/billing/types";
+import { FEE_INVOICE_STATUS, feeOpenCents, feePaidCents, reminderCount, visiblePaymentNote } from "@/modules/billing/types";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
     include: { membership: { select: { memberNumber: true } }, run: { select: { title: true } } },
     orderBy: [{ number: "asc" }],
   });
-  const header = ["Nummer", "Titel", "Mitglied", "Mitglied-Nr.", "E-Mail", "Kategorie", "Betrag", "Währung", "Status", "Ausgestellt", "Fällig", "Bezahlt am", "QR-Referenz", "Mahnungen", "Letzte Mahnung", "Notiz"];
+  const header = ["Nummer", "Titel", "Mitglied", "Mitglied-Nr.", "E-Mail", "Kategorie", "Betrag", "Währung", "Status", "Ausgestellt", "Fällig", "Bezahlt am", "QR-Referenz", "Mahnungen", "Letzte Mahnung", "Notiz", "Eingegangen", "Noch offen"];
   const rows = invoices.map((i) => [
     i.number,
     feeInvoiceTitle(i, `Mitgliederbeitrag ${i.year}`),
@@ -41,6 +41,8 @@ export async function GET(req: NextRequest) {
     reminderCount(i.paymentNote, i.remindedAt),
     day(i.remindedAt),
     visiblePaymentNote(i.paymentNote) ?? "",
+    csvAmount(feePaidCents(i)),
+    csvAmount(feeOpenCents(i)),
   ]);
   return csvResponse(toCsv([header, ...rows]), `beitraege-${slugify(ctx.tenant.name) || "verein"}-${year}.csv`);
 }

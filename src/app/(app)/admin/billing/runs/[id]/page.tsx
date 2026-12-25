@@ -5,7 +5,7 @@ import { requireBillingAdmin } from "@/modules/billing/guard";
 import { Alert, Card, PageHeader, SectionTitle } from "@/components/ui";
 import { AdminBillingTabs } from "@/modules/billing/ui/admin-tabs";
 import { getRun, listInvoices } from "@/modules/billing/queries";
-import { reminderCount, visiblePaymentNote } from "@/modules/billing/types";
+import { reminderCount, visiblePaymentNote, feePaidCents } from "@/modules/billing/types";
 import { isOverdue, nowDate } from "@/modules/billing/dates";
 import { MarkRemindedButton } from "@/modules/billing/ui/invoice-actions";
 import { RunInvoiceList } from "@/modules/billing/ui/run-invoice-list";
@@ -39,7 +39,7 @@ export default async function RunDetailPage({ params, searchParams }: { params: 
   };
   const active = all.filter((i) => i.status !== "CANCELLED");
   const totalCents = active.reduce((a, i) => a + i.amountCents, 0);
-  const paidCents = active.filter((i) => i.status === "PAID").reduce((a, i) => a + i.amountCents, 0);
+  const paidCents = active.reduce((a, i) => a + feePaidCents(i), 0);
   const share = totalCents ? Math.round((paidCents / totalCents) * 100) : 0;
   const currency = all[0]?.currency ?? "CHF";
   const FILTERS = ["all", "open", "overdue", "reminded", "paid"] as const;
@@ -82,7 +82,7 @@ export default async function RunDetailPage({ params, searchParams }: { params: 
       <RunInvoiceList
         key={filter}
         invoices={list.map((i) => ({
-          id: i.id, memberName: i.memberName, number: i.number, categoryName: i.categoryName, amountCents: i.amountCents, currency: i.currency, status: i.status,
+          id: i.id, memberName: i.memberName, number: i.number, categoryName: i.categoryName, amountCents: i.amountCents, paidCents: i.paidCents, currency: i.currency, status: i.status,
           remindedAt: i.remindedAt, paidAt: i.paidAt, reminders: reminderCount(i.paymentNote, i.remindedAt), overdue: overdue(i), note: visiblePaymentNote(i.paymentNote),
         }))}
       />

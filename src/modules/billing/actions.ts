@@ -9,7 +9,7 @@ import type { ActionResult } from "@/lib/action-result";
 import { lfail as fail, lok as ok } from "@/lib/i18n/extra/admin1/action-result";
 import { parseMoneyToCents } from "@/lib/money";
 import { z } from "zod";
-import { categorySchema, isValidIban, joinNoteLines, profileSchema, reminderCount, runSchema, withReminderCount } from "./types";
+import { categorySchema, feeOpenCents, isValidIban, joinNoteLines, profileSchema, reminderCount, runSchema, withReminderCount } from "./types";
 import { ensureReference, tenantQrIban } from "./reference";
 import { isQrIban } from "@/lib/qr-reference";
 import { todayZurich, zurichParts } from "@/lib/time";
@@ -324,6 +324,9 @@ export async function setFeeInvoiceStatusAction(id: string, status: "OPEN" | "PA
     const inv = await tx.feeInvoice.findUnique({ where: { id } });
     if (!inv || inv.tenantId !== ctx.tenant.id) return { error: "Nicht gefunden" };
     if (inv.status === status && note === undefined) return { error: null, prev: inv.status, changed: false };
+    // Teilzahlungen: Mit eingegangenem Geld nicht stornieren, und voll gedeckt nicht wieder öffnen
+    if (status === "CANCELLED" && inv.status !== "CANCELLED" && inv.paidCents > 0) return { error: "", key: "club.part.err.cancel" };
+    if (status === "OPEN" && inv.paidCents >= inv.amountCents && inv.paidCents > 0) return { error: "", key: "club.part.err.reopen" };
     const blocked = await kioskReopenBlocked(tx, inv, status);
     if (blocked) return { error: blocked };
     const paidAt = status === "PAID" ? (inv.status === "PAID" && inv.paidAt ? inv.paidAt : new Date()) : null;
@@ -335,7 +338,7 @@ export async function setFeeInvoiceStatusAction(id: string, status: "OPEN" | "PA
     await tx.feeInvoice.update({ where: { id }, data: { status, paidAt, cancelledAt, ...(paymentNote !== undefined ? { paymentNote } : {}) } });
     return { error: null, prev: inv.status, changed: true };
   });
-  if (result.error !== null) return fail(result.error);
+  if (result.error !== null) return result.key ? fail(getT(await getRequestLocale())(result.key)) : fail(result.error);
   if (!result.changed) return ok();
   if (result.prev !== "CANCELLED" && status === "CANCELLED") {
     await recordAccountingEvent({ tenantId: ctx.tenant.id, kind: "cancel", entity: "FeeInvoice", entityId: id, actorId: ctx.user.id, actorName: ctx.user.name });
@@ -356,7 +359,7 @@ export async function markRemindedAction(ids: string[]): Promise<ActionResult> {
   if (!parsed.success) return fail("Ungültige Auswahl");
   const list = await db.feeInvoice.findMany({
     where: { id: { in: parsed.data }, tenantId: ctx.tenant.id, status: "OPEN" },
-    select: { id: true, paymentNote: true, remindedAt: true, tenantId: true, userId: true, number: true, categoryName: true, year: true, amountCents: true, currency: true, dueAt: true },
+    select: { id: true, paymentNote: true, remindedAt: true, tenantId: true, userId: true, number: true, categoryName: true, year: true, amountCents: true, currency: true, dueAt: true, paidCents: true, status: true },
   });
   const reminded: typeof list = [];
   const today = todayZurich();
@@ -370,7 +373,7 @@ export async function markRemindedAction(ids: string[]): Promise<ActionResult> {
     changed++;
   }
   // Mitglied erhält die Erinnerung per Push/E-Mail (Thema «reminders»)
-  notifyFeeInvoicesInBackground(reminded, "reminder");
+  notifyFeeInvoicesInBackground(reminded.map((i) => ({ ...i, amountCents: feeOpenCents(i) })), "reminder");
   revalidate();
   const t = getT(await getRequestLocale());
   return ok(undefined, changed ? t(changed === 1 ? "adm1.bill.msg.reminded.one" : "adm1.bill.msg.reminded.other", { n: changed }) : t("adm1.bill.msg.remindedToday"));

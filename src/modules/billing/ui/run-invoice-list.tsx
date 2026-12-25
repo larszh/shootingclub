@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BellRing, CheckCheck } from "lucide-react";
 import { bulkMarkFeeInvoicesPaidAction, markRemindedAction } from "@/modules/billing/actions";
-import { FEE_INVOICE_STATUS } from "@/modules/billing/types";
+import { FEE_INVOICE_STATUS, feeOpenCents } from "@/modules/billing/types";
 import { FeeInvoiceActions } from "@/modules/billing/ui/invoice-actions";
 import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
 import { Alert, Badge, Button, Card } from "@/components/ui";
@@ -17,7 +17,7 @@ import { formatDate } from "@/lib/i18n/core";
 import { useLocale, useT } from "@/components/locale";
 
 export type RunInvoiceDto = {
-  id: string; memberName: string; number: string; categoryName: string; amountCents: number; currency: string; status: string;
+  id: string; memberName: string; number: string; categoryName: string; amountCents: number; paidCents: number; currency: string; status: string;
   remindedAt: Date | null; paidAt: Date | null; reminders: number; overdue: boolean; note: string | null;
 };
 
@@ -31,7 +31,7 @@ export function RunInvoiceList({ invoices }: { invoices: RunInvoiceDto[] }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const openIds = invoices.filter((i) => i.status === "OPEN").map((i) => i.id);
   const chosen = openIds.filter((id) => selected.has(id));
-  const chosenTotal = invoices.filter((i) => chosen.includes(i.id)).reduce((a, i) => a + i.amountCents, 0);
+  const chosenTotal = invoices.filter((i) => chosen.includes(i.id)).reduce((a, i) => a + feeOpenCents(i), 0);
   const allChosen = openIds.length > 0 && chosen.length === openIds.length;
 
   const toggle = (id: string) => setSelected((s) => {
@@ -80,10 +80,11 @@ export function RunInvoiceList({ invoices }: { invoices: RunInvoiceDto[] }) {
                     {i.reminders > 0 ? <Badge tone="warn">{t("adm1.inv.reminded", { n: i.reminders })}{i.remindedAt ? `, ${t("adm1.inv.lastOn", { date: d(i.remindedAt) })}` : ""}</Badge> : null}
                   </div>
                 ) : null}
+                {isOpen && i.paidCents ? <div className="mt-0.5 text-xs text-ink-2">{t("club.part.of", { paid: formatMoney(i.paidCents, i.currency), total: formatMoney(i.amountCents, i.currency) })}</div> : null}
                 {i.note ? <div className="mt-0.5 text-xs text-ink-3 line-clamp-1">{i.note}</div> : null}
               </div>
-              <div className="text-right shrink-0"><div className="font-semibold tabular-nums text-sm">{formatMoney(i.amountCents, i.currency)}</div><Badge tone={st.tone}>{t(`money.status.${i.status}`)}</Badge></div>
-              <div className="flex basis-full items-center justify-end gap-1 sm:basis-auto"><InvoicePdfLink kind="fee" id={i.id} number={i.number} /><FeeInvoiceActions id={i.id} status={i.status} /></div>
+              <div className="text-right shrink-0"><div className="font-semibold tabular-nums text-sm">{formatMoney(isOpen ? feeOpenCents(i) : i.amountCents, i.currency)}</div><Badge tone={st.tone}>{t(`money.status.${i.status}`)}</Badge></div>
+              <div className="flex basis-full items-center justify-end gap-1 sm:basis-auto"><InvoicePdfLink kind="fee" id={i.id} number={i.number} /><FeeInvoiceActions id={i.id} status={i.status} hasParts={i.paidCents > 0} /></div>
             </div>
           );
         })}

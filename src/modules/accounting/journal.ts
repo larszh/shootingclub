@@ -7,6 +7,7 @@ import type { AccountKey, AccountPlan } from "./types";
  * Regeln (Buchungssatz «Soll / Haben»):
  * - Rechnung ausgestellt (issuedAt): Debitoren / Ertragskonto
  * - Rechnung bezahlt (Bank, Schalter, paidAt): Bank / Debitoren
+ * - Teilzahlung: Bank bzw. Kasse / Debitoren an ihrem Datum; am Bezahlt-Datum folgt nur noch der Rest.
  * - Online-Zahlung zur Rechnung: Bank / Debitoren am Zahlungsdatum, je Zahlung. Hat die Online-Zahlung die
  *   Rechnung auf «bezahlt» gesetzt (paidOnline), wird das Bezahlt-Datum nicht zusätzlich gebucht; ging
  *   das Geld doppelt ein (Bank und online), erscheinen beide Zahlungen.
@@ -80,13 +81,13 @@ export type OnlinePayment = {
   /** Gesetzt, wenn die Zahlung (von Hand) als erstattet vermerkt wurde: gilt für den Rest nach `refunds` */
   refundedAt: Date | null;
   /** Rückerstattungen über den Zahlungsanbieter, auch teilweise */
-  refunds?: Array<{ amountCents: number; at: Date }>;
+  refunds?: Array<{ amountCents: number; at: Date; /** Rechnung war noch offen: wieder geschuldet statt Ertrag zurück */ toDebtors?: boolean }>;
   /** Zu viel bezahlt (Rechnung war schon bezahlt): Rückerstattung gegen Debitoren statt Ertrag */
   surplus?: boolean;
 };
 
 /** Alle Rückerstattungen einer Zahlung: über den Anbieter und der von Hand vermerkte Rest. */
-export function refundsOf(p: OnlinePayment): Array<{ amountCents: number; at: Date }> {
+export function refundsOf(p: OnlinePayment): NonNullable<OnlinePayment["refunds"]> {
   const list = p.refunds ?? [];
   const rest = p.amountCents - list.reduce((a, r) => a + r.amountCents, 0);
   return p.refundedAt && rest > 0 ? [...list, { amountCents: rest, at: p.refundedAt }] : list;
@@ -112,6 +113,8 @@ export type InvoiceDoc = {
   refundedAt: Date | null;
   cancelledAt: Date | null;
   onlinePayments: OnlinePayment[];
+  /** Teilzahlungen. Online eingegangene stehen in onlinePayments und werden hier nur vom Rest abgezogen. */
+  partPayments?: Array<{ amountCents: number; at: Date; method: string }>;
 };
 
 /** Zahlung ohne Rechnung: Reservation online bezahlt (ONLINE) oder bar vor Ort (CASH), Barverkäufe der Schützenstube (KIOSK). */
@@ -267,11 +270,17 @@ export function buildJournal(docs: JournalDocument[], accounts: AccountPlan, opt
       const pm = { amountCents: p.amountCents, currency: p.currency };
       push({ ...base, ...pm, type: "payment", date: day(p.paidAt), text: `${via} ${label}`, debit: bank, credit: debtors });
       for (const r of refundsOf(p)) {
-        push({ ...base, type: "refund", date: day(r.at), text: `Rückerstattung ${via} ${label}`, debit: p.surplus ? debtors : refundDebit, credit: bank, amountCents: r.amountCents, currency: p.currency });
+        push({ ...base, type: "refund", date: day(r.at), text: `Rückerstattung ${via} ${label}`, debit: p.surplus || r.toDebtors ? debtors : refundDebit, credit: bank, amountCents: r.amountCents, currency: p.currency });
       }
     }
+    let rest = d.amountCents;
+    for (const p of d.partPayments ?? []) {
+      rest -= p.amountCents;
+      if (p.method === "ONLINE") continue;
+      push({ ...base, type: "payment", date: day(p.at), text: `Teilzahlung ${label}`, debit: p.method === "CASH" ? accounts.cashAccount : bank, credit: debtors, amountCents: p.amountCents, currency: d.currency });
+    }
     if (d.status === "PAID" && !d.paidOnline) {
-      push({ ...base, ...money, type: "payment", date: day(d.paidAt ?? d.issuedAt), text: `Zahlung ${label}`, debit: bank, credit: debtors });
+      push({ ...base, ...money, amountCents: rest, type: "payment", date: day(d.paidAt ?? d.issuedAt), text: `Zahlung ${label}`, debit: bank, credit: debtors });
       if (d.refundedAt) push({ ...base, ...money, type: "refund", date: day(d.refundedAt), text: `Rückerstattung ${label}`, debit: refundDebit, credit: bank });
     }
 

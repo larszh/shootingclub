@@ -25,7 +25,7 @@ export function periodBounds(from: string, to: string) {
 
 const PAYMENT_DONE = ["PAID", "REFUNDED"];
 
-type PaymentRow = { id: string; provider: string; status: string; amountCents: number; currency: string; createdAt: Date; updatedAt: Date; paidAt: Date | null; detailsJson: string | null; refunds: Array<{ amountCents: number; doneAt: Date | null; createdAt: Date }> };
+type PaymentRow = { id: string; provider: string; status: string; amountCents: number; currency: string; createdAt: Date; updatedAt: Date; paidAt: Date | null; detailsJson: string | null; refunds: Array<{ amountCents: number; doneAt: Date | null; createdAt: Date; toDebtors: boolean }> };
 
 /** Verbucht am (ältere Zahlungen ohne Spalte: letzte Änderung bzw. Erstellung). */
 const settledAt = (p: PaymentRow) => p.paidAt ?? (p.status === "REFUNDED" ? p.createdAt : p.updatedAt);
@@ -43,7 +43,7 @@ function toOnlinePayment(p: PaymentRow, refundedAt: Date | null = null): OnlineP
     currency: p.currency,
     paidAt: settledAt(p),
     refundedAt: refunded ? p.updatedAt : refundedAt,
-    refunds: p.refunds.map((r) => ({ amountCents: r.amountCents, at: r.doneAt ?? r.createdAt })),
+    refunds: p.refunds.map((r) => ({ amountCents: r.amountCents, at: r.doneAt ?? r.createdAt, toDebtors: r.toDebtors })),
     surplus: paymentReviewFromDetails(p.detailsJson)?.kind === "REFUND",
   };
 }
@@ -74,7 +74,7 @@ function invoiceStatus(s: string): "OPEN" | "PAID" | "CANCELLED" {
 }
 
 const paymentSelect = { id: true, provider: true, status: true, amountCents: true, currency: true, createdAt: true, updatedAt: true, paidAt: true, detailsJson: true,
-  refunds: { where: { status: "DONE" }, select: { amountCents: true, doneAt: true, createdAt: true }, orderBy: { createdAt: "asc" } },
+  refunds: { where: { status: "DONE" }, select: { amountCents: true, doneAt: true, createdAt: true, toDebtors: true }, orderBy: { createdAt: "asc" } },
 } as const;
 
 export async function loadJournalDocuments(tenantId: string, from: string, to: string, opts?: { includeKioskCash?: boolean }): Promise<JournalDocument[]> {
@@ -92,6 +92,7 @@ export async function loadJournalDocuments(tenantId: string, from: string, to: s
         id: true, number: true, year: true, categoryName: true, amountCents: true, currency: true, status: true, issuedAt: true, paidAt: true, cancelledAt: true, updatedAt: true,
         runId: true, membershipId: true, run: { select: { title: true } },
         payments: { where: { status: { in: PAYMENT_DONE } }, select: paymentSelect, orderBy: { createdAt: "asc" } },
+        partPayments: { select: { amountCents: true, paidAt: true, method: true, paymentId: true }, orderBy: { paidAt: "asc" } },
       },
     }),
     db.invoice.findMany({
@@ -187,9 +188,11 @@ export async function loadJournalDocuments(tenantId: string, from: string, to: s
     docs.push({
       type: "invoice", source: "FEE", id: f.id, number: f.number, kind, label,
       amountCents: f.amountCents, currency: f.currency, issuedAt: f.issuedAt, status: invoiceStatus(f.status),
-      paidAt: f.paidAt, paidOnline: paidByOnline(f.paidAt, f.payments), refundedAt: null,
+      paidAt: f.paidAt, // Online-Teilzahlungen haben die Rechnung nicht bezahlt gesetzt
+      paidOnline: paidByOnline(f.paidAt, f.payments.filter((p) => !f.partPayments.some((x) => x.paymentId === p.id))), refundedAt: null,
       cancelledAt: f.status === "CANCELLED" ? reversalDate(f.cancelledAt, events.get(eventKey("cancel", "FeeInvoice", f.id)), f.updatedAt) : null,
       onlinePayments: f.payments.map((p) => toOnlinePayment(p)),
+      partPayments: f.partPayments.map((p) => ({ amountCents: p.amountCents, at: p.paidAt, method: p.method })),
     });
   }
 

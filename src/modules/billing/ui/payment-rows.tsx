@@ -35,6 +35,12 @@ export function SourceIcon({ source, tone = "neutral" }: { source: PaymentSource
   );
 }
 
+/** «CHF 40.00 von CHF 100.00 bezahlt» bei Teilzahlungen, sonst null. */
+function partText(item: PaymentItem, locale: Locale) {
+  if (!item.partPaidCents) return null;
+  return getT(locale)("club.part.of", { paid: formatMoney(item.partPaidCents, item.currency), total: formatMoney(item.amountCents + item.partPaidCents, item.currency) });
+}
+
 export function dueText(item: PaymentItem, locale: Locale = "de") {
   const t = getT(locale);
   const day = (d: Date) => formatDate(d, locale);
@@ -73,6 +79,7 @@ export function OpenPaymentCard({ item: raw, payee, locale = "de" }: { item: Pay
             {[item.number, item.sourceText, item.detail].filter(Boolean).join(" · ")}
           </div>
           {due ? <div className={cn("mt-0.5 text-xs font-medium", item.overdue ? "text-danger" : "text-ink-2")}>{due}</div> : null}
+          {raw.partPaidCents ? <div className="mt-0.5 text-xs text-ink-3">{partText(raw, locale)}</div> : null}
         </div>
         <div className="shrink-0 text-right">
           <div className="text-lg font-semibold tabular-nums">{formatMoney(item.amountCents, item.currency)}</div>
@@ -143,6 +150,7 @@ export function PaymentRow({ item: raw, showMember, locale = "de" }: { item: Pay
         <div className="truncate font-medium">{item.title}</div>
         <div className="truncate text-xs text-ink-3">{sub}</div>
         {due ? <div className={cn("text-xs", item.overdue ? "font-medium text-danger" : "text-ink-3")}>{due}</div> : null}
+        {raw.partPaidCents ? <div className="text-xs text-ink-3">{partText(raw, locale)}</div> : null}
       </div>
       <div className="shrink-0 text-right">
         <div className="font-semibold tabular-nums">{formatMoney(item.amountCents, item.currency)}</div>

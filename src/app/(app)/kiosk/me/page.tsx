@@ -6,7 +6,7 @@ import { formatMoney } from "@/lib/money";
 import { formatDate, formatDateTime, getRequestLocale, getT } from "@/lib/i18n";
 import { requireKiosk } from "@/modules/kiosk/guard";
 import { myKiosk } from "@/modules/kiosk/queries";
-import { FEE_INVOICE_STATUS } from "@/modules/billing/types";
+import { FEE_INVOICE_STATUS, feeOpenCents } from "@/modules/billing/types";
 import { getBillingProfile } from "@/modules/billing/profile";
 import { tPlural } from "@/modules/billing/ui/i18n";
 
@@ -71,7 +71,7 @@ export default async function MyKioskPage({ searchParams }: { searchParams: Prom
                     <div className="flex flex-wrap items-center gap-1.5"><span className="truncate font-medium">{i.categoryName}</span><Badge tone={st.tone}>{st.label}</Badge></div>
                     <div className="text-xs text-ink-3">{t("money.kiosk.number", { number: i.number })} · {formatDate(i.issuedAt, locale)}{i.status === "OPEN" ? ` · ${t("money.due.payableUntil", { date: formatDate(i.dueAt, locale) })}` : ""} · {tPlural(t, "money.kiosk.positions", i.items.length)}</div>
                   </div>
-                  <span className="shrink-0 font-medium tabular-nums">{formatMoney(i.amountCents, i.currency)}</span>
+                  <span className="shrink-0 font-medium tabular-nums">{formatMoney(i.status === "OPEN" ? feeOpenCents(i) : i.amountCents, i.currency)}</span>
                   <ChevronDown className="h-4 w-4 shrink-0 text-ink-3 transition-transform group-open:rotate-180" aria-hidden />
                 </summary>
                 <div className="border-t border-line bg-surface-2/50">

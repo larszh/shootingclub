@@ -1,9 +1,10 @@
 import type { CamtCredit } from "./camt";
 
-export type ImportStatus = "matched" | "amount_mismatch" | "already_paid" | "duplicate" | "ambiguous" | "unmatched";
+export type ImportStatus = "matched" | "partial" | "amount_mismatch" | "already_paid" | "duplicate" | "ambiguous" | "unmatched";
 
 export const IMPORT_STATUS_LABEL: Record<ImportStatus, { label: string; tone: "ok" | "warn" | "outline" | "accent" | "neutral" }> = {
   matched: { label: "Zugeordnet", tone: "ok" },
+  partial: { label: "Teilzahlung", tone: "warn" },
   amount_mismatch: { label: "Betrag weicht ab", tone: "warn" },
   already_paid: { label: "Bereits bezahlt", tone: "outline" },
   duplicate: { label: "Doppelt in Datei", tone: "outline" },
@@ -18,6 +19,10 @@ export type ImportTarget = {
   name: string;
   label: string;
   amountCents: number;
+  /** Derselbe Betrag ist schon von Hand als Teilzahlung erfasst: vermutlich dieselbe Zahlung */
+  maybeBooked?: boolean;
+  /** Zum Zeitpunkt dieser Gutschrift noch offen (Beiträge: nach Teilzahlungen) */
+  openCents: number;
   currency: string;
   status: string;
 };

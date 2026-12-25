@@ -177,7 +177,7 @@ export async function getMemberDetail(tenantId: string, membershipId: string) {
       take: 5,
       select: { id: true, total: true, isOfficial: true, passed: true, match: { select: { id: true, date: true, title: true, program: { select: { name: true } } } } },
     }),
-    db.feeInvoice.aggregate({ where: { tenantId, status: "OPEN", OR: [{ membershipId: m.id }, { userId: m.userId }] }, _count: { _all: true }, _sum: { amountCents: true } }),
+    db.feeInvoice.aggregate({ where: { tenantId, status: "OPEN", OR: [{ membershipId: m.id }, { userId: m.userId }] }, _count: { _all: true }, _sum: { amountCents: true, paidCents: true } }),
     db.invoice.count({ where: { tenantId, status: "OPEN", booking: { userId: m.userId } } }),
     db.ammoOrder.count({ where: { tenantId, userId: m.userId, paymentStatus: "UNPAID", invoiceNumber: { not: null } } }),
   ]);
@@ -185,7 +185,7 @@ export async function getMemberDetail(tenantId: string, membershipId: string) {
     membership: m,
     access: accessState({ email: m.user.email, passwordSetAt: m.user.passwordSetAt, openInvites: m.user._count.authTokens }),
     results,
-    openInvoices: { fees: openFees._count._all, feesCents: openFees._sum.amountCents ?? 0, bookings: openBookings, ammo: openAmmo },
+    openInvoices: { fees: openFees._count._all, feesCents: (openFees._sum.amountCents ?? 0) - (openFees._sum.paidCents ?? 0), bookings: openBookings, ammo: openAmmo },
   };
 }
 

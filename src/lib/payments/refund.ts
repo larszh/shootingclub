@@ -6,6 +6,7 @@ import { formatMoney } from "@/lib/money";
 import { formatMoneyLocale, getT } from "@/lib/i18n/core";
 import { recordAccountingEvent } from "@/modules/accounting/events";
 import { appendPaymentNote } from "@/modules/billing/types";
+import { reducePartPayment } from "@/modules/billing/part-payments";
 import { getActiveProvider } from "./index";
 import { providerLabel } from "./catalog";
 import { providerDetails } from "./logic";
@@ -104,6 +105,7 @@ async function finishRefund(tenantId: string, refundId: string, actor: Actor, pr
       }
     }
     if (p.feeInvoice) {
+      if (await reducePartPayment(tx, p.id, refund.amountCents)) await tx.paymentRefund.update({ where: { id: refundId }, data: { toDebtors: true } });
       const note = `${formatMoney(refund.amountCents, refund.currency)} online erstattet (${providerLabel(p.provider)})`;
       await tx.feeInvoice.update({ where: { id: p.feeInvoice.id }, data: { paymentNote: appendPaymentNote(p.feeInvoice.paymentNote, note) } });
     }

@@ -191,7 +191,7 @@ export async function myKiosk(tenantId: string, userId: string) {
     ? await db.feeInvoice.findMany({
       where: { tenantId, userId, id: { in: ids } },
       orderBy: { issuedAt: "desc" },
-      select: { id: true, number: true, categoryName: true, amountCents: true, currency: true, status: true, issuedAt: true, dueAt: true },
+      select: { id: true, number: true, categoryName: true, amountCents: true, paidCents: true, currency: true, status: true, issuedAt: true, dueAt: true },
     })
     : [];
   // Positionen pro Rechnung, damit das Mitglied nachvollziehen kann, was verrechnet wurde.
@@ -217,7 +217,7 @@ export async function kioskInvoices(tenantId: string, take = 30) {
   const counts = new Map(groups.map((g) => [g.billedInvoiceId!, g._count._all]));
   if (!counts.size) return [];
   const ids = [...counts.keys()];
-  const select = { id: true, number: true, memberName: true, categoryName: true, amountCents: true, currency: true, status: true, issuedAt: true, paidAt: true } as const;
+  const select = { id: true, number: true, memberName: true, categoryName: true, amountCents: true, paidCents: true, currency: true, status: true, issuedAt: true, paidAt: true } as const;
   const orderBy = [{ issuedAt: "desc" as const }, { number: "desc" as const }];
   // Alle offenen, dazu die neuesten bezahlten/stornierten.
   const [open, done] = await Promise.all([

@@ -72,7 +72,7 @@ export async function collectPersonalData(userId: string) {
     }),
     db.feeInvoice.findMany({
       where: { userId },
-      select: { number: true, year: true, memberName: true, memberAddress: true, categoryName: true, amountCents: true, currency: true, issuedAt: true, dueAt: true, status: true, paidAt: true, cancelledAt: true, tenant: { select: { name: true } } },
+      select: { number: true, year: true, memberName: true, memberAddress: true, categoryName: true, amountCents: true, currency: true, issuedAt: true, dueAt: true, status: true, paidAt: true, cancelledAt: true, partPayments: { where: { amountCents: { gt: 0 } }, select: { amountCents: true, paidAt: true, method: true }, orderBy: { paidAt: "asc" } }, tenant: { select: { name: true } } },
       orderBy: { issuedAt: "desc" },
     }),
     db.ammoOrder.findMany({
@@ -240,7 +240,7 @@ export async function collectPersonalData(userId: string) {
       invoice: b.invoice ? { number: b.invoice.number, issuedAt: iso(b.invoice.issuedAt), dueAt: iso(b.invoice.dueAt), status: b.invoice.status, amount: chf(b.invoice.amountCents), paidAt: iso(b.invoice.paidAt), cancelledAt: iso(b.invoice.cancelledAt) } : null,
     })),
     invoices: {
-      fees: feeInvoices.map((f) => ({ club: f.tenant.name, number: f.number, year: f.year, name: f.memberName, address: f.memberAddress, category: f.categoryName, amount: chf(f.amountCents), currency: f.currency, issuedAt: iso(f.issuedAt), dueAt: iso(f.dueAt), status: f.status, paidAt: iso(f.paidAt), cancelledAt: iso(f.cancelledAt) })),
+      fees: feeInvoices.map((f) => ({ club: f.tenant.name, number: f.number, year: f.year, name: f.memberName, address: f.memberAddress, category: f.categoryName, amount: chf(f.amountCents), currency: f.currency, issuedAt: iso(f.issuedAt), dueAt: iso(f.dueAt), status: f.status, paidAt: iso(f.paidAt), cancelledAt: iso(f.cancelledAt), partPayments: f.partPayments.map((p) => ({ amount: chf(p.amountCents), paidAt: iso(p.paidAt), method: p.method })) })),
       ammo: ammoOrders.map((o) => ({ club: o.tenant.name, status: o.status, invoiceNumber: o.invoiceNumber, total: chf(o.totalCents), currency: o.currency, orderedAt: iso(o.createdAt), issuedAt: iso(o.issuedAt), invoiceIssuedAt: iso(o.invoiceIssuedAt), dueAt: iso(o.dueAt), paymentStatus: o.paymentStatus, paidAt: iso(o.paidAt), cancelledAt: iso(o.cancelledAt), note: o.note, items: o.items.map((i) => ({ product: i.productName, caliber: i.caliber, quantity: i.quantity, unit: i.unitLabel, total: chf(i.totalCents) })) })),
     },
     onlineRefunds: refunds.map((r) => ({ amount: chf(r.amountCents), currency: r.currency, refundedAt: iso(r.doneAt), provider: r.payment.provider, invoice: r.payment.feeInvoice?.number ?? null, booking: r.payment.booking ? iso(r.payment.booking.startsAt) : null })),
@@ -415,6 +415,7 @@ export async function pseudonymizeUser(userId: string): Promise<{ email: string;
     db.matchParticipant.updateMany({ where: { userId, guestName: { not: null } }, data: { guestName: null } }),
     db.rangeVisit.updateMany({ where: { userId }, data: { note: null } }),
     // Papierkorb: gelöschte Durchgänge bleiben bis zum Ablauf zurückholbar, ohne Namen der Person
+    db.feePayment.updateMany({ where: { createdById: userId }, data: { createdByName: DELETED_USER_NAME } }),
     db.paymentRefund.updateMany({ where: { createdById: userId }, data: { createdByName: DELETED_USER_NAME } }),
     db.trashItem.updateMany({ where: { deletedById: userId }, data: { deletedByName: DELETED_USER_NAME } }),
     db.kioskEntry.deleteMany({ where: { userId, billedInvoiceId: null, paidCash: false } }),
@@ -528,7 +529,7 @@ export async function buildTenantArchiveFiles(tenantId: string): Promise<Record<
     }),
     db.feeInvoice.findMany({
       where: { tenantId },
-      select: { number: true, year: true, memberName: true, memberEmail: true, categoryName: true, amountCents: true, currency: true, issuedAt: true, dueAt: true, status: true, reference: true, paidAt: true, paymentNote: true, remindedAt: true },
+      select: { number: true, year: true, memberName: true, memberEmail: true, categoryName: true, amountCents: true, paidCents: true, currency: true, issuedAt: true, dueAt: true, status: true, reference: true, paidAt: true, paymentNote: true, remindedAt: true },
       orderBy: [{ year: "desc" }, { number: "asc" }],
     }),
     db.ammoOrder.findMany({
@@ -671,8 +672,8 @@ export async function buildTenantArchiveFiles(tenantId: string): Promise<Record<
     ]),
   ]);
   out["rechnungen-beitraege.csv"] = toCsv([
-    ["Nummer", "Jahr", "Name", "E-Mail", "Kategorie", "Betrag", "Währung", "Ausgestellt", "Fällig", "Status", "Bezahlt am", "QR-Referenz", "Gemahnt", "Zahlungsnotiz"],
-    ...feeInvoices.map((f) => [f.number, f.year, f.memberName, f.memberEmail, f.categoryName, chf(f.amountCents), f.currency, d10(f.issuedAt), d10(f.dueAt), f.status, d10(f.paidAt), f.reference, d10(f.remindedAt), f.paymentNote]),
+    ["Nummer", "Jahr", "Name", "E-Mail", "Kategorie", "Betrag", "Währung", "Ausgestellt", "Fällig", "Status", "Bezahlt am", "QR-Referenz", "Gemahnt", "Zahlungsnotiz", "Davon als Teilzahlung"],
+    ...feeInvoices.map((f) => [f.number, f.year, f.memberName, f.memberEmail, f.categoryName, chf(f.amountCents), f.currency, d10(f.issuedAt), d10(f.dueAt), f.status, d10(f.paidAt), f.reference, d10(f.remindedAt), f.paymentNote, chf(f.paidCents)]),
   ]);
   out["rechnungen-reservationen.csv"] = toCsv([
     ["Nummer", "Person", "Ressource", "Betrag", "Ausgestellt", "Fällig", "Status", "Bezahlt am", "QR-Referenz"],

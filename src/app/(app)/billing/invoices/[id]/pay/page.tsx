@@ -9,6 +9,7 @@ import { formatDate, getRequestLocale, getT } from "@/lib/i18n";
 import { localizeMethods } from "@/modules/billing/ui/i18n";
 import { providerLabel, providerMethods } from "@/lib/payments/catalog";
 import { canPayFeeInvoiceOnline } from "@/lib/payments/logic";
+import { feeOpenCents } from "@/modules/billing/types";
 import { getOnlineFeeProviderKey } from "@/modules/billing/payments";
 import { localizedFeeInvoiceTitle } from "../../../fee-title-i18n";
 import { InvoicePdfLink } from "@/modules/billing/ui/pdf-link";
@@ -48,7 +49,8 @@ export default async function PayFeeInvoicePage({ params }: { params: Promise<{ 
         <div>
           <div className="text-sm text-ink-3">{inv.number} · {t("money.due.payableUntil", { date: formatDate(inv.dueAt, locale) })}</div>
           <div className="mt-0.5 text-lg font-semibold">{title}</div>
-          <div className="mt-2 text-3xl font-semibold tabular-nums">{formatMoney(inv.amountCents, inv.currency)}</div>
+          <div className="mt-2 text-3xl font-semibold tabular-nums">{formatMoney(feeOpenCents(inv), inv.currency)}</div>
+          {inv.paidCents ? <div className="mt-1 text-sm text-ink-3">{t("club.part.of", { paid: formatMoney(inv.paidCents, inv.currency), total: formatMoney(inv.amountCents, inv.currency) })}</div> : null}
         </div>
         <PayFeeInvoiceButton invoiceId={inv.id} label={t("money.pay.continueTo", { provider: providerLabel(providerKey) })} locale={locale} />
         <p className="flex items-start gap-2 text-xs text-ink-3">

@@ -16,6 +16,8 @@ export type InvoiceDocumentProps = {
   lines: InvoiceLine[];
   discount?: { label: string; amountCents: number } | null;
   totalCents: number;
+  /** Schon eingegangene Teilzahlungen einer offenen Rechnung */
+  paidCents?: number;
   note?: string | null;
   intro?: string | null;
   qrSvg?: string | null;
@@ -84,6 +86,12 @@ export function InvoiceDocument(p: InvoiceDocumentProps) {
             ))}
             {p.discount && p.discount.amountCents > 0 ? <tr className="border-b border-neutral-200"><td className="py-2 text-neutral-600">{p.discount.label}</td><td className="py-2 text-right tabular-nums">− {money(p.discount.amountCents)}</td></tr> : null}
             <tr><td className="py-3 font-semibold">{t("invoice.total")}</td><td className="py-3 text-right font-semibold tabular-nums text-base">{money(p.totalCents)}</td></tr>
+            {p.paidCents ? (
+              <>
+                <tr><td className="py-1 text-neutral-600">{t("club.part.already")}</td><td className="py-1 text-right tabular-nums">− {money(p.paidCents)}</td></tr>
+                <tr className="border-t border-neutral-300"><td className="py-3 font-semibold">{t("club.part.open")}</td><td className="py-3 text-right font-semibold tabular-nums text-base">{money(p.totalCents - p.paidCents)}</td></tr>
+              </>
+            ) : null}
           </tbody>
         </table>
         {p.status === "PAID" ? <div className="mt-6 inline-block rounded border border-green-600 px-3 py-1 text-sm font-semibold text-green-700">{t("invoice.paid")}</div> : null}

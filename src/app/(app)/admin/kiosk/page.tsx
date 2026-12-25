@@ -9,7 +9,7 @@ import { requireKioskAdmin } from "@/modules/kiosk/guard";
 import { billingPreview, kioskInvoices, kioskStats } from "@/modules/kiosk/queries";
 import { invoiceCategoryName, periodPresets, resolvePeriod } from "@/modules/kiosk/logic";
 import { getBillingProfile } from "@/modules/billing/profile";
-import { FEE_INVOICE_STATUS } from "@/modules/billing/types";
+import { FEE_INVOICE_STATUS, feeOpenCents } from "@/modules/billing/types";
 import { KioskBillingPanel, type KioskBillingCandidate } from "@/modules/kiosk/ui/billing-panel";
 import { PeriodPicker } from "@/modules/kiosk/ui/period-picker";
 import { KioskInvoiceActions, ReleaseCancelledButton } from "@/modules/kiosk/ui/entry-buttons";
@@ -90,7 +90,7 @@ export default async function AdminKioskPage({ searchParams }: { searchParams: P
                     {i.status === "PAID" && i.paidAt ? ` · ${t("adm1.inv.paidOn", { date: formatDate(i.paidAt, locale) })}` : ""}
                   </div>
                 </div>
-                <span className="shrink-0 font-medium tabular-nums">{formatMoney(i.amountCents, i.currency)}</span>
+                <span className="shrink-0 font-medium tabular-nums">{formatMoney(i.status === "OPEN" ? feeOpenCents(i) : i.amountCents, i.currency)}</span>
                 {canSetStatus ? <KioskInvoiceActions id={i.id} number={i.number} status={i.status} /> : null}
               </div>
             );
