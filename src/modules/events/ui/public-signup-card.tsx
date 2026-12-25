@@ -11,7 +11,7 @@ import { ClubGuestForm } from "./guest-form";
 export type ExternalGuest = { id: string; name: string; email: string | null; phone: string | null; persons: number; note: string | null; byClub: boolean };
 
 /** Verwaltung «Anmeldung ohne Konto» auf der Anlass-Seite (nur events.manage): Link, QR-Code, Liste. */
-export async function PublicSignupCard({ event, guests, isPast, locale }: { event: { id: string; publicSignup: boolean; publicToken: string | null; isCancelled: boolean }; guests: ExternalGuest[]; isPast: boolean; locale: Locale }) {
+export async function PublicSignupCard({ event, guests, isPast, locale }: { event: { id: string; publicSignup: boolean; publicToken: string | null; isCancelled: boolean; capacity: number | null }; guests: ExternalGuest[]; isPast: boolean; locale: Locale }) {
   const t = getT(locale);
   const on = event.publicSignup && !!event.publicToken;
   const url = on ? appUrl(publicSignupPath(event.publicToken!)) : null;
@@ -69,7 +69,7 @@ export async function PublicSignupCard({ event, guests, isPast, locale }: { even
           <details className="mt-4 border-t border-line pt-1">
             <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">{t("club.guest.admin.addTitle")}</summary>
             <p className="mb-3 text-xs text-ink-3">{t("club.guest.admin.addText")}</p>
-            <ClubGuestForm eventId={event.id} />
+            <ClubGuestForm eventId={event.id} limited={event.capacity !== null} />
           </details>
         ) : null}
       </Card>

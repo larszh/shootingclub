@@ -7,7 +7,7 @@
 ## Ablauftests im Browser (E2E)
 
 Playwright-Tests in `e2e/` gehen die wichtigsten Abläufe durch: Anmelden, Registrieren, Beitritt mit
-Freigabe, Durchgang erfassen, Reservation, Anmeldung ohne Konto, Umfrage, Cup, Sprachwechsel,
+Freigabe, Durchgang erfassen, löschen und zurückholen, Reservation, Anmeldung ohne Konto, Warteliste, Umfrage, Cup, Sprachwechsel,
 Zugriffsschutz.
 
 **Nur gegen eine Demo-Datenbank laufen lassen, nie gegen die Produktion:** Die Tests legen Konten und

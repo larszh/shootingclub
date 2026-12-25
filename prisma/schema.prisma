@@ -172,6 +172,7 @@ model Tenant {
   aiCache             AiCache[]
   eventGuests         EventGuest[]
   polls               Poll[]
+  trashItems          TrashItem[]
   contests            Contest[]
 }
 
@@ -740,14 +741,15 @@ model Event {
 }
 
 model EventRsvp {
-  id        String   @id @default(cuid())
-  eventId   String
-  userId    String
-  status    String // YES | NO | MAYBE
-  guests    Int      @default(0)
-  note      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String    @id @default(cuid())
+  eventId      String
+  userId       String
+  status       String // YES | NO | MAYBE | WAIT (Warteliste)
+  guests       Int       @default(0)
+  note         String?
+  waitlistedAt DateTime? // seit wann auf der Warteliste (bestimmt die Reihenfolge)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -767,7 +769,8 @@ model EventGuest {
   persons      Int       @default(1) // Personen inklusive der angemeldeten
   note         String?
   locale       String    @default("de")
-  status       String    @default("CONFIRMED") // CONFIRMED | CANCELLED
+  status       String    @default("CONFIRMED") // CONFIRMED | WAITING (Warteliste) | CANCELLED
+  waitlistedAt DateTime? // seit wann auf der Warteliste (bestimmt die Reihenfolge)
   source       String    @default("PUBLIC") // PUBLIC | CLUB (vom Verein eingetragen)
   manageToken  String    @unique // geheimer Link zum Ändern und Abmelden
   createdAt    DateTime  @default(now())
@@ -1006,6 +1009,27 @@ model AmmoOrderItem {
 // ---------------------------------------------------------------------------
 // Plattform: Audit-Log, Mails, Jobs, Tokens, Push
 // ---------------------------------------------------------------------------
+
+/// Papierkorb: gelöschte Einträge als Kopie, bis expiresAt wiederherstellbar.
+model TrashItem {
+  id            String   @id @default(cuid())
+  tenantId      String
+  kind          String // MATCH
+  entityId      String // frühere ID, beim Wiederherstellen wieder verwendet
+  label         String // für die Liste, ohne Personendaten
+  payloadJson   String   @db.LongText
+  ownerId       String? // wer den Eintrag erfasst hat (sieht ihn im Papierkorb auch ohne Verwaltungsrecht)
+  deletedById   String?
+  deletedByName String?
+  deletedAt     DateTime @default(now())
+  expiresAt     DateTime
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([kind, entityId])
+  @@index([tenantId, kind, deletedAt])
+  @@index([expiresAt])
+}
 
 // Bewusst ohne Relationen: Einträge überleben das Löschen von Tenant und Benutzer.
 model AuditLog {

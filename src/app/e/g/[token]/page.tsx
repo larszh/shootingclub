@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
-import { CheckCircle2, LinkIcon, UserMinus } from "lucide-react";
+import { CheckCircle2, Hourglass, LinkIcon, UserMinus } from "lucide-react";
 import { Alert, Card, LinkButton, SectionTitle } from "@/components/ui";
 import { db } from "@/lib/db";
 import { getRequestLocale, getT } from "@/lib/i18n";
 import { nowDate } from "@/modules/events/queries";
 import { MAX_PUBLIC_PERSONS, canCancelGuest, freeSeats, publicEventState, publicSignupPath } from "@/modules/events/public";
 import { countSeats, findGuest } from "@/modules/events/public-service";
+import { guestKey, waitlistPosition } from "@/modules/events/waitlist";
+import { loadWaitlist } from "@/modules/events/waitlist-service";
 import { CancelGuestButton } from "@/modules/events/ui/guest-buttons";
 import { GuestEditForm } from "@/modules/events/ui/guest-form";
 import { PublicEventCard, PublicShell } from "@/modules/events/ui/public-shell";
@@ -34,19 +36,22 @@ export default async function GuestPage({ params, searchParams }: { params: Prom
   }
   const e = g.event;
   const now = nowDate();
-  const active = g.status === "CONFIRMED";
+  const waiting = g.status === "WAITING";
+  const active = g.status === "CONFIRMED" || waiting;
+  const position = waiting ? waitlistPosition(await loadWaitlist(db, e.id), guestKey(g.id)) : null;
   const state = publicEventState({ ...e, publicSignup: e.publicSignup || g.source === "CLUB" }, null, now);
-  const free = active && state === "open" ? freeSeats(e.capacity, await countSeats(db, e.id, { exceptGuestId: g.id })) : null;
+  const free = active && !waiting && state === "open" ? freeSeats(e.capacity, await countSeats(db, e.id, { exceptGuestId: g.id })) : null;
   return (
     <PublicShell tenant={e.tenant} publicToken={e.publicToken} locale={locale}>
-      <Card className={`animate-pop mb-4 flex items-start gap-3 p-4 ${active && !e.isCancelled ? "border-ok/40 bg-ok/10" : ""}`} role="status">
-        {active && !e.isCancelled ? <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-ok" aria-hidden /> : <UserMinus className="mt-0.5 h-6 w-6 shrink-0 text-ink-3" aria-hidden />}
+      <Card className={`animate-pop mb-4 flex items-start gap-3 p-4 ${active && !e.isCancelled ? (waiting ? "border-warn/40 bg-warn/10" : "border-ok/40 bg-ok/10") : ""}`} role="status">
+        {waiting && !e.isCancelled ? <Hourglass className="mt-0.5 h-6 w-6 shrink-0 text-warn" aria-hidden /> : active && !e.isCancelled ? <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-ok" aria-hidden /> : <UserMinus className="mt-0.5 h-6 w-6 shrink-0 text-ink-3" aria-hidden />}
         <div className="min-w-0">
-          <h2 className="font-semibold">{e.isCancelled ? t("club.guest.err.cancelled") : active ? t("club.guest.youAreIn", { name: g.name }) : t("club.guest.youAreOut")}</h2>
+          <h2 className="font-semibold">{e.isCancelled ? t("club.guest.err.cancelled") : waiting ? t("club.wait.public.youWait", { name: g.name }) : active ? t("club.guest.youAreIn", { name: g.name }) : t("club.guest.youAreOut")}</h2>
           {active && !e.isCancelled ? (
             <p className="mt-0.5 text-sm text-ink-2">
               {t(`club.guest.persons.${g.persons === 1 ? "one" : "other"}`, { n: g.persons })}
-              {sp.new && g.email ? <>. {t("club.guest.mailSent", { email: g.email })}</> : null}
+              {position ? <>. {t("club.wait.public.position", { n: position })}</> : null}
+              {sp.new && g.email && !waiting ? <>. {t("club.guest.mailSent", { email: g.email })}</> : null}
             </p>
           ) : null}
           {!active && !e.isCancelled && e.publicToken && publicEventState(e, null, now) === "open" ? (
@@ -54,7 +59,7 @@ export default async function GuestPage({ params, searchParams }: { params: Prom
           ) : null}
         </div>
       </Card>
-      <PublicEventCard event={e} title={e.title} description={e.description} icsHref={active && !e.isCancelled && e.publicToken ? `/e/${e.publicToken}/ics` : null} locale={locale} />
+      <PublicEventCard event={e} title={e.title} description={e.description} icsHref={active && !waiting && !e.isCancelled && e.publicToken ? `/e/${e.publicToken}/ics` : null} locale={locale} />
       {active && canCancelGuest(e, now) ? (
         <>
           <SectionTitle>{t("club.guest.change")}</SectionTitle>
@@ -64,7 +69,7 @@ export default async function GuestPage({ params, searchParams }: { params: Prom
             ) : (
               <Alert tone="info">{t("club.guest.onlyCancel")}</Alert>
             )}
-            <CancelGuestButton manageToken={token} />
+            <CancelGuestButton manageToken={token} waiting={waiting} />
           </Card>
         </>
       ) : null}

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { BadgeCheck, Ban, CalendarPlus, ChevronRight, CircleHelp, Clock, GraduationCap, HandHelping, MapPin, UserRound, X } from "lucide-react";
+import { BadgeCheck, Ban, CalendarPlus, ChevronRight, CircleHelp, Clock, GraduationCap, HandHelping, Hourglass, MapPin, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireModule } from "@/lib/tenant";
@@ -18,6 +18,7 @@ import { DateBadge, KindChip, RichText } from "@/modules/events/ui/bits";
 import { RsvpPanel } from "@/modules/events/ui/rsvp-panel";
 import { ShareButton } from "@/modules/events/ui/share-button";
 import { EventManageBar } from "@/modules/events/ui/manage-actions";
+import { RemoveGuestButton } from "@/modules/events/ui/guest-buttons";
 import { PublicSignupCard } from "@/modules/events/ui/public-signup-card";
 import { canSelfSignUp, staffing } from "@/modules/shifts/logic";
 import { nowDate } from "@/modules/billing/dates";
@@ -163,6 +164,8 @@ export default async function EventDetailPage({ params, searchParams }: { params
             capacity={e.capacity}
             seatsTaken={d.seatsTaken}
             deadlineLabel={e.rsvpDeadline ? deadlineLabelL(e.rsvpDeadline, locale) : null}
+            position={d.myPosition}
+            canLeave={!d.window.open && !e.isCancelled && e.startsAt.getTime() > now.getTime()}
             locale={locale}
           />
 
@@ -177,7 +180,7 @@ export default async function EventDetailPage({ params, searchParams }: { params
               <div className="mt-3">
                 <div className="flex justify-between text-xs text-ink-3"><span>{tPlural(t, "money.events.detail.seatsTaken", d.seatsTaken, { capacity: e.capacity })}</span>{d.isFull ? <span className="font-semibold text-warn">{t("money.events.full")}</span> : null}</div>
                 <div className="mt-1 h-2 overflow-hidden rounded-full bg-surface-2"><div className={cn("h-full rounded-full", d.isFull ? "bg-warn" : "bg-ok")} style={{ width: `${pct}%` }} /></div>
-                {d.isFull && counts.maybe > 0 ? <p className="mt-1.5 text-xs text-ink-3">{t("money.events.detail.waitlist", { n: counts.maybe })}</p> : null}
+                {counts.waiting > 0 ? <p className="mt-1.5 text-xs text-ink-3">{tPlural(t, "club.wait.count", counts.waiting)}</p> : null}
               </div>
             ) : null}
 
@@ -185,12 +188,30 @@ export default async function EventDetailPage({ params, searchParams }: { params
 
             {yes.length ? (
               <ul className="mt-3 divide-y divide-line border-t border-line">{yes.map((a) => <AttendeeRow key={a.userId} a={a} showNote={isManager} t={t} />)}</ul>
-            ) : (
+            ) : counts.external ? null : (
               <p className="mt-3 text-sm text-ink-3">{t("money.events.detail.noYes")}</p>
             )}
 
             {isManager ? (
               <>
+                {d.waitlist.length ? (
+                  <div className="mt-4">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-3"><Hourglass className="h-3.5 w-3.5" aria-hidden /> {t("club.wait.title")}</p>
+                    <p className="mt-1 text-xs text-ink-3">{t("club.wait.admin.text")}</p>
+                    <ol className="mt-1 divide-y divide-line">
+                      {d.waitlist.map((w, i) => (
+                        <li key={w.key} className="flex min-h-13 items-center gap-3 py-2">
+                          <span className="w-6 shrink-0 text-center text-sm font-semibold tabular-nums text-ink-3">{i + 1}</span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium">{w.name}{w.persons > 1 ? <span className="font-normal text-ink-3"> · {t("club.guest.persons.other", { n: w.persons })}</span> : null}</p>
+                            {w.guestId || w.note ? <p className="truncate text-xs text-ink-3">{[w.guestId ? t("club.wait.admin.noAccount") : null, w.note ? `«${w.note}»` : null].filter(Boolean).join(" · ")}</p> : null}
+                          </div>
+                          {w.guestId ? <RemoveGuestButton guestId={w.guestId} name={w.name} /> : null}
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                ) : null}
                 {maybe.length ? (
                   <div className="mt-4">
                     <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-3"><CircleHelp className="h-3.5 w-3.5" /> {rsvpLabel("MAYBE", locale)}</p>

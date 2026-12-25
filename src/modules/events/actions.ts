@@ -8,14 +8,15 @@ import { accessStatusWhere } from "@/lib/membership-access";
 import { requireModule } from "@/lib/tenant";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { addDays, todayZurich, zurichToUtc } from "@/lib/time";
-import { announcementSchema, computeTimes, daysBetween, eventFormSchema, recurrenceDates, rsvpSchema, type EventTimes } from "./types";
+import { announcementSchema, computeTimes, daysBetween, eventFormSchema, recurrenceDates, rsvpSchema, type EventTimes, type RsvpStatus } from "./types";
 import { getBaseUrl, tenantFeedPath, userFeedPath } from "./queries";
 import { notify } from "@/lib/notify";
 import { formatDate, formatDateTime } from "@/lib/i18n/core";
 import { getRequestLocale, getT } from "@/lib/i18n";
 import { localizeMessage } from "@/modules/billing/ui/i18n";
 import { purgeContentTranslations } from "@/modules/ai/content/service";
-import { relevantChange } from "./public";
+import { freeSeats, relevantChange } from "./public";
+import { promoteWaitlist } from "./waitlist-service";
 import { countSeats, lockEvent, mailEventGuests, newPublicToken } from "./public-service";
 import { longDateL, whenLabelL } from "./ui/i18n";
 
@@ -101,6 +102,8 @@ export async function saveEventAction(_prev: ActionResult | null, formData: Form
     const times = computeTimes(input, input.date, deadlineOffset);
     if ("error" in times) return fail(times.error, { [times.field]: times.error });
     await db.event.update({ where: { id: existing.id }, data: { ...base, ...times, ...(existing.publicToken ? {} : token()) } });
+    // Mehr Plätze: Wartende rücken sofort nach (blockiert das Speichern nie)
+    await promoteWaitlist(existing.id).catch((e) => console.error("[anlässe] Warteliste:", (e as Error).message));
     revalidateEvents(existing.id);
     // Neue Zeit oder neuer Ort: Angemeldete informieren (nie blockierend, nicht bei abgesagten oder vergangenen Anlässen)
     if (!existing.isCancelled && times.startsAt.getTime() > Date.now() && relevantChange(existing, { ...times, allDay: base.allDay, location: base.location })) {
@@ -134,15 +137,17 @@ export async function setEventCancelledAction(eventId: string, cancelled: boolea
   const res = await db.event.updateMany({ where: { id: String(eventId), tenantId: ctx.tenant.id }, data: { isCancelled: !!cancelled } });
   if (res.count === 0) return fail("Anlass nicht gefunden.");
   revalidateEvents(eventId);
-  // Angemeldete (Ja/Vielleicht) informieren – nie blockierend
-  void notifyEventCancellation(ctx.tenant.id, String(eventId), !!cancelled, ctx.user.id).catch(() => undefined);
+  // Angemeldete (Ja/Vielleicht/Warteliste) informieren – nie blockierend
+  void notifyEventCancellation(ctx.tenant.id, String(eventId), !!cancelled, ctx.user.id)
+    .then(() => (cancelled ? undefined : promoteWaitlist(String(eventId))))
+    .catch(() => undefined);
   return ok(undefined, cancelled ? "Anlass abgesagt." : "Anlass findet wieder statt.");
 }
 
 async function notifyEventCancellation(tenantId: string, eventId: string, cancelled: boolean, actorId: string) {
   const ev = await db.event.findFirst({
     where: { id: eventId, tenantId },
-    select: { id: true, title: true, startsAt: true, allDay: true, rsvps: { where: { status: { in: ["YES", "MAYBE"] } }, select: { userId: true } } },
+    select: { id: true, title: true, startsAt: true, allDay: true, rsvps: { where: { status: { in: ["YES", "MAYBE", "WAIT"] } }, select: { userId: true } } },
   });
   if (!ev || ev.startsAt.getTime() < Date.now() - 86_400_000) return;
   await mailEventGuests(ev.id, cancelled ? "cancelled" : "restored");
@@ -171,7 +176,7 @@ async function notifyEventCancellation(tenantId: string, eventId: string, cancel
 async function notifyEventChange(tenantId: string, eventId: string, actorId: string) {
   const ev = await db.event.findFirst({
     where: { id: eventId, tenantId },
-    select: { id: true, title: true, startsAt: true, endsAt: true, allDay: true, location: true, rsvps: { where: { status: { in: ["YES", "MAYBE"] } }, select: { userId: true } } },
+    select: { id: true, title: true, startsAt: true, endsAt: true, allDay: true, location: true, rsvps: { where: { status: { in: ["YES", "MAYBE", "WAIT"] } }, select: { userId: true } } },
   });
   if (!ev) return;
   await mailEventGuests(ev.id, "changed");
@@ -224,30 +229,38 @@ export async function rsvpAction(input: { eventId: string; status: string; guest
   if (!event.rsvpEnabled) return fail(tr("money.events.reason.noRsvp"));
   if (event.isCancelled) return fail(tr("money.events.reason.cancelled"));
   if (event.startsAt.getTime() <= now.getTime()) return fail(tr("money.events.reason.started"));
-  if (event.rsvpDeadline && event.rsvpDeadline.getTime() < now.getTime()) return fail(tr("money.events.reason.deadline"));
+  // Nach der Frist kann man sich noch abmelden (der Platz geht an die Warteliste), aber nicht mehr anmelden
+  const late = !!event.rsvpDeadline && event.rsvpDeadline.getTime() < now.getTime();
+  if (late && status !== "NO") return fail(tr("money.events.reason.deadline"));
 
-  const result = await db.$transaction(async (tx) => {
-    if (status === "YES" && event.capacity !== null) {
-      // Zeile sperren, damit parallele Zusagen die Kapazität nicht gemeinsam überschreiten
-      await lockEvent(tx, event.id);
-      const free = event.capacity - (await countSeats(tx, event.id, { exceptUserId: ctx.user.id }));
-      if (1 + guests > free) {
-        return free > 0
-          ? fail(tr(`money.events.msg.seatsLeft.${free === 1 ? "one" : "other"}`, { n: free }))
-          : fail(tr("money.events.msg.full"));
+  const result = await db.$transaction(async (tx): Promise<{ error: ActionResult } | { saved: RsvpStatus; freed: boolean }> => {
+    // Zeile sperren, damit parallele Zusagen die Kapazität nicht gemeinsam überschreiten
+    await lockEvent(tx, event.id);
+    const where = { eventId_userId: { eventId: event.id, userId: ctx.user.id } };
+    const prev = await tx.eventRsvp.findUnique({ where, select: { status: true, guests: true, waitlistedAt: true } });
+    if (late && prev?.status !== "YES" && prev?.status !== "WAIT") return { error: fail(tr("money.events.reason.deadline")) };
+    let saved: RsvpStatus = status;
+    if (status === "YES" || status === "WAIT") {
+      const { capacity } = await tx.event.findUniqueOrThrow({ where: { id: event.id }, select: { capacity: true } });
+      const free = freeSeats(capacity, await countSeats(tx, event.id, { exceptUserId: ctx.user.id }));
+      // Wer schon dabei ist und nicht mehr Personen mitbringt, darf immer speichern (auch wenn der Verein die Plätze gekürzt hat)
+      const fits = free === null || 1 + guests <= free || (prev?.status === "YES" && guests <= prev.guests);
+      if (status === "YES" && !fits) {
+        return { error: free && free > 0 ? fail(tr(`money.events.msg.seatsLeft.${free === 1 ? "one" : "other"}`, { n: free })) : fail(tr("money.events.msg.full")) };
       }
+      // Inzwischen hat es doch Platz: direkt zusagen
+      if (fits) saved = "YES";
     }
-    await tx.eventRsvp.upsert({
-      where: { eventId_userId: { eventId: event.id, userId: ctx.user.id } },
-      update: { status, guests, note: note ?? null },
-      create: { eventId: event.id, userId: ctx.user.id, status, guests, note: note ?? null },
-    });
-    return null;
+    // Wer schon wartet, behält beim Ändern seinen Rang
+    const waitlistedAt = saved === "WAIT" ? (prev?.status === "WAIT" ? (prev.waitlistedAt ?? now) : now) : null;
+    const data = { status: saved, guests, note: note ?? null, waitlistedAt };
+    await tx.eventRsvp.upsert({ where, update: data, create: { eventId: event.id, userId: ctx.user.id, ...data } });
+    return { saved, freed: prev?.status === "YES" && (saved !== "YES" || guests < prev.guests) };
   });
-  if (result) return result;
+  if ("error" in result) return result.error;
+  if (result.freed) await promoteWaitlist(event.id);
   revalidateEvents(event.id);
-  const msg = tr(status === "YES" ? "money.events.msg.yes" : status === "MAYBE" ? "money.events.msg.maybe" : "money.events.msg.no");
-  return ok(undefined, msg);
+  return ok(undefined, tr(result.saved === "WAIT" ? "club.wait.msg.joined" : `money.events.msg.${result.saved === "YES" ? "yes" : result.saved === "MAYBE" ? "maybe" : "no"}`));
 }
 
 // ---------------------------------------------------------------------------

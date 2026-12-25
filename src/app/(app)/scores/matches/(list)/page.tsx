@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
-import { History, Play, SearchX } from "lucide-react";
+import Link from "next/link";
+import { History, Play, SearchX, Trash2 } from "lucide-react";
 import { requireModule } from "@/lib/tenant";
 import { EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { listMatches, listPrograms } from "@/modules/scores/queries";
 import { MATCH_PERIODS, matchPeriodRange } from "@/modules/scores/analytics";
 import { zurichParts } from "@/lib/time";
+import { countTrash } from "@/modules/scores/trash";
 import { MatchRow } from "@/modules/scores/ui/match-row";
 import { MatchFilters } from "@/modules/scores/ui/match-filters";
 import { ExportLink } from "@/modules/scores/ui/export-link";
@@ -43,9 +45,10 @@ export default async function MatchesPage({ searchParams }: { searchParams: Prom
     period: MATCH_PERIODS.some((p) => p.key && p.key === pick(raw.period)) ? pick(raw.period) : undefined,
   };
   const { range, exportQs } = rangeFor(values.period);
-  const [matches, programs] = await Promise.all([
+  const [matches, programs, trashed] = await Promise.all([
     listMatches(ctx, { limit: 100, programId: values.programId, status: values.status, q: values.q, ...range, locale }),
     listPrograms(ctx, { includeArchived: true, includeHidden: true, locale }),
+    countTrash(ctx),
   ]);
   const viewAll = ctx.can("match.viewAll");
   const filtered = Boolean(values.q || values.programId || values.status || values.period);
@@ -78,6 +81,9 @@ export default async function MatchesPage({ searchParams }: { searchParams: Prom
         <ExportLink href="/api/export/scores/me">{t("shooting.export.mine")}</ExportLink>
         {viewAll ? <ExportLink href={`/api/export/scores/tenant${exportQs.size ? `?${exportQs.toString()}` : ""}`}>{t("shooting.export.tenant")}</ExportLink> : null}
       </div>
+      {trashed ? (
+        <Link href="/scores/trash" className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-3 underline-offset-2 hover:text-ink hover:underline"><Trash2 className="h-4 w-4" aria-hidden /> {t("club.trash.title")} ({trashed})</Link>
+      ) : null}
     </div>
   );
 }

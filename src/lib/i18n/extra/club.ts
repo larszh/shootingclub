@@ -1,5 +1,5 @@
 /**
- * Zusatz-Wörterbuch «club» (Welle G): Anmeldung ohne Konto, Umfragen, Gruppen und Cup, Startassistent.
+ * Zusatz-Wörterbuch «club» (ab Welle G): Anmeldung ohne Konto, Warteliste, Umfragen, Gruppen und Cup, Startassistent, Papierkorb.
  * Aufbau: pro Schlüssel ein Tupel [de, fr, it, en] in den Teil-Dateien unter ./club/.
  * Mehrzahl über `<basis>.one`/`<basis>.other` (Platzhalter {n}).
  */
@@ -9,8 +9,10 @@ import guests from "./club/guests";
 import polls from "./club/polls";
 import contests from "./club/contests";
 import setup from "./club/setup";
+import waitlist from "./club/waitlist";
+import trash from "./club/trash";
 
-const ROWS: Rows = { ...guests, ...polls, ...contests, ...setup };
+const ROWS: Rows = { ...guests, ...polls, ...contests, ...setup, ...waitlist, ...trash };
 const pick = (i: 0 | 1 | 2 | 3, map: (s: string) => string = (s) => s) => Object.fromEntries(Object.entries(ROWS).map(([k, row]) => [k, map(row[i])]));
 
 /** Französisch: Vor ? ! ; : gehört ein Leerzeichen, auch wenn es im Tupel fehlt; frSpacing() macht es schmal. */
