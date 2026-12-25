@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { feeOpenCents, feePaidCents } from "@/modules/billing/types";
 import { feeInvoiceSettlement, paymentDetailsJson, paymentReviewBadge, providerDetails, settlementDecision } from "./logic";
 import { PayrexxProvider, refundableTransactionId } from "./payrexx";
-import { refundableCents, refundBlock, refundedCents } from "./refund-rules";
+import { onlineRefundableCents, refundableCents, refundBlock, refundedCents } from "./refund-rules";
 import { SumUpProvider, sumUpTransactionId } from "./sumup";
 import { PaymentError, RefundRejectedError } from "./types";
 import { saferpayCaptureReference, WorldlineProvider } from "./worldline";
@@ -37,6 +37,16 @@ describe("Regeln", () => {
     expect(providerDetails(detailsJson)).toEqual({ paymentIntent: "pi_1" });
     expect(providerDetails(paymentDetailsJson({ a: 1 }))).toEqual({ a: 1 });
     expect(providerDetails("kaputt")).toBeNull();
+  });
+});
+
+describe("Storno: was online zurückgehen kann", () => {
+  const p = (amountCents: number, status = "PAID", refunds: { status: string; amountCents: number }[] = []) => ({ status, amountCents, refunds });
+  it("zählt bezahlte Zahlungen abzüglich Erstattetem, unklare gar nicht", () => {
+    expect(onlineRefundableCents([])).toBe(0);
+    expect(onlineRefundableCents([p(3000), p(2000, "FAILED"), p(1000, "REFUNDED")])).toBe(3000);
+    expect(onlineRefundableCents([p(3000, "PAID", [{ status: "DONE", amountCents: 1000 }, { status: "FAILED", amountCents: 500 }])])).toBe(2000);
+    expect(onlineRefundableCents([p(3000, "PAID", [{ status: "PENDING", amountCents: 1000 }]), p(500)])).toBe(500);
   });
 });
 

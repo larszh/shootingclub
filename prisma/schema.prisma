@@ -409,6 +409,7 @@ model BookingSettings {
   minLeadMinutes            Int      @default(60)
   maxAdvanceDays            Int      @default(60)
   cancellationHours         Int      @default(24)
+  autoRefund                Boolean  @default(false) // online Bezahltes beim Stornieren durch das Mitglied automatisch zurückerstatten
   invoiceDueDays            Int      @default(30)
   invoicePrefix             String   @default("R-")
   invoiceNote               String?  @db.Text

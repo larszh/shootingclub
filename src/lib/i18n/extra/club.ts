@@ -5,6 +5,7 @@
  */
 import type { Rows } from "./admin2/row";
 import { frSpacing } from "./admin2";
+import cancel from "./club/cancel";
 import guests from "./club/guests";
 import polls from "./club/polls";
 import contests from "./club/contests";
@@ -14,7 +15,7 @@ import trash from "./club/trash";
 import refunds from "./club/refunds";
 import partPayments from "./club/part-payments";
 
-const ROWS: Rows = { ...guests, ...polls, ...contests, ...setup, ...waitlist, ...trash, ...refunds, ...partPayments };
+const ROWS: Rows = { ...guests, ...polls, ...contests, ...setup, ...waitlist, ...trash, ...refunds, ...partPayments, ...cancel };
 const pick = (i: 0 | 1 | 2 | 3, map: (s: string) => string = (s) => s) => Object.fromEntries(Object.entries(ROWS).map(([k, row]) => [k, map(row[i])]));
 
 /** Französisch: Vor ? ! ; : gehört ein Leerzeichen, auch wenn es im Tupel fehlt; frSpacing() macht es schmal. */
