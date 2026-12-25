@@ -145,7 +145,7 @@ export async function listStandaloneInvoices(tenantId: string, year: number) {
     select: {
       id: true, number: true, memberName: true, categoryName: true, amountCents: true, currency: true, status: true, issuedAt: true, dueAt: true,
       paidAt: true, cancelledAt: true, paymentNote: true, remindedAt: true, runId: true, reference: true,
-      payments: { where: { status: { in: ["PAID", "REFUNDED"] } }, select: { status: true, provider: true, amountCents: true, detailsJson: true }, orderBy: { createdAt: "asc" } },
+      payments: { where: { status: { in: ["PAID", "REFUNDED"] } }, select: { id: true, status: true, provider: true, amountCents: true, refundedCents: true, detailsJson: true }, orderBy: { createdAt: "asc" } },
     },
   });
   const ids = rows.map((r) => r.id);
@@ -157,7 +157,7 @@ export async function listStandaloneInvoices(tenantId: string, year: number) {
   return rows.map((r) => {
     const kioskEntries = entries.get(r.id) ?? 0;
     const kind = standaloneKind(r.categoryName, kioskEntries);
-    const payments = r.payments.map((p) => ({ status: p.status, provider: p.provider, amountCents: p.amountCents, review: paymentReviewFromDetails(p.detailsJson) }));
+    const payments = r.payments.map((p) => ({ status: p.status, provider: p.provider, amountCents: p.amountCents, refundedCents: p.refundedCents, review: paymentReviewFromDetails(p.detailsJson) }));
     const reopenBlocked = blocked.has(r.id);
     const now = new Date();
     return {
@@ -168,6 +168,8 @@ export async function listStandaloneInvoices(tenantId: string, year: number) {
       note: visiblePaymentNote(r.paymentNote),
       kind, kioskEntries, reopenBlocked,
       onlinePaid: payments.filter((p) => p.status === "PAID").length,
+      // Zu dieser Zahlung führt «Zurückerstatten»: zuerst die, die zu viel war
+      refundPaymentId: (r.payments.find((p) => p.status === "PAID" && paymentReviewFromDetails(p.detailsJson)?.kind === "REFUND") ?? r.payments.findLast((p) => p.status === "PAID"))?.id ?? null,
       hints: standaloneInvoiceHints({ status: r.status, amountCents: r.amountCents, paymentNote: r.paymentNote, payments, kind, reopenBlocked }),
     };
   });

@@ -11,7 +11,8 @@ import type { AccountKey, AccountPlan } from "./types";
  *   Rechnung auf «bezahlt» gesetzt (paidOnline), wird das Bezahlt-Datum nicht zusätzlich gebucht; ging
  *   das Geld doppelt ein (Bank und online), erscheinen beide Zahlungen.
  * - Rückerstattung: Ertragskonto / Bank (Ertrag und Geld zurück). Ist die Rechnung storniert, hat die
- *   Gegenbuchung den Ertrag schon aufgehoben; dann Debitoren / Bank (Guthaben ausbezahlt).
+ *   Gegenbuchung den Ertrag schon aufgehoben; dann Debitoren / Bank (Guthaben ausbezahlt). Ebenso, wenn
+ *   eine Rechnung doppelt bezahlt wurde: Die zweite Zahlung war nie Ertrag. Teilbeträge einzeln.
  * - Rechnung nach Ausstellung storniert (cancelledAt): Ertragskonto / Debitoren (Gegenbuchung)
  * - Online-Zahlung ohne Rechnung (Reservation direkt bezahlt): Bank / Ertragskonto,
  *   Rückerstattung: Ertragskonto / Bank
@@ -76,9 +77,20 @@ export type OnlinePayment = {
   amountCents: number;
   currency: string;
   paidAt: Date;
-  /** Gesetzt, wenn die Zahlung erstattet wurde */
+  /** Gesetzt, wenn die Zahlung (von Hand) als erstattet vermerkt wurde: gilt für den Rest nach `refunds` */
   refundedAt: Date | null;
+  /** Rückerstattungen über den Zahlungsanbieter, auch teilweise */
+  refunds?: Array<{ amountCents: number; at: Date }>;
+  /** Zu viel bezahlt (Rechnung war schon bezahlt): Rückerstattung gegen Debitoren statt Ertrag */
+  surplus?: boolean;
 };
+
+/** Alle Rückerstattungen einer Zahlung: über den Anbieter und der von Hand vermerkte Rest. */
+export function refundsOf(p: OnlinePayment): Array<{ amountCents: number; at: Date }> {
+  const list = p.refunds ?? [];
+  const rest = p.amountCents - list.reduce((a, r) => a + r.amountCents, 0);
+  return p.refundedAt && rest > 0 ? [...list, { amountCents: rest, at: p.refundedAt }] : list;
+}
 
 export type InvoiceDoc = {
   type: "invoice";
@@ -236,8 +248,8 @@ export function buildJournal(docs: JournalDocument[], accounts: AccountPlan, opt
       const money = d.source === "ONLINE" ? bank : accounts.cashAccount;
       const via = d.source === "KIOSK" ? "Barverkäufe" : d.source === "CASH" ? "Barzahlung" : `Online-Zahlung ${providerLabel(p.provider)}`;
       push({ ...base, type: "payment", date: day(p.paidAt), text: `${via} ${d.label}`, debit: money, credit: revenue, amountCents: p.amountCents, currency: p.currency });
-      if (p.refundedAt) {
-        push({ ...base, type: "refund", date: day(p.refundedAt), text: `Rückerstattung ${via} ${d.label}`, debit: revenue, credit: money, amountCents: p.amountCents, currency: p.currency });
+      for (const r of refundsOf(p)) {
+        push({ ...base, type: "refund", date: day(r.at), text: `Rückerstattung ${via} ${d.label}`, debit: revenue, credit: money, amountCents: r.amountCents, currency: p.currency });
       }
       continue;
     }
@@ -254,7 +266,9 @@ export function buildJournal(docs: JournalDocument[], accounts: AccountPlan, opt
       const via = `Online-Zahlung ${providerLabel(p.provider)}`;
       const pm = { amountCents: p.amountCents, currency: p.currency };
       push({ ...base, ...pm, type: "payment", date: day(p.paidAt), text: `${via} ${label}`, debit: bank, credit: debtors });
-      if (p.refundedAt) push({ ...base, ...pm, type: "refund", date: day(p.refundedAt), text: `Rückerstattung ${via} ${label}`, debit: refundDebit, credit: bank });
+      for (const r of refundsOf(p)) {
+        push({ ...base, type: "refund", date: day(r.at), text: `Rückerstattung ${via} ${label}`, debit: p.surplus ? debtors : refundDebit, credit: bank, amountCents: r.amountCents, currency: p.currency });
+      }
     }
     if (d.status === "PAID" && !d.paidOnline) {
       push({ ...base, ...money, type: "payment", date: day(d.paidAt ?? d.issuedAt), text: `Zahlung ${label}`, debit: bank, credit: debtors });

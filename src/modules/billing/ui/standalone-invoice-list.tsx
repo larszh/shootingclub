@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, Info, Printer } from "lucide-react";
+import { AlertTriangle, Info, Printer, Undo2 } from "lucide-react";
 import { Badge, Card } from "@/components/ui";
 import { FEE_INVOICE_STATUS } from "@/modules/billing/types";
 import { FeeInvoiceActions } from "@/modules/billing/ui/invoice-actions";
@@ -62,6 +62,9 @@ export function StandaloneInvoiceList({ invoices }: { invoices: StandaloneInvoic
                 <Printer className="h-3.5 w-3.5" aria-hidden /> {t(i.status === "OPEN" ? "adm1.inv.qrInvoice" : "adm1.inv.invoice")}
               </Link>
               <InvoicePdfLink kind="fee" id={i.id} number={i.number} />
+              {i.refundPaymentId ? (
+                <Link href={`/admin/bookings/payments/${i.refundPaymentId}`} className="press inline-flex h-11 items-center gap-1 rounded-control border border-line px-3 text-xs font-medium"><Undo2 className="h-3.5 w-3.5" aria-hidden /> {t("club.refund.title")}</Link>
+              ) : null}
               <FeeInvoiceActions id={i.id} status={i.status} reopenBlocked={i.reopenBlocked} />
             </div>
           </div>

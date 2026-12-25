@@ -46,7 +46,7 @@ export async function collectPersonalData(userId: string) {
   const [
     user, memberships, participations, bookings, feeInvoices, ammoOrders, rsvps, messages, files, prefs, pushCount, sessionCount,
     rangeVisits, guestsHosted, rulesAcceptances, qualifications, courseParticipations, weaponLoans, shiftAssignments, workLogs, incidentsReported, rangeDuties,
-    kioskEntries, bookingSeries, associationRoles, aiUsage, contentTranslations, pollVotes, contestTeams, contestEntries,
+    kioskEntries, bookingSeries, associationRoles, aiUsage, contentTranslations, pollVotes, contestTeams, contestEntries, refunds,
   ] = await Promise.all([
     db.user.findUnique({
       where: { id: userId },
@@ -193,6 +193,11 @@ export async function collectPersonalData(userId: string) {
     db.pollVote.findMany({ where: { userId }, select: { value: true, createdAt: true, option: { select: { label: true } }, poll: { select: { title: true, anonymous: true, tenant: { select: { name: true } } } } }, orderBy: { createdAt: "desc" } }),
     db.contestTeamMember.findMany({ where: { userId }, select: { team: { select: { name: true } }, contest: { select: { name: true, tenant: { select: { name: true } } } } } }),
     db.contestEntry.findMany({ where: { userId }, select: { seed: true, contest: { select: { name: true, tenant: { select: { name: true } } } } } }),
+    db.paymentRefund.findMany({
+      where: { status: "DONE", payment: { OR: [{ booking: { userId } }, { feeInvoice: { userId } }] } },
+      select: { amountCents: true, currency: true, doneAt: true, payment: { select: { provider: true, booking: { select: { startsAt: true } }, feeInvoice: { select: { number: true } } } } },
+      orderBy: { createdAt: "desc" },
+    }),
   ]);
   if (!user) return null;
   const kioskInvoiceIds = [...new Set(kioskEntries.map((k) => k.billedInvoiceId).filter((id): id is string => !!id))];
@@ -238,6 +243,7 @@ export async function collectPersonalData(userId: string) {
       fees: feeInvoices.map((f) => ({ club: f.tenant.name, number: f.number, year: f.year, name: f.memberName, address: f.memberAddress, category: f.categoryName, amount: chf(f.amountCents), currency: f.currency, issuedAt: iso(f.issuedAt), dueAt: iso(f.dueAt), status: f.status, paidAt: iso(f.paidAt), cancelledAt: iso(f.cancelledAt) })),
       ammo: ammoOrders.map((o) => ({ club: o.tenant.name, status: o.status, invoiceNumber: o.invoiceNumber, total: chf(o.totalCents), currency: o.currency, orderedAt: iso(o.createdAt), issuedAt: iso(o.issuedAt), invoiceIssuedAt: iso(o.invoiceIssuedAt), dueAt: iso(o.dueAt), paymentStatus: o.paymentStatus, paidAt: iso(o.paidAt), cancelledAt: iso(o.cancelledAt), note: o.note, items: o.items.map((i) => ({ product: i.productName, caliber: i.caliber, quantity: i.quantity, unit: i.unitLabel, total: chf(i.totalCents) })) })),
     },
+    onlineRefunds: refunds.map((r) => ({ amount: chf(r.amountCents), currency: r.currency, refundedAt: iso(r.doneAt), provider: r.payment.provider, invoice: r.payment.feeInvoice?.number ?? null, booking: r.payment.booking ? iso(r.payment.booking.startsAt) : null })),
     rsvps: rsvps.map((r) => ({ club: r.event.tenant.name, event: r.event.title, startsAt: iso(r.event.startsAt), status: r.status, guests: r.guests, note: r.note, updatedAt: iso(r.updatedAt) })),
     pollVotes: pollVotes.map((v) => ({ club: v.poll.tenant.name, poll: v.poll.title, anonymous: v.poll.anonymous, answer: v.option.label, value: v.value, votedAt: iso(v.createdAt) })),
     contests: [
@@ -409,6 +415,7 @@ export async function pseudonymizeUser(userId: string): Promise<{ email: string;
     db.matchParticipant.updateMany({ where: { userId, guestName: { not: null } }, data: { guestName: null } }),
     db.rangeVisit.updateMany({ where: { userId }, data: { note: null } }),
     // Papierkorb: gelöschte Durchgänge bleiben bis zum Ablauf zurückholbar, ohne Namen der Person
+    db.paymentRefund.updateMany({ where: { createdById: userId }, data: { createdByName: DELETED_USER_NAME } }),
     db.trashItem.updateMany({ where: { deletedById: userId }, data: { deletedByName: DELETED_USER_NAME } }),
     db.kioskEntry.deleteMany({ where: { userId, billedInvoiceId: null, paidCash: false } }),
     // Claude: Nutzungsprotokoll bleibt für die Abrechnung des Vereins, aber ohne Personenbezug;

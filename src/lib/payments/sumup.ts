@@ -1,4 +1,4 @@
-import { PaymentError, type CheckoutInput, type PaymentProvider, type StatusResult } from "./types";
+import { asLookupError, asRefundError, PaymentError, REFUND_TIMEOUT_MS, RefundRejectedError, type CheckoutInput, type PaymentProvider, type RefundInput, type StatusResult } from "./types";
 
 export type SumUpCredentials = { apiKey: string; merchantCode: string };
 
@@ -15,7 +15,7 @@ export class SumUpProvider implements PaymentProvider {
       headers: { Authorization: `Bearer ${this.creds.apiKey}`, "Content-Type": "application/json", Accept: "application/json", ...(init?.headers ?? {}) },
     });
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!res.ok) throw new PaymentError(`SumUp: ${String(json.message ?? json.error_message ?? res.status)}`, json);
+    if (!res.ok) throw new PaymentError(`SumUp: ${String(json.message ?? json.error_message ?? json.detail ?? res.status)}`, json, res.status);
     return json as T;
   }
 
@@ -44,4 +44,33 @@ export class SumUpProvider implements PaymentProvider {
     if (r.status === "FAILED" || r.status === "EXPIRED") return { status: "FAILED", ...amount, details: r };
     return { status: "PENDING", ...amount, details: r };
   }
+
+  async refund(input: RefundInput) {
+    let txId: string | null;
+    try {
+      txId = sumUpTransactionId(input.details) ?? sumUpTransactionId(await this.call(`/v0.1/checkouts/${encodeURIComponent(input.providerRef)}`, { signal: AbortSignal.timeout(REFUND_TIMEOUT_MS) }));
+    } catch (e) {
+      throw asLookupError(e);
+    }
+    if (!txId) throw new RefundRejectedError("SumUp: Transaktion nicht gefunden");
+    try {
+      await this.call(`/v1.0/merchants/${encodeURIComponent(this.creds.merchantCode)}/payments/${encodeURIComponent(txId)}/refunds`, {
+        method: "POST",
+        // Betrag in Rappen (anders als beim Checkout)
+        body: JSON.stringify({ amount: input.amountCents }),
+        signal: AbortSignal.timeout(REFUND_TIMEOUT_MS),
+      });
+      return { ref: txId };
+    } catch (e) {
+      throw asRefundError(e);
+    }
+  }
+}
+
+/** Erfolgreiche Transaktion eines Checkouts. */
+export function sumUpTransactionId(checkout: unknown): string | null {
+  const c = checkout as { transaction_id?: unknown; transactions?: Array<{ id?: unknown; status?: unknown }> } | null;
+  const tx = Array.isArray(c?.transactions) ? c.transactions.find((t) => t.status === "SUCCESSFUL") : undefined;
+  const id = tx?.id ?? c?.transaction_id;
+  return typeof id === "string" && id ? id : null;
 }

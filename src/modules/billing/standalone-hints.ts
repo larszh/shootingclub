@@ -1,7 +1,7 @@
 /**
  * Einzelrechnungen (FeeInvoice ohne Jahreslauf): Art und Hinweise für die Verwaltung. Rein (ohne DB).
  * Einzelrechnungen entstehen aus der Schützenstube (Konsumationen) und der Ersatzabgabe für
- * Arbeitsstunden; Rückerstattungen erfolgen von Hand (Bank oder Backoffice des Zahlungsanbieters).
+ * Arbeitsstunden. Online bezahlte Beträge werden über den Anbieter erstattet (payments/refund.ts), per Bank bezahlte von Hand.
  */
 import { isKioskInvoiceName, isKioskReleasedNote } from "../kiosk/logic";
 
@@ -20,7 +20,7 @@ export function standaloneKind(categoryName: string, linkedKioskEntries: number)
   return "other";
 }
 
-export type StandalonePayment = { status: string; provider: string; amountCents: number; review: { kind: "REFUND" | "AMOUNT_MISMATCH"; note: string } | null };
+export type StandalonePayment = { status: string; provider: string; amountCents: number; refundedCents?: number; review: { kind: "REFUND" | "AMOUNT_MISMATCH"; note: string } | null };
 
 export type StandaloneHintInput = {
   status: string;
@@ -41,13 +41,14 @@ export function standaloneInvoiceHints(i: StandaloneHintInput): StandaloneHint[]
   const out: StandaloneHint[] = [];
   const paidOnline = i.payments.filter((p) => p.status === "PAID");
   const refunded = i.payments.filter((p) => p.status === "REFUNDED");
-  const reviewed = paidOnline.filter((p) => p.review?.kind === "REFUND");
+  const reviewed = paidOnline.filter((p) => p.review?.kind === "REFUND" && !p.refundedCents);
 
-  if (i.status === "CANCELLED" && paidOnline.length) {
-    out.push({ tone: "warn", text: "Storniert, aber online bezahlt: Betrag im Backoffice des Zahlungsanbieters zurückerstatten.", key: "adm1.hint.cancelledPaidOnline" });
+  // Teilweise erstattet = bewusst entschieden, wie viel zurückgeht
+  if (i.status === "CANCELLED" && paidOnline.some((p) => !p.refundedCents)) {
+    out.push({ tone: "warn", text: "Storniert, aber online bezahlt: Betrag zurückerstatten.", key: "adm1.hint.cancelledPaidOnline" });
   } else if (reviewed.length) {
     out.push({ tone: "warn", text: `Rückerstattung prüfen: ${reviewed[0]!.review!.note}`, key: "adm1.hint.checkRefund", vars: { note: reviewed[0]!.review!.note } });
-  } else if (paidOnline.length > 1 || (paidOnline.length === 1 && /Bankimport/.test(i.paymentNote ?? ""))) {
+  } else if (i.status !== "CANCELLED" && !paidOnline.some((p) => p.refundedCents) && (paidOnline.length > 1 || (paidOnline.length === 1 && /Bankimport/.test(i.paymentNote ?? "")))) {
     out.push({ tone: "warn", text: "Mehrfach bezahlt (online und per Bank oder zweimal online): Rückerstattung prüfen.", key: "adm1.hint.paidTwice" });
   } else if (i.status === "CANCELLED" && /Bankimport/.test(i.paymentNote ?? "")) {
     out.push({ tone: "warn", text: "Storniert, aber per Bank bezahlt: Betrag zurücküberweisen.", key: "adm1.hint.cancelledPaidBank" });

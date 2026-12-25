@@ -6,10 +6,10 @@ import { displayUserName, getT, INTL_LOCALE, type Locale } from "@/lib/i18n/core
 import { PAYMENT_ROW_STATUS, providerLabel } from "@/lib/payments/catalog";
 import type { TenantPaymentRow } from "@/lib/payments/queries";
 
-/** Liste der Online-Zahlungen eines Vereins (Reservationen und Beitragsrechnungen). */
 /** Prüfhinweise aus paymentReviewBadge (Deutsch) → Schlüssel. */
 const REVIEW_KEY: Record<string, string> = { "Rückerstattung prüfen": "adm1.bk.pay.reviewRefund", "Betrag weicht ab": "adm1.bk.pay.reviewAmount" };
 
+/** Liste der Online-Zahlungen eines Vereins (Reservationen und Beitragsrechnungen). */
 export function TenantPaymentsTable({ rows, locale = "de" }: { rows: TenantPaymentRow[]; locale?: Locale }) {
   const t = getT(locale);
   const fmt = new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -34,17 +34,17 @@ export function TenantPaymentsTable({ rows, locale = "de" }: { rows: TenantPayme
               <div className="font-semibold tabular-nums">{formatMoney(r.amountCents, r.currency)}</div>
               <div className="flex flex-wrap justify-end gap-1">
                 {r.review ? <Badge tone={r.review.tone}>{REVIEW_KEY[r.review.label] ? t(REVIEW_KEY[r.review.label]!) : r.review.label}</Badge> : null}
-                <Badge tone={st.tone}>{st.label}</Badge>
+                {r.refundedCents && r.status !== "REFUNDED" ? <Badge tone="outline">{t("club.refund.partly")}</Badge> : null}
+                {/* «Bezahlt» versteht sich neben diesen beiden von selbst (schmale Anzeige) */}
+                {r.status === "PAID" && (r.review || r.refundedCents) ? null : <Badge tone={st.tone}>{st.label}</Badge>}
               </div>
             </div>
           </>
         );
-        return r.href ? (
-          <Link key={r.id} href={r.href} target={r.kind === "FEE" ? "_blank" : undefined} prefetch={false} className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+        return (
+          <Link key={r.id} href={r.href} prefetch={false} className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
             {inner}
           </Link>
-        ) : (
-          <div key={r.id} className="flex min-h-14 items-center gap-3 px-4 py-3">{inner}</div>
         );
       })}
     </Card>

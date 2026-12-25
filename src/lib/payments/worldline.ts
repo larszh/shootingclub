@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { PaymentError, type CheckoutInput, type PaymentProvider, type StatusResult } from "./types";
+import { asRefundError, PaymentError, REFUND_TIMEOUT_MS, RefundRejectedError, type CheckoutInput, type PaymentProvider, type RefundInput, type StatusResult } from "./types";
 
 export type WorldlineCredentials = { customerId: string; terminalId: string; apiUsername: string; apiPassword: string; environment?: "test" | "live" };
 
@@ -11,6 +11,14 @@ function amountOf(t: SaferpayTransaction | undefined) {
   const v = t?.Amount?.Value;
   const n = v != null && /^\d+$/.test(String(v)) ? Number(v) : null;
   return { amountCents: n, currency: t?.Amount?.CurrencyCode ?? null };
+}
+
+/** Verweis auf die verbuchte Zahlung: eigene Verbuchung (`capture`) oder sofort verbuchte Transaktion. */
+export function saferpayCaptureReference(details: unknown): { CaptureId: string } | { TransactionId: string } | null {
+  const d = details as { Id?: unknown; CaptureId?: unknown; capture?: { CaptureId?: unknown } } | null;
+  const captureId = d?.capture?.CaptureId ?? d?.CaptureId;
+  if (typeof captureId === "string" && captureId) return { CaptureId: captureId };
+  return typeof d?.Id === "string" && d.Id ? { TransactionId: d.Id } : null;
 }
 
 /**
@@ -29,7 +37,7 @@ export class WorldlineProvider implements PaymentProvider {
     return this.creds.environment === "live" ? "https://www.saferpay.com/api" : "https://test.saferpay.com/api";
   }
 
-  private async call<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  private async call<T>(path: string, body: Record<string, unknown>, timeoutMs?: number): Promise<T> {
     const res = await fetch(`${this.baseUrl}${path}`, {
       method: "POST",
       headers: {
@@ -41,9 +49,10 @@ export class WorldlineProvider implements PaymentProvider {
         RequestHeader: { SpecVersion: SPEC_VERSION, CustomerId: this.creds.customerId, RequestId: randomUUID(), RetryIndicator: 0 },
         ...body,
       }),
+      signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
     });
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!res.ok) throw new PaymentError(`Worldline: ${String(json.ErrorName ?? res.status)} ${String(json.ErrorMessage ?? "")}`.trim(), json);
+    if (!res.ok) throw new PaymentError(`Worldline: ${String(json.ErrorName ?? res.status)} ${String(json.ErrorMessage ?? "")}`.trim(), json, res.status);
     return json as T;
   }
 
@@ -59,6 +68,27 @@ export class WorldlineProvider implements PaymentProvider {
       ReturnUrl: { Url: input.successUrl },
     });
     return { redirectUrl: r.RedirectUrl, providerRef: r.Token };
+  }
+
+  async refund(input: RefundInput) {
+    const capture = saferpayCaptureReference(input.details);
+    if (!capture) throw new RefundRejectedError("Worldline: Verbuchungsnummer der Zahlung fehlt. Bitte im Saferpay-Backoffice zurückerstatten.");
+    let refund: { Transaction?: SaferpayTransaction };
+    try {
+      refund = await this.call("/Payment/v1/Transaction/Refund", {
+        Refund: { Amount: { Value: String(input.amountCents), CurrencyCode: input.currency.toUpperCase() }, RestrictRefundAmountToCapturedAmount: true },
+        CaptureReference: capture,
+      }, REFUND_TIMEOUT_MS);
+    } catch (e) {
+      throw asRefundError(e);
+    }
+    const tx = refund.Transaction;
+    if (!tx?.Id) throw new PaymentError("Worldline: unerwartete Antwort auf die Rückerstattung", refund);
+    // Eine Erstattung ist zuerst nur autorisiert und muss wie eine Zahlung verbucht werden. Schlägt das
+    // fehl, ist der Ausgang unklar (kein asRefundError): Die Autorisierung besteht schon.
+    if (tx.Status === "AUTHORIZED") await this.call("/Payment/v1/Transaction/Capture", { TransactionReference: { TransactionId: tx.Id } }, REFUND_TIMEOUT_MS);
+    else if (tx.Status !== "CAPTURED") throw new PaymentError(`Worldline: Status ${tx.Status}`, refund);
+    return { ref: tx.Id };
   }
 
   async fetchStatus(token: string): Promise<StatusResult> {
