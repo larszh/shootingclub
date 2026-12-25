@@ -14,6 +14,7 @@ import guests from "./club/guests";
 import polls from "./club/polls";
 import partPayments from "./club/part-payments";
 import refunds from "./club/refunds";
+import assembly from "./club/assembly";
 import feedback from "./club/feedback";
 import memberRsvp from "./club/member-rsvp";
 import newMember from "./club/new-member";
@@ -27,7 +28,7 @@ describe("Wörterbuch «club»", () => {
   const keys = Object.keys(dict.de);
 
   it("Teile überschneiden sich nicht, alle Sprachen haben dieselben Schlüssel und Platzhalter", () => {
-    expect(keys.length).toBe([guests, polls, contests, setup, hub, waitlist, trash, refunds, partPayments, cancel, feeRules, passkeys, guestPayments, guestBookings, newMember, memberRsvp, feedback].reduce((a, p) => a + Object.keys(p).length, 0));
+    expect(keys.length).toBe([guests, polls, contests, setup, hub, waitlist, trash, refunds, partPayments, cancel, feeRules, passkeys, guestPayments, guestBookings, newMember, memberRsvp, feedback, assembly].reduce((a, p) => a + Object.keys(p).length, 0));
     expect(keys.filter((k) => !k.startsWith("club."))).toEqual([]);
     for (const l of ["fr", "it", "en"] as const) {
       expect(keys.filter((k) => !dict[l][k]?.trim())).toEqual([]);

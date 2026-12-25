@@ -39,41 +39,42 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  sessions          Session[]
-  memberships       Membership[]
-  programFavorites  ProgramFavorite[]
-  createdPrograms   Program[]                @relation("ProgramCreator")
-  createdMatches    Match[]                  @relation("MatchCreator")
-  participations    MatchParticipant[]
-  targetTemplates   TargetTemplate[]         @relation("TargetOwner")
-  targetFavorites   TargetFavorite[]
-  bookings          Booking[]
-  feeInvoices       FeeInvoice[]
-  createdEvents     Event[]                  @relation("EventCreator")
-  eventRsvps        EventRsvp[]
-  announcements     Announcement[]           @relation("AnnouncementAuthor")
-  createdFolders    FileFolder[]             @relation("FolderCreator")
-  uploadedFiles     StoredFile[]             @relation("FileUploader")
-  chatMemberships   ChatMember[]
-  chatMessages      ChatMessage[]            @relation("ChatSender")
-  ammoOrders        AmmoOrder[]              @relation("AmmoBuyer")
-  ammoIssued        AmmoOrder[]              @relation("AmmoIssuer")
-  authTokens        AuthToken[]
-  passkeys          Passkey[]
-  pushSubscriptions PushSubscription[]
-  notificationPrefs NotificationPreference[]
-  qualifications    Qualification[]          @relation("QualificationHolder")
-  shiftAssignments  ShiftAssignment[]
-  workLogs          WorkLog[]                @relation("WorkLogUser")
-  rangeVisits       RangeVisit[]             @relation("RangeVisitUser")
-  weaponLoans       WeaponLoan[]             @relation("WeaponLoanUser")
-  bookingSeries     BookingSeries[]
-  associationAdmins AssociationAdmin[]
-  createdPolls      Poll[]                   @relation("PollCreator")
-  pollVotes         PollVote[]
-  contestMembers    ContestTeamMember[]
-  contestEntries    ContestEntry[]
-  feedback          Feedback[]
+  sessions            Session[]
+  memberships         Membership[]
+  programFavorites    ProgramFavorite[]
+  createdPrograms     Program[]                @relation("ProgramCreator")
+  createdMatches      Match[]                  @relation("MatchCreator")
+  participations      MatchParticipant[]
+  targetTemplates     TargetTemplate[]         @relation("TargetOwner")
+  targetFavorites     TargetFavorite[]
+  bookings            Booking[]
+  feeInvoices         FeeInvoice[]
+  createdEvents       Event[]                  @relation("EventCreator")
+  eventRsvps          EventRsvp[]
+  announcements       Announcement[]           @relation("AnnouncementAuthor")
+  createdFolders      FileFolder[]             @relation("FolderCreator")
+  uploadedFiles       StoredFile[]             @relation("FileUploader")
+  chatMemberships     ChatMember[]
+  chatMessages        ChatMessage[]            @relation("ChatSender")
+  ammoOrders          AmmoOrder[]              @relation("AmmoBuyer")
+  ammoIssued          AmmoOrder[]              @relation("AmmoIssuer")
+  authTokens          AuthToken[]
+  passkeys            Passkey[]
+  pushSubscriptions   PushSubscription[]
+  notificationPrefs   NotificationPreference[]
+  qualifications      Qualification[]          @relation("QualificationHolder")
+  shiftAssignments    ShiftAssignment[]
+  workLogs            WorkLog[]                @relation("WorkLogUser")
+  rangeVisits         RangeVisit[]             @relation("RangeVisitUser")
+  weaponLoans         WeaponLoan[]             @relation("WeaponLoanUser")
+  bookingSeries       BookingSeries[]
+  associationAdmins   AssociationAdmin[]
+  createdPolls        Poll[]                   @relation("PollCreator")
+  pollVotes           PollVote[]
+  contestMembers      ContestTeamMember[]
+  contestEntries      ContestEntry[]
+  feedback            Feedback[]
+  assemblyAttendances AssemblyAttendee[]
 }
 
 model Session {
@@ -204,7 +205,8 @@ model Tenant {
   polls               Poll[]
   trashItems          TrashItem[]
   contests            Contest[]
-  feedback           Feedback[]
+  feedback            Feedback[]
+  assemblies          Assembly[]
 }
 
 model Membership {
@@ -859,6 +861,7 @@ model Event {
   matches        Match[]
   shifts         Shift[]
   courseSessions CourseSession[]
+  assembly       Assembly?
 
   @@index([tenantId, startsAt])
 }
@@ -2326,4 +2329,67 @@ model AppError {
 
   @@index([resolvedAt, lastAt])
   @@index([digest])
+}
+
+// ---------------------------------------------------------------------------
+// Versammlungen (Generalversammlung, Vorstandssitzung): Traktanden, Präsenz, Abstimmungen, Protokoll
+// ---------------------------------------------------------------------------
+
+model Assembly {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  eventId            String    @unique
+  votingStatuses     String    @default("ACTIVE,HONORARY") // Mitgliederstatus mit Stimmrecht, durch Komma getrennt
+  chair              String? // Vorsitz
+  secretary          String? // Protokoll
+  counters           String? // Stimmenzählende
+  agendaPublishedAt  DateTime? // ab dann sehen Mitglieder die Traktanden
+  minutesPublishedAt DateTime? // ab dann sehen Mitglieder das Protokoll, und es ist gesperrt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  tenant    Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  event     Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  items     AssemblyItem[]
+  attendees AssemblyAttendee[]
+
+  @@index([tenantId])
+}
+
+model AssemblyItem {
+  id           String   @id @default(cuid())
+  assemblyId   String
+  sortOrder    Int      @default(0)
+  kind         String   @default("INFO") // INFO | VOTE | ELECTION
+  title        String
+  description  String?  @db.Text // steht in der Traktandenliste (z.B. Antrag im Wortlaut)
+  minutes      String?  @db.Text // steht im Protokoll
+  majority     String   @default("PRESENT") // PRESENT | CAST | TWO_THIRDS
+  yes          Int?
+  no           Int?
+  abstain      Int?
+  presentCount Int? // anwesende Stimmberechtigte im Moment der Abstimmung
+  result       String? // ACCEPTED | REJECTED
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  assembly Assembly @relation(fields: [assemblyId], references: [id], onDelete: Cascade)
+
+  @@index([assemblyId, sortOrder])
+}
+
+model AssemblyAttendee {
+  id         String   @id @default(cuid())
+  assemblyId String
+  userId     String?
+  guestName  String? // Gäste ohne Mitgliedschaft
+  state      String   @default("PRESENT") // PRESENT | EXCUSED
+  canVote    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  assembly Assembly @relation(fields: [assemblyId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([assemblyId, userId])
+  @@index([userId])
 }

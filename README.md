@@ -211,6 +211,7 @@ Registry in `src/lib/modules.ts`. Jedes Modul ist pro Tenant ein-/ausschaltbar (
 - Preis pro Person für Anmeldungen ohne Konto: online über den eingerichteten Zahlungsanbieter oder bar vor Ort, mit Rückzahlung bei Abmeldung und Absage (`src/modules/events/guest-payment-service.ts`).
 - Warteliste bei ausgebuchten Anlässen, für Mitglieder und Personen ohne Konto gemeinsam: Wird ein Platz frei, rückt automatisch nach, wer am längsten wartet.
 - **Für jemanden antworten**: Verantwortliche melden Mitglieder an oder ab, auch nach der Frist (`src/modules/events/member-rsvp-actions.ts`). Die Platzlogik liegt für alle Wege in `rsvp-service.ts`.
+- **Versammlungen** (`/events/[id]/assembly`, `src/modules/assembly/`): Traktanden mit GV-Vorlage, Präsenz mit Stimmrecht nach Mitgliederstatus, Abstimmungen und Wahlen mit einstellbarer Mehrheit (Standard: Mehrheit der Anwesenden, Art. 66 ZGB), Protokoll mit laufendem Speichern, Freigabe und Sperre, Druck von Einladung, Präsenzliste und Protokoll.
 - Umfragen und Terminsuche (`/events/polls`).
 - Mitteilungen an alle Mitglieder, anpinnbar, mit Ablaufdatum. Dashboard-Karten für nächste Anlässe und Mitteilungen.
 - iCal-Abos: Vereinskalender (`/api/ical/tenant/<token>.ics`, optional `?kind=TRAINING,COMPETITION`) und persönlicher Kalender mit Zusagen, Reservationen (auch bei Partnervereinen), Helfereinsätzen und Kurstagen (`/api/ical/me/<token>.ics`), Download pro Anlass oder Buchung. Zeiten mit `TZID=Europe/Zurich`, abgesagte Termine bleiben 30 Tage als `STATUS:CANCELLED`.

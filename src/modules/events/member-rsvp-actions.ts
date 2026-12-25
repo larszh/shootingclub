@@ -39,7 +39,7 @@ export async function rsvpCandidatesAction(eventId: string): Promise<ActionResul
   for (const x of members) names.set(x.user.name, (names.get(x.user.name) ?? 0) + 1);
   return ok(members.map((x) => {
     const r = byUser.get(x.userId);
-    return { userId: x.userId, name: x.user.name, hint: names.get(x.user.name)! > 1 ? ([x.memberNumber && `Nr. ${x.memberNumber}`, x.user.birthDate?.getUTCFullYear()].filter(Boolean).join(" · ") || null) : null, status: isRsvpStatus(r?.status) ? r.status : null, guests: r?.guests ?? 0 };
+    return { userId: x.userId, name: x.user.name, hint: names.get(x.user.name)! > 1 ? ([x.memberNumber, x.user.birthDate?.getUTCFullYear()].filter(Boolean).join(" · ") || null) : null, status: isRsvpStatus(r?.status) ? r.status : null, guests: r?.guests ?? 0 };
   }));
 }
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { BadgeCheck, Ban, CalendarPlus, ChevronRight, CircleHelp, Clock, GraduationCap, HandHelping, Hourglass, MapPin, UserRound, X } from "lucide-react";
+import { BadgeCheck, Ban, CalendarPlus, ChevronRight, CircleHelp, Clock, Gavel, GraduationCap, HandHelping, Hourglass, MapPin, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireModule } from "@/lib/tenant";
@@ -15,6 +15,7 @@ import { TranslatedNote } from "@/modules/ai/content/ui/translated-note";
 import { deadlineLabelL, longDateL, rsvpLabel, whenLabelL } from "@/modules/events/ui/i18n";
 import { localizeMessage, tPlural } from "@/modules/billing/ui/i18n";
 import { DateBadge, KindChip, RichText } from "@/modules/events/ui/bits";
+import { StartAssemblyButtons } from "@/modules/assembly/ui/start";
 import { MemberRsvpButton } from "@/modules/events/ui/member-rsvp";
 import { RsvpPanel } from "@/modules/events/ui/rsvp-panel";
 import { ShareButton } from "@/modules/events/ui/share-button";
@@ -74,6 +75,8 @@ export default async function EventDetailPage({ params, searchParams }: { params
     : [];
   // Kurse → Kurslektion zum Anlass (Präsenz erfassen), nur für Kursverantwortliche.
   const courseSession = ctx.hasModule("courses") && ctx.can("courses.manage") ? await courseSessionForEvent(ctx.tenant.id, e.id) : null;
+  // Versammlung: Traktanden, Präsenz, Protokoll
+  const assembly = await db.assembly.findUnique({ where: { eventId: e.id }, select: { agendaPublishedAt: true, minutesPublishedAt: true, _count: { select: { items: true } } } });
   // Gleiche Regeln wie unter /shifts: NO_SHOW belegt keinen Platz, begonnene Schichten sind nicht mehr buchbar.
   const now = nowDate();
   const openSlots = shifts.reduce((a, s) => {
@@ -121,6 +124,25 @@ export default async function EventDetailPage({ params, searchParams }: { params
         <a href={`/api/ical/event/${e.id}`} className={buttonClasses("secondary", "md", "flex-1")} download><CalendarPlus className="h-4 w-4" /> {t("money.events.detail.toCalendar")}</a>
         <ShareButton title={title} text={shareText} path={`/events/${e.id}`} locale={locale} />
       </div>
+
+      {assembly && (isManager || assembly.agendaPublishedAt || assembly.minutesPublishedAt) ? (
+        <Card className="animate-rise mt-3 overflow-hidden">
+          <Link href={`/events/${e.id}/assembly${isManager && !assembly.minutesPublishedAt ? "/manage" : ""}`} className="flex min-h-13 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-2">
+            <Gavel className="h-5 w-5 shrink-0 text-accent" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{t(assembly.minutesPublishedAt ? "club.gv.tab.minutes" : "club.gv.tab.agenda")}</span>
+              <span className="block text-xs text-ink-3">{assembly.minutesPublishedAt ? t("club.gv.card.minutes") : isManager ? t("club.gv.card.manage") : tPlural(t, "club.gv.card.items", assembly._count.items)}</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-ink-3" aria-hidden />
+          </Link>
+        </Card>
+      ) : !assembly && isManager && e.kind === "MEETING" && !e.isCancelled ? (
+        <Card className="animate-rise mt-3 p-4">
+          <h2 className="flex items-center gap-2 font-medium"><Gavel className="h-5 w-5 text-accent" aria-hidden /> {t("club.gv.start.title")}</h2>
+          <p className="mt-1 text-sm text-ink-2">{t("club.gv.start.text")}</p>
+          <StartAssemblyButtons eventId={e.id} />
+        </Card>
+      ) : null}
 
       {federalLink || shifts.length || courseSession ? (
         <Card className="animate-rise mt-3 divide-y divide-line overflow-hidden">
