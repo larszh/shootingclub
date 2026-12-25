@@ -2106,4 +2106,72 @@ export const ADMIN_FAQ: FaqSource[] = [
       ],
     },
   },
+  {
+    id: "generalversammlung",
+    audience: "admin",
+    de: {
+      q: "Wie führe ich die Generalversammlung mit Standchef?",
+      keywords: "GV Generalversammlung Versammlung Traktanden Präsenz Präsenzliste Abstimmung Wahl Protokoll Mehrheit Stimmrecht Sitzung Vorstandssitzung Einladung",
+      a: [
+        {
+          ol: [
+            "Einen Anlass der Art «Versammlung» unter [Anlass erfassen](/admin/events/new) anlegen und dort «Mit üblichen GV-Traktanden» antippen.",
+            "Traktanden anpassen und freigeben. Die Einladung lässt sich auch für Mitglieder ohne E-Mail drucken.",
+            "Am Abend unter «Präsenz» die Leute abhaken. Mehrere Geräte gleichzeitig gehen auch. Die App zählt Stimmberechtigte und das absolute Mehr.",
+            "Unter «Protokoll» pro Traktandum mitschreiben und Ergebnisse eintragen. Gespeichert wird laufend.",
+            "Am Schluss das Protokoll freigeben. Danach lesen es alle Mitglieder, und es ist gesperrt.",
+          ],
+        },
+        { p: "Welche Mehrheit es braucht und wer stimmen darf, steht in euren Statuten. Beides lässt sich einstellen. Die Namen der Anwesenden sehen nur Verantwortliche." },
+      ],
+    },
+    fr: {
+      q: "Comment mener l’assemblée générale avec Standchef ?",
+      keywords: "AG assemblée générale ordre du jour présences liste de présence vote élection procès-verbal PV majorité droit de vote séance comité convocation",
+      a: [
+        {
+          ol: [
+            "Crée une manifestation de type « Assemblée » sous [Saisir une manifestation](/admin/events/new), puis appuie sur « Avec les points habituels d’une AG ».",
+            "Adapte l’ordre du jour et publie-le. La convocation peut aussi être imprimée pour les membres sans e-mail.",
+            "Le soir même, coche les personnes sous « Présences ». Plusieurs appareils peuvent servir en même temps. L’app compte les voix possibles et la majorité absolue.",
+            "Sous « PV », écris au fur et à mesure et note les résultats. Tout est enregistré en continu.",
+            "À la fin, publie le procès-verbal. Tous les membres peuvent alors le lire et il est verrouillé.",
+          ],
+        },
+        { p: "Vos statuts disent quelle majorité il faut et qui peut voter. Les deux se règlent. Seuls les responsables voient les noms des présents." },
+      ],
+    },
+    it: {
+      q: "Come gestisco l’assemblea generale con Standchef?",
+      keywords: "assemblea generale ordine del giorno presenze lista votazione elezione verbale maggioranza diritto di voto seduta comitato convocazione",
+      a: [
+        {
+          ol: [
+            "Crea un evento di tipo «Assemblea» in [Registrare un evento](/admin/events/new) e tocca «Con i punti abituali di un’assemblea».",
+            "Adatta l’ordine del giorno e pubblicalo. La convocazione si può anche stampare per i soci senza e-mail.",
+            "La sera stessa spunta le persone in «Presenze». Si possono usare più dispositivi insieme. L’app conta gli aventi diritto di voto e la maggioranza assoluta.",
+            "In «Verbale» scrivi man mano e inserisci i risultati. Tutto viene salvato di continuo.",
+            "Alla fine pubblica il verbale. Poi tutti i soci possono leggerlo ed è bloccato.",
+          ],
+        },
+        { p: "I vostri statuti dicono quale maggioranza serve e chi può votare. Entrambi si possono impostare. Solo i responsabili vedono i nomi dei presenti." },
+      ],
+    },
+    en: {
+      q: "How do I run the general meeting with Standchef?",
+      keywords: "AGM general meeting agenda attendance list vote election minutes majority voting right committee invitation",
+      a: [
+        {
+          ol: [
+            "Create an event of the type “Meeting” under [Add an event](/admin/events/new) and tap “With the usual agenda items”.",
+            "Adjust the agenda and publish it. The invitation can also be printed for members without an email address.",
+            "On the evening, tick people off under “Attendance”. Several devices can be used at once. The app counts who can vote and the absolute majority.",
+            "Under “Minutes”, write along for each item and enter the results. Everything is saved as you go.",
+            "At the end, publish the minutes. All members can then read them, and they are locked.",
+          ],
+        },
+        { p: "Your statutes say which majority is needed and who can vote. You can set both. Only organisers see the names of those present." },
+      ],
+    },
+  },
 ];

@@ -21,7 +21,7 @@ export type HelpAccess = FaqAccess & {
 export const MODULE_ABOUT: Record<ModuleKey, string> = {
   scores: "Record shooting results (series, programmes), matches with club mates or guests, statistics, leaderboards, live leaderboard screen.",
   targets: "Printable target templates (A4/A5/A6), own designs.",
-  events: "Club calendar (trainings, competitions, obligatory shooting dates), sign up/out, announcements.",
+  events: "Club calendar (trainings, competitions, obligatory shooting dates), sign up/out, announcements, general meetings with agenda, attendance, votes and minutes.",
   bookings: "Reserve facilities and lanes, approval, invoice or online payment (not for ammunition).",
   billing: "Membership fees: categories, annual invoices with Swiss QR bill, payment overview, reminders.",
   files: "Document storage with folders and visibility per group.",

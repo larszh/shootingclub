@@ -206,6 +206,8 @@ export async function deleteEventAction(eventId: string): Promise<ActionResult> 
   const event = await db.event.findFirst({ where: { id: String(eventId), tenantId: ctx.tenant.id }, select: { id: true, startsAt: true, isCancelled: true } });
   if (!event) return fail("Anlass nicht gefunden.");
   if (await eventsHaveGuestMoney([event.id])) return fail(getT(await getRequestLocale())("club.gpay.err.delete"));
+  // Ein veröffentlichtes Protokoll ist ein Beschlussdokument des Vereins
+  if (await db.assembly.count({ where: { eventId: event.id, minutesPublishedAt: { not: null } } })) return fail(getT(await getRequestLocale())("club.gv.err.deleteEvent"));
   // Personen ohne Konto sehen sonst nirgends, dass der Anlass nicht mehr stattfindet (vor dem Löschen, danach fehlt die Adresse)
   if (!event.isCancelled && event.startsAt.getTime() > Date.now()) await mailEventGuests(event.id, "cancelled");
   await db.event.deleteMany({ where: { id: event.id, tenantId: ctx.tenant.id } });

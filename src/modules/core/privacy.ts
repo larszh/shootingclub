@@ -46,7 +46,7 @@ export async function collectPersonalData(userId: string) {
   const [
     user, memberships, participations, bookings, feeInvoices, ammoOrders, rsvps, messages, files, prefs, pushCount, sessionCount,
     rangeVisits, guestsHosted, rulesAcceptances, qualifications, courseParticipations, weaponLoans, shiftAssignments, workLogs, incidentsReported, rangeDuties,
-    kioskEntries, bookingSeries, associationRoles, aiUsage, contentTranslations, pollVotes, contestTeams, contestEntries, refunds, feedback,
+    kioskEntries, bookingSeries, associationRoles, aiUsage, contentTranslations, pollVotes, contestTeams, contestEntries, refunds, feedback, assemblies,
   ] = await Promise.all([
     db.user.findUnique({
       where: { id: userId },
@@ -199,6 +199,7 @@ export async function collectPersonalData(userId: string) {
       orderBy: { createdAt: "desc" },
     }),
     db.feedback.findMany({ where: { userId }, orderBy: { createdAt: "desc" } }),
+    db.assemblyAttendee.findMany({ where: { userId }, select: { state: true, canVote: true, assembly: { select: { tenant: { select: { name: true } }, event: { select: { title: true, startsAt: true } } } } }, orderBy: { createdAt: "desc" } }),
   ]);
   if (!user) return null;
   const kioskInvoiceIds = [...new Set(kioskEntries.map((k) => k.billedInvoiceId).filter((id): id is string => !!id))];
@@ -253,6 +254,7 @@ export async function collectPersonalData(userId: string) {
       ...contestTeams.map((m) => ({ club: m.contest.tenant.name, contest: m.contest.name, team: m.team.name })),
       ...contestEntries.map((e) => ({ club: e.contest.tenant.name, contest: e.contest.name, seed: e.seed })),
     ],
+    assemblies: assemblies.map((x) => ({ club: x.assembly.tenant.name, event: x.assembly.event.title, date: iso(x.assembly.event.startsAt), attendance: x.state, votingRight: x.canVote })),
     feedbackToOperator: feedback.map((f) => ({ kind: f.kind, message: f.message, page: f.path, device: f.device, sentAt: iso(f.createdAt), reply: f.reply, repliedAt: iso(f.repliedAt) })),
     chatMessages: messages.map((m) => ({ club: m.conversation.tenant.name, conversation: m.conversation.kind === "GROUP" ? m.conversation.title ?? "Gruppe" : "Direktnachricht", sentAt: iso(m.createdAt), editedAt: iso(m.editedAt), text: m.body })),
     uploadedFiles: files.map((f) => ({ club: f.tenant.name, name: f.name, type: f.mimeType, bytes: f.sizeBytes, area: f.context, uploadedAt: iso(f.createdAt) })),
@@ -316,7 +318,7 @@ export async function buildPersonalExportZip(userId: string): Promise<Uint8Array
     "Waffenausleihen, Helfereinsätze und Arbeitsstunden, gemeldete Vorfälle, Standdienste,",
     "deine Konsumationen in der Schützenstube, wiederkehrende Reservationen (Serien),",
     "offene Beitrittsanfragen (Mitgliedschaft mit Status PENDING), Rollen in Verbänden,",
-    "deine Meldungen an den Betreiber mit den Antworten,",
+    "deine Meldungen an den Betreiber mit den Antworten, deine Präsenz an Versammlungen,",
     "Anfragen an Claude (nur Funktion, Zeitpunkt und Tokens, ohne Inhalt) und von dir bearbeitete",
     "Übersetzungen (nur Metadaten).",
     "",
